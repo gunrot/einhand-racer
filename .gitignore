@@ -1,0 +1,15 @@
+# Godot
+.godot/
+.import/
+*.translation
+
+# Exporte
+build/
+export/
+*.exe
+*.apk
+*.ipa
+
+# Lokales
+_to_delete/
+*.tmp
