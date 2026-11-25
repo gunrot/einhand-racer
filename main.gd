@@ -147,7 +147,11 @@ var boom_light: OmniLight3D
 var bomb_fx: Array = []
 var bomb_t := -1.0
 var boom_flash: ColorRect
-var intro_t := 4.0
+var intro_t := 7.0   # so lange bleiben LOS! und der Steuerungshinweis (Sekunden)
+var intro_age := 0.0
+var go_label: Label
+var hint_label: Label
+var hint2_label: Label
 
 # Strecken-Modus (vordefinierte Strecke mit Checkpoints, Zeitlimit und Ziel); trk = {} heißt Endlos
 var trk: Dictionary = {}
@@ -1036,6 +1040,45 @@ func _build_hud() -> void:
 	banner.add_theme_color_override("font_outline_color", Color(0.25, 0.05, 0.02))
 	banner.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
 	banner.visible = false
+
+	# Startanzeige im Arcade-Stil: großes LOS! oben, darunter die Steuerung (dicke Kontur, gelb/weiß)
+	var arc_outline := Color(0.25, 0.05, 0.02)
+	go_label = Label.new()
+	layer.add_child(go_label)
+	go_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	go_label.offset_top = 90.0
+	go_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	go_label.text = "LOS!"
+	_style_label(go_label, 150)
+	go_label.add_theme_constant_override("outline_size", 24)
+	go_label.add_theme_color_override("font_outline_color", arc_outline)
+	go_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
+	go_label.visible = false
+	hint_label = Label.new()
+	layer.add_child(hint_label)
+	hint_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	hint_label.offset_top = 250.0
+	hint_label.offset_bottom = 380.0
+	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	hint_label.text = "← →  LENKEN        ↑  GAS        ↓  BREMSE\nODER MAUS: HALTEN = GAS  ·  UNTEN = BREMSE"
+	_style_label(hint_label, 40)
+	hint_label.add_theme_constant_override("outline_size", 14)
+	hint_label.add_theme_color_override("font_outline_color", arc_outline)
+	hint_label.add_theme_color_override("font_color", Color(1.0, 0.97, 0.85))
+	hint_label.visible = false
+	hint2_label = Label.new()
+	layer.add_child(hint2_label)
+	hint2_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	hint2_label.offset_top = 385.0
+	hint2_label.offset_bottom = 435.0
+	hint2_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint2_label.text = "M TON   ·   N MUSIK AUS   ·   B UMGEBUNG   ·   F11 VOLLBILD"
+	_style_label(hint2_label, 24)
+	hint2_label.add_theme_constant_override("outline_size", 8)
+	hint2_label.add_theme_color_override("font_outline_color", arc_outline)
+	hint2_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
+	hint2_label.visible = false
 
 	combo_label = Label.new()
 	layer.add_child(combo_label)
@@ -2533,10 +2576,23 @@ func update_hud(delta: float) -> void:
 
 	if intro_t > 0.0:
 		intro_t -= delta
-		if distance > 40.0:   # sobald man losgefahren ist, verschwindet der Hinweis
-			intro_t = 0.0
-		msg.text = "Lenken: ← → / A D     Gas: ↑ / W     Bremse: ↓ / S\noder Maus halten und ziehen (Gas), unten am Bildschirm = Bremse     M = Ton an/aus     N = nur Musik aus     B = Umgebung wechseln     F11 = Vollbild"
+		intro_age += delta
+		msg.text = ""
+		var a := intro_age
+		go_label.visible = a < 1.8 and not game_over
+		var gs := 1.0 + clampf(0.40 - a, 0.0, 0.40) * 3.0 + sin(a * 9.0) * 0.02   # von groß hereinpoppen, dann leicht wippen
+		go_label.pivot_offset = go_label.size * 0.5
+		go_label.scale = Vector2(gs, gs)
+		go_label.modulate.a = clampf((1.8 - a) / 0.5, 0.0, 1.0)
+		var fade := clampf(intro_t / 1.2, 0.0, 1.0)
+		hint_label.visible = not game_over and a > 0.5
+		hint2_label.visible = hint_label.visible
+		hint_label.modulate.a = fade * clampf((a - 0.5) / 0.4, 0.0, 1.0)
+		hint2_label.modulate.a = hint_label.modulate.a
 	else:
+		go_label.visible = false
+		hint_label.visible = false
+		hint2_label.visible = false
 		msg.text = ""
 
 
