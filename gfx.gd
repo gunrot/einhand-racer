@@ -2272,10 +2272,32 @@ static func _hill_mesh(side: float, idx: int, l: float) -> ArrayMesh:
 	return st.commit()
 
 
+const HILL_SHADER := """
+shader_type spatial;
+render_mode cull_disabled;
+instance uniform float k_far = 1.0;
+instance uniform float k_near = 1.0;
+void vertex() {
+	float t = clamp((VERTEX.z + 4.3) / 8.6, 0.0, 1.0);
+	VERTEX.y *= mix(k_far, k_near, t);
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.95;
+}
+"""
+
+
+## Berghang-Stück. k_far/k_near (pro Instanz) skalieren die Höhe am hinteren/vorderen Rand,
+## damit der Hang an den Enden stufenlos auf Geländehöhe ausläuft.
 static func make_hill_pair(l: float, idx: int) -> Array:
-	var m := shared("hill_mat", Color.WHITE, 0.0, 0.95)
-	(m as StandardMaterial3D).vertex_color_use_as_albedo = true
-	(m as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+	if not _cache.has("hill_shader_mat"):
+		var sh := Shader.new()
+		sh.code = HILL_SHADER
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		_cache["hill_shader_mat"] = sm
+	var m: ShaderMaterial = _cache["hill_shader_mat"]
 	var out: Array = []
 	for sx in [-1.0, 1.0]:
 		var mi := MeshInstance3D.new()
@@ -3362,7 +3384,7 @@ static func _chalet_node(rng: RandomNumberGenerator) -> Node3D:
 		n.add_child(box(Vector3(0.05, 0.75, 0.05), dark, Vector3(-2.4 + 0.8 * float(i), 2.2, 3.65)))
 	# Dach: zwei flache Platten mit Überstand und Giebeldreiecken
 	for sz in [-1.0, 1.0]:
-		var slab := box(Vector3(7.6, 0.16, 3.75), dark, Vector3(0, 4.47, sz * 1.7))
+		var slab := box(Vector3(7.6, 0.16, 3.4), dark, Vector3(0, 4.16, sz * 1.5))
 		slab.rotation_degrees = Vector3(25.0 * sz, 0.0, 0.0)
 		n.add_child(slab)
 	var pm := PrismMesh.new()

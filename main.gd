@@ -1872,10 +1872,10 @@ func _alpine_wall(s: float) -> Vector2:
 		side = -1.0
 	elif hsh < 0.68:
 		side = 1.0
-	if side == 0.0 or s < 250.0:
+	if side == 0.0 or s < 200.0:
 		return Vector2.ZERO
 	var loc := s - blk * 170.0
-	var k := clampf(minf(loc, 170.0 - loc) / 45.0, 0.0, 1.0)
+	var k := clampf(minf(loc, 170.0 - loc) / 45.0, 0.0, 1.0) * clampf((s - 200.0) / 60.0, 0.0, 1.0)
 	return Vector2(side, k)
 
 
@@ -1897,13 +1897,18 @@ func scroll_scenery(dz: float) -> void:
 		gr.position = Vector3(bx, h, seg.position.z)
 		gr.rotation = Vector3(pitch, 0.0, 0.0)
 		if seg.has_meta("hills"):
-			var hw := _alpine_wall(distance + d)
-			var hl: Node3D = seg.get_meta("hills")[0]
-			var hr: Node3D = seg.get_meta("hills")[1]
-			hl.visible = hw.x < 0.0 and hw.y > 0.08
-			hr.visible = hw.x > 0.0 and hw.y > 0.08
-			var hn: Node3D = hl if hw.x < 0.0 else hr
-			hn.scale = Vector3(1.0, maxf(hw.y, 0.05), 1.0)
+			var hills: Array = seg.get_meta("hills")
+			var hwf := _alpine_wall(distance + d + SEG_LEN * 0.5 + 0.3)   # hinterer (ferner) Rand
+			var hwn := _alpine_wall(distance + d - SEG_LEN * 0.5 - 0.3)   # vorderer (naher) Rand
+			for hi in 2:
+				var hside := -1.0 if hi == 0 else 1.0
+				var kf: float = hwf.y if hwf.x == hside else 0.0
+				var kn: float = hwn.y if hwn.x == hside else 0.0
+				var hnode: GeometryInstance3D = hills[hi]
+				hnode.visible = maxf(kf, kn) > 0.01
+				if hnode.visible:
+					hnode.set_instance_shader_parameter("k_far", kf)
+					hnode.set_instance_shader_parameter("k_near", kn)
 	for si in scenery.size():
 		var t: Node3D = scenery[si]
 		t.position.z += dz
