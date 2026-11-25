@@ -2473,13 +2473,16 @@ static func _snow_item(rng: RandomNumberGenerator, force: String, tree_mat: Mate
 
 
 # ---------------------------------------------------------------- Stadt
-## Häuserwände mit Fensterraster. UV = Meter (u entlang der Wand, v = Höhe), COLOR.r = 1 auf dem Dach.
+## Häuserwände: Fensterraster mit Rahmen, Sprossen, Fensterbank, Geschossbändern und Pilastern.
+## UV = Meter (u entlang der Wand, v = Höhe). Vertexfarbe als Kennung: r = Dach, g = 1 Markise / 0.5 Leuchtreklame
+## (b = Farbton), b = Gesims/Zierleiste, a = 0 dunkles Metall (Geländer, Antenne).
 ## Nachts leuchtet ein Teil der Fenster, das Erdgeschoss hat durchgehende Schaufenster.
 const CITY_SHADER := """
 shader_type spatial;
 
 uniform vec3 wall : source_color = vec3(0.7, 0.7, 0.7);
 uniform vec3 glass : source_color = vec3(0.3, 0.4, 0.5);
+uniform vec3 awn : source_color = vec3(0.75, 0.15, 0.12);
 uniform float night = 0.0;
 uniform float seed = 0.0;
 
@@ -2487,46 +2490,98 @@ float h21(vec2 p) {
 	return fract(sin(dot(p + vec2(seed * 3.1, seed * 1.7), vec2(127.1, 311.7))) * 43758.5453);
 }
 
+vec3 hue(float h) {
+	return clamp(abs(fract(vec3(h) + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+}
+
 void fragment() {
-	vec2 cell = UV / vec2(2.3, 3.0);
-	vec2 id = floor(cell);
-	vec2 f = fract(cell);
-	float win = step(0.16, f.x) * step(f.x, 0.84) * step(0.20, f.y) * step(f.y, 0.82);
-	if (abs(id.y) < 0.5) {
-		win = step(0.05, f.x) * step(f.x, 0.95) * step(0.12, f.y) * step(f.y, 0.78);
+	vec3 alb = wall;
+	float rough = 0.9;
+	float spec = 0.2;
+	vec3 em = vec3(0.0);
+	if (COLOR.a < 0.5) {
+		alb = vec3(0.07, 0.07, 0.08);
+		rough = 0.5;
+	} else if (COLOR.g > 0.9) {
+		float stp = mod(floor(UV.x / 0.7), 2.0);
+		alb = mix(awn, vec3(0.88), stp);
+	} else if (COLOR.g > 0.3) {
+		vec3 c = hue(COLOR.b);
+		alb = mix(c, vec3(1.0), 0.3);
+		em = c * night * 2.4;
+	} else if (COLOR.b > 0.5) {
+		alb = wall * 1.12 + 0.03;
+	} else if (COLOR.r > 0.5) {
+		alb = vec3(0.20, 0.20, 0.22);
+	} else {
+		vec2 cell = UV / vec2(2.3, 3.0);
+		vec2 id = floor(cell);
+		vec2 f = fract(cell);
+		bool shop = abs(id.y) < 0.5;
+		vec2 lo = shop ? vec2(0.05, 0.14) : vec2(0.20, 0.20);
+		vec2 hi = shop ? vec2(0.95, 0.80) : vec2(0.80, 0.80);
+		vec2 q = (f - lo) / (hi - lo);
+		bool inw = q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0;
+		float r = h21(id);
+		alb = wall * (0.92 + 0.14 * h21(id + vec2(7.0, 3.0)));
+		// Geschossband und Pilaster
+		if (f.y < 0.05) { alb *= 0.80; }
+		if (!shop && mod(id.x, 4.0) < 0.5 && f.x < 0.10) { alb = wall * 1.10 + 0.02; }
+		if (!inw) {
+			// Fensterbank
+			if (f.x > lo.x - 0.03 && f.x < hi.x + 0.03 && f.y > lo.y - 0.07 && f.y < lo.y) {
+				alb = wall * 1.20 + 0.04;
+			}
+		} else {
+			float fw = shop ? 0.04 : 0.10;
+			bool frame = q.x < fw || q.x > 1.0 - fw || q.y < fw * 0.8 || q.y > 1.0 - fw * 0.8;
+			bool mull = abs(q.x - 0.5) < 0.03 || (!shop && abs(q.y - 0.62) < 0.025);
+			vec3 fcol = seed < 2.0 ? vec3(0.10, 0.10, 0.12) : vec3(0.86, 0.86, 0.84);
+			if (frame || mull) {
+				alb = fcol;
+				rough = 0.6;
+			} else {
+				vec3 gl = glass * (0.70 + 0.5 * r) * mix(1.25, 0.65, q.y);
+				if (q.y > 0.90) { gl *= 0.6; }
+				if (q.x < 0.12) { gl *= 0.8; }
+				alb = gl;
+				rough = 0.18;
+				spec = 0.8;
+				float lit = step(shop ? 0.15 : 0.58, r) * night;
+				float br = 0.5 + 0.9 * h21(id + vec2(5.0, 2.0));
+				vec3 warm = vec3(1.0, 0.76, 0.42);
+				vec3 cool = vec3(0.68, 0.84, 1.0);
+				em = (h21(id + vec2(3.0, 9.0)) > 0.82 ? cool : warm) * lit * br * 1.1;
+			}
+		}
 	}
-	if (COLOR.r > 0.5) {
-		win = 0.0;
-	}
-	float r = h21(id);
-	float lit = step(0.58, r) * night;
-	if (abs(id.y) < 0.5) {
-		lit = step(0.15, r) * night;
-	}
-	float shade = 0.90 + 0.18 * h21(id + vec2(7.0, 3.0));
-	vec3 gl = glass * (0.75 + 0.5 * r);
-	ALBEDO = mix(wall * shade, gl, win);
-	ROUGHNESS = mix(0.9, 0.22, win);
-	SPECULAR = mix(0.2, 0.8, win);
-	vec3 warm = vec3(1.0, 0.76, 0.42);
-	vec3 cool = vec3(0.68, 0.84, 1.0);
-	vec3 em = h21(id + vec2(3.0, 9.0)) > 0.82 ? cool : warm;
-	EMISSION = em * win * lit * 1.1;
+	ALBEDO = alb;
+	ROUGHNESS = rough;
+	SPECULAR = spec;
+	EMISSION = em;
 }
 """
 
+const C_WALL := Color(0, 0, 0, 1)
+const C_ROOF := Color(1, 0, 0, 1)
+const C_TRIM := Color(0, 0, 1, 1)
+const C_AWN := Color(0, 1, 0, 1)
+const C_METAL := Color(0, 0, 0, 0)
+
 
 static func _city_mat(pal: int, sd: float) -> ShaderMaterial:
-	var key := "city_mat_%d_%d%s" % [pal, int(sd), "n" if night else ""]
+	var key := "city_mat2_%d_%d%s" % [pal, int(sd), "n" if night else ""]
 	if _cache.has(key):
 		return _cache[key]
 	var walls := [Color(0.74, 0.71, 0.66), Color(0.56, 0.59, 0.64), Color(0.62, 0.38, 0.30), Color(0.80, 0.80, 0.82), Color(0.26, 0.34, 0.46), Color(0.72, 0.64, 0.50)]
+	var awns := [Color(0.75, 0.14, 0.12), Color(0.14, 0.50, 0.25), Color(0.16, 0.30, 0.65), Color(0.88, 0.50, 0.12), Color(0.50, 0.20, 0.55)]
 	var m := ShaderMaterial.new()
 	var sh := Shader.new()
 	sh.code = CITY_SHADER
 	m.shader = sh
 	m.set_shader_parameter("wall", walls[pal % walls.size()])
 	m.set_shader_parameter("glass", Color(0.26, 0.36, 0.48) if pal % 6 == 4 else Color(0.30, 0.42, 0.54))
+	m.set_shader_parameter("awn", awns[int(sd) % awns.size()])
 	m.set_shader_parameter("night", 1.0 if night else 0.0)
 	m.set_shader_parameter("seed", sd)
 	_cache[key] = m
@@ -2534,76 +2589,202 @@ static func _city_mat(pal: int, sd: float) -> ShaderMaterial:
 
 
 ## Eine Wand von p0 nach p1 (p1 liegt von außen gesehen rechts von p0), Uhrzeigersinn.
-static func _bq(st: SurfaceTool, p0: Vector3, p1: Vector3, y0: float, y1: float, nrm: Vector3, u0: float) -> void:
+static func _bq(st: SurfaceTool, p0: Vector3, p1: Vector3, y0: float, y1: float, nrm: Vector3, u0: float, col: Color = C_WALL) -> void:
 	var ln := Vector2(p1.x - p0.x, p1.z - p0.z).length()
 	var pts := [Vector3(p0.x, y0, p0.z), Vector3(p0.x, y1, p0.z), Vector3(p1.x, y1, p1.z), Vector3(p1.x, y0, p1.z)]
 	var uvs := [Vector2(u0, y0), Vector2(u0, y1), Vector2(u0 + ln, y1), Vector2(u0 + ln, y0)]
 	for k in [0, 1, 2, 0, 2, 3]:
-		st.set_color(Color(0, 0, 0))
+		st.set_color(col)
 		st.set_normal(nrm)
 		st.set_uv(uvs[k])
 		st.add_vertex(pts[k])
 
 
-static func _bldg_block(st: SurfaceTool, w: float, d: float, y0: float, y1: float, cx: float, cz: float, uoff: float) -> void:
+static func _roofq(st: SurfaceTool, x0: float, x1: float, z0: float, z1: float, y: float, col: Color, along_x: bool) -> void:
+	var pts := [Vector3(x0, y, z1), Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1)]
+	for k in [0, 1, 2, 0, 2, 3]:
+		var p: Vector3 = pts[k]
+		st.set_color(col)
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(p.x if along_x else p.z, 0.0))
+		st.add_vertex(p)
+
+
+## Achsenparalleler Quader (ohne Boden) für Zierleisten, Balkone, Dachaufbauten.
+static func _abox(st: SurfaceTool, c: Vector3, s: Vector3, col: Color, along_x: bool = true) -> void:
+	var x0 := c.x - s.x * 0.5
+	var x1 := c.x + s.x * 0.5
+	var z0 := c.z - s.z * 0.5
+	var z1 := c.z + s.z * 0.5
+	var y0 := c.y - s.y * 0.5
+	var y1 := c.y + s.y * 0.5
+	_bq(st, Vector3(x0, 0, z1), Vector3(x1, 0, z1), y0, y1, Vector3(0, 0, 1), 0.0, col)
+	_bq(st, Vector3(x1, 0, z1), Vector3(x1, 0, z0), y0, y1, Vector3(1, 0, 0), 0.0, col)
+	_bq(st, Vector3(x1, 0, z0), Vector3(x0, 0, z0), y0, y1, Vector3(0, 0, -1), 0.0, col)
+	_bq(st, Vector3(x0, 0, z0), Vector3(x0, 0, z1), y0, y1, Vector3(-1, 0, 0), 0.0, col)
+	_roofq(st, x0, x1, z0, z1, y1, col, along_x)
+
+
+## Quader auf einer Hauswand: t = Abstand vom Wandanfang, o = Abstand von der Wand nach außen.
+static func _fbox(st: SurfaceTool, p0: Vector3, dir: Vector3, nrm: Vector3, t: float, y: float, o: float, along: float, hh: float, depth: float, col: Color) -> void:
+	var c := p0 + dir * t + nrm * o
+	c.y = y
+	var ax := absf(dir.x) > 0.5
+	_abox(st, c, Vector3(along, hh, depth) if ax else Vector3(depth, hh, along), col, ax)
+
+
+static func _bldg_block(st: SurfaceTool, w: float, d: float, y0: float, y1: float, cx: float, cz: float, uoff: float, opt: Dictionary = {}) -> void:
 	var x0 := cx - w * 0.5
 	var x1 := cx + w * 0.5
 	var z0 := cz - d * 0.5
 	var z1 := cz + d * 0.5
-	_bq(st, Vector3(x0, 0, z1), Vector3(x1, 0, z1), y0, y1, Vector3(0, 0, 1), uoff)
-	_bq(st, Vector3(x1, 0, z1), Vector3(x1, 0, z0), y0, y1, Vector3(1, 0, 0), uoff + 40.0)
-	_bq(st, Vector3(x1, 0, z0), Vector3(x0, 0, z0), y0, y1, Vector3(0, 0, -1), uoff + 80.0)
-	_bq(st, Vector3(x0, 0, z0), Vector3(x0, 0, z1), y0, y1, Vector3(-1, 0, 0), uoff + 120.0)
-	var roof := [Vector3(x0, y1, z1), Vector3(x0, y1, z0), Vector3(x1, y1, z0), Vector3(x1, y1, z1)]
-	for k in [0, 1, 2, 0, 2, 3]:
-		st.set_color(Color(1, 0, 0))
-		st.set_normal(Vector3.UP)
-		st.set_uv(Vector2.ZERO)
-		st.add_vertex(roof[k])
+	var faces := [
+		[Vector3(x0, 0, z1), Vector3(x1, 0, z1), Vector3(0, 0, 1), uoff],
+		[Vector3(x1, 0, z1), Vector3(x1, 0, z0), Vector3(1, 0, 0), uoff + 40.0],
+		[Vector3(x1, 0, z0), Vector3(x0, 0, z0), Vector3(0, 0, -1), uoff + 80.0],
+		[Vector3(x0, 0, z0), Vector3(x0, 0, z1), Vector3(-1, 0, 0), uoff + 120.0]]
+	for f in faces:
+		_bq(st, f[0], f[1], y0, y1, f[2], f[3])
+	_roofq(st, x0, x1, z0, z1, y1, C_ROOF, true)
+	if opt.is_empty() or not opt.get("deco", false):
+		return
+	var r: RandomNumberGenerator = opt["r"]
+	var near := y0 < 0.0   # Erdgeschoss-Block
+	if near:
+		# Sockelband über dem Erdgeschoss und Markisen über den Schaufenstern
+		_abox(st, Vector3(cx, 3.15, cz), Vector3(w + 0.35, 0.3, d + 0.35), C_TRIM)
+		for f in faces:
+			var p0: Vector3 = f[0]
+			var p1: Vector3 = f[1]
+			var ln := (p1 - p0).length()
+			var dir := (p1 - p0) / ln
+			_fbox(st, p0, dir, f[2], ln * 0.5, 2.75, 0.75, ln * 0.7, 0.14, 1.5, C_AWN)
+	if opt.get("cornice", true):
+		_abox(st, Vector3(cx, y1 + 0.22, cz), Vector3(w + 0.7, 0.44, d + 0.7), C_TRIM)
+		if opt.get("parapet", false):
+			_abox(st, Vector3(cx, y1 + 0.84, cz + d * 0.5 + 0.22), Vector3(w + 0.7, 0.8, 0.26), C_TRIM)
+			_abox(st, Vector3(cx, y1 + 0.84, cz - d * 0.5 - 0.22), Vector3(w + 0.7, 0.8, 0.26), C_TRIM)
+			_abox(st, Vector3(cx + w * 0.5 + 0.22, y1 + 0.84, cz), Vector3(0.26, 0.8, d + 0.2), C_TRIM)
+			_abox(st, Vector3(cx - w * 0.5 - 0.22, y1 + 0.84, cz), Vector3(0.26, 0.8, d + 0.2), C_TRIM)
+	if opt.get("balc", false) and near:
+		var nf := int((y1 - 3.0) / 3.0)
+		for f in faces:
+			if r.randf() < 0.3:
+				continue
+			var p0b: Vector3 = f[0]
+			var p1b: Vector3 = f[1]
+			var lnb := (p1b - p0b).length()
+			var dirb := (p1b - p0b) / lnb
+			var u0b: float = f[3]
+			var tc := fposmod(0.5 * 2.3 - u0b, 2.3)
+			var col_i := 0
+			while tc < lnb - 1.3:
+				if tc > 1.3 and col_i % 2 == 0:
+					for k in range(1, nf, 2):
+						var yy := 3.0 * float(k)
+						_fbox(st, p0b, dirb, f[2], tc, yy + 0.08, 0.5, 1.9, 0.16, 1.0, C_TRIM)
+						_fbox(st, p0b, dirb, f[2], tc, yy + 1.05, 0.97, 1.9, 0.07, 0.06, C_METAL)
+						_fbox(st, p0b, dirb, f[2], tc, yy + 0.55, 0.97, 1.9, 0.05, 0.05, C_METAL)
+				tc += 2.3
+				col_i += 1
+	if opt.get("neon", false) and near and y1 > 10.0:
+		var fi := r.randi() % 4
+		var fn: Array = faces[fi]
+		var q0: Vector3 = fn[0]
+		var q1: Vector3 = fn[1]
+		var lnn := (q1 - q0).length()
+		var neon_col := Color(0.0, 0.5, r.randf(), 1.0)
+		_fbox(st, q0, (q1 - q0) / lnn, fn[2], lnn - 1.0, r.randf_range(6.0, 9.0), 0.7, 0.28, 4.5, 1.4, neon_col)
+	if opt.get("top", false):
+		# Dachaufbauten: Technikhäuschen, Klimageräte, Wassertank, Antenne
+		var ry := y1 + (1.0 if opt.get("parapet", false) else 0.44)
+		_abox(st, Vector3(cx + w * 0.18, ry + 1.4, cz - d * 0.12), Vector3(w * 0.28, 2.8, d * 0.26), C_TRIM)
+		for i in 2:
+			_abox(st, Vector3(cx + r.randf_range(-0.3, 0.3) * w, ry + 0.45, cz + r.randf_range(0.1, 0.35) * d), Vector3(1.6, 0.9, 1.1), C_TRIM)
+		if r.randf() < 0.6:
+			_abox(st, Vector3(cx - w * 0.25, ry + 2.0, cz + d * 0.15), Vector3(1.8, 1.7, 1.8), C_METAL)
+			_abox(st, Vector3(cx - w * 0.25, ry + 0.6, cz + d * 0.15), Vector3(0.2, 1.2, 0.2), C_METAL)
+		_abox(st, Vector3(cx - w * 0.35, ry + 3.5, cz - d * 0.3), Vector3(0.14, 7.0, 0.14), C_METAL)
 
 
-static func _bldg_mesh(w: float, d: float, h: float, base: float, uoff: float) -> ArrayMesh:
+static func _bldg_mesh(w: float, d: float, h: float, base: float, uoff: float, style: int, sd: int) -> ArrayMesh:
+	var r := RandomNumberGenerator.new()
+	r.seed = sd
+	var deco := base > -10.0   # nur nahe Häuser bekommen Details, die Skyline nicht
+	var o := {"r": r, "deco": deco, "balc": deco and style < 2 and r.randf() < 0.75, "neon": deco and r.randf() < 0.5, "top": false, "cornice": style != 3, "parapet": style == 0}
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_bldg_block(st, w, d, base, h, 0.0, 0.0, uoff)
-	var top := h
-	if h > 26.0:   # Absatz im oberen Teil
-		var th := h * 0.22
-		_bldg_block(st, w * 0.68, d * 0.68, h, h + th, 0.0, 0.0, uoff + 17.0)
-		top = h + th
-	_bldg_block(st, 2.6, 2.0, top, top + 1.6, w * 0.12, d * 0.08, uoff)   # Dachaufbau
+	match style:
+		0:   # klassisch: Gesims, Brüstung, Dachaufbauten
+			o["top"] = true
+			_bldg_block(st, w, d, base, h, 0.0, 0.0, uoff, o)
+		1:   # gestaffelt wie ein Hochhaus mit Absätzen und Spitze
+			_bldg_block(st, w, d, base, h, 0.0, 0.0, uoff, o)
+			var o2 := o.duplicate()
+			o2["balc"] = false
+			o2["neon"] = false
+			var h2 := h + h * 0.20
+			_bldg_block(st, w * 0.74, d * 0.74, h + 0.44, h2, 0.0, 0.0, uoff + 17.0, o2)
+			var h3 := h2 + h * 0.12
+			o2["top"] = true
+			_bldg_block(st, w * 0.48, d * 0.48, h2 + 0.44, h3, 0.0, 0.0, uoff + 31.0, o2)
+			if deco:
+				_abox(st, Vector3(0.0, h3 + 5.0, 0.0), Vector3(0.3, 9.0, 0.3), C_METAL)
+		2:   # L-förmig mit niedrigerem Seitenflügel
+			o["top"] = true
+			_bldg_block(st, w, d * 0.55, base, h, 0.0, -d * 0.225, uoff, o)
+			var o3 := o.duplicate()
+			o3["top"] = false
+			o3["neon"] = false
+			_bldg_block(st, w * 0.5 - 0.1, d * 0.96, base, h * 0.72, -w * 0.25, 0.0, uoff + 23.0, o3)
+		_:   # modern: Glasfassade mit Deckenbändern und überstehendem Dach
+			_bldg_block(st, w, d, base, h, 0.0, 0.0, uoff, o)
+			if deco:
+				var yb := 12.0
+				while yb < h - 3.0:
+					_abox(st, Vector3(0.0, yb, 0.0), Vector3(w + 0.3, 0.28, d + 0.3), C_TRIM)
+					yb += 12.0
+				_abox(st, Vector3(0.0, h + 0.2, 0.0), Vector3(w + 1.6, 0.4, d + 1.6), C_TRIM)
+				_abox(st, Vector3(w * 0.15, h + 1.6, d * 0.1), Vector3(w * 0.35, 2.4, d * 0.3), C_TRIM)
+				_abox(st, Vector3(-w * 0.3, h + 4.0, -d * 0.3), Vector3(0.14, 7.0, 0.14), C_METAL)
 	return st.commit()
 
 
 ## Fester Vorrat an Hausformen: [Mesh, Breite, Tiefe, Farbe, Muster]
 static func _city_variants(kind: String) -> Array:
-	var key := "city_v_" + kind
+	var key := "city_v2_" + kind
 	if _cache.has(key):
 		return _cache[key]
 	var r := RandomNumberGenerator.new()
 	r.seed = 5150 + kind.length() * 11
 	var arr := []
-	var count := 14 if kind == "bldg" else (8 if kind == "tower" else 10)
+	var count := 16 if kind == "bldg" else (8 if kind == "tower" else 10)
 	for i in count:
 		var w := 0.0
 		var d := 0.0
 		var h := 0.0
 		var base := -3.0
+		var style := i % 4
 		match kind:
 			"bldg":
 				w = r.randf_range(9.0, 16.0)
 				d = r.randf_range(9.0, 15.0)
-				h = r.randf_range(12.0, 40.0)
+				h = r.randf_range(12.0, 38.0)
 			"tower":
 				w = r.randf_range(12.0, 19.0)
 				d = r.randf_range(12.0, 18.0)
-				h = r.randf_range(48.0, 100.0)
+				h = r.randf_range(40.0, 90.0)
+				style = 1 if i % 2 == 0 else 3
 			_:
 				w = r.randf_range(24.0, 44.0)
 				d = r.randf_range(24.0, 40.0)
 				h = r.randf_range(40.0, 150.0)
 				base = -70.0
-		arr.append([_bldg_mesh(w, d, h, base, r.randf_range(0.0, 30.0)), w, d, i % 6, float(i % 5)])
+				style = 1 if i % 2 == 0 else 3
+		var pal: int = [0, 1, 2, 3, 5][i % 5]
+		if style == 3:
+			pal = 4
+		arr.append([_bldg_mesh(w, d, h, base, r.randf_range(0.0, 30.0), style, 7000 + i * 31 + kind.length()), w, d, pal, float(i % 5)])
 	_cache[key] = arr
 	return arr
 
