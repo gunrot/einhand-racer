@@ -7,6 +7,7 @@ static var _cache := {}
 ## Umgebung: 0 = Wald und Berge, 1 = staubige Wüste. Wird in main.gd vor dem Aufbau gesetzt.
 static var biome := 1
 static var night := false   # Nachtvariante der jeweiligen Umgebung (Mond, Sterne, Scheinwerfer)
+static var rain := false    # Regen in der jeweiligen Umgebung (grauer Himmel, nasse Straße, Regenstriche, Blitze)
 const Cfg := preload("res://cfg.gd")
 
 
@@ -55,9 +56,12 @@ static func _noise_texture() -> ImageTexture:
 
 ## Boden-/Straßenmaterial: graue Rauschtextur, mit `tint` eingefärbt.
 static func ground_mat(key: String, tint: Color, uv_scale: Vector2, rough: float = 0.95) -> StandardMaterial3D:
-	key = key + "_b%d%s" % [biome, "n" if night else ""]
+	key = key + "_b%d%s%s" % [biome, "n" if night else "", "r" if rain else ""]
 	if _cache.has(key):
 		return _cache[key]
+	if rain:   # nass: dunkler und glänzend
+		tint = Color(tint.r * 0.70, tint.g * 0.70, tint.b * 0.72)
+		rough = rough * 0.4
 	var m := StandardMaterial3D.new()
 	m.albedo_color = tint
 	m.albedo_texture = _noise_texture()
@@ -1203,6 +1207,17 @@ static func build_sky_and_light(parent: Node3D) -> void:
 		if city:   # Lichtglocke der Stadt am Horizont
 			sky_mat.sky_horizon_color = Color(0.22, 0.17, 0.30)
 			sky_mat.ground_horizon_color = Color(0.15, 0.12, 0.22)
+	if rain:   # dichte Wolkendecke
+		if night:
+			sky_mat.sky_top_color = Color(0.02, 0.03, 0.05)
+			sky_mat.sky_horizon_color = Color(0.16, 0.13, 0.20) if city else Color(0.09, 0.10, 0.14)
+			sky_mat.ground_horizon_color = Color(0.07, 0.08, 0.11)
+		else:
+			sky_mat.sky_top_color = Color(0.40, 0.43, 0.48)
+			sky_mat.sky_horizon_color = Color(0.62, 0.64, 0.67)
+			sky_mat.ground_horizon_color = Color(0.55, 0.57, 0.60)
+			sky_mat.ground_bottom_color = Color(0.25, 0.26, 0.28)
+			sky_mat.sky_curve = 0.2
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 
@@ -1251,6 +1266,18 @@ static func build_sky_and_light(parent: Node3D) -> void:
 		if city:
 			env.fog_light_color = Color(0.10, 0.10, 0.22)
 			env.fog_density = 0.0040
+	if rain:
+		env.adjustment_saturation = 0.72
+		env.glow_intensity = minf(env.glow_intensity, 0.5)
+		env.fog_sky_affect = 0.85
+		if night:
+			env.ambient_light_energy = 0.8
+			env.fog_light_color = Color(0.05, 0.07, 0.11)
+			env.fog_density = 0.011
+		else:
+			env.ambient_light_energy = 0.95
+			env.fog_light_color = Color(0.58, 0.61, 0.65)
+			env.fog_density = 0.012
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
@@ -1276,6 +1303,11 @@ static func build_sky_and_light(parent: Node3D) -> void:
 		sun.rotation_degrees = Vector3(-32.0, -38.0, 0.0)
 		sun.light_color = Color(0.55, 0.66, 1.0)
 		sun.light_energy = 0.75
+	if rain:   # bedeckt: schwaches, weiches Licht ohne Schattenwurf
+		sun.light_energy = 0.4 if night else 0.55
+		sun.shadow_enabled = false
+		if not night:
+			sun.light_color = Color(0.78, 0.84, 0.95)
 	parent.add_child(sun)
 
 
@@ -1288,6 +1320,7 @@ render_mode unshaded, cull_disabled, fog_disabled;
 uniform float desert = 0.0;
 uniform float snowy = 0.0;
 uniform float night = 0.0;
+uniform float rain = 0.0;
 uniform int max_steps = 80;
 uniform int sh_steps = 14;
 uniform float step_k = 1.0;
@@ -1428,7 +1461,8 @@ void fragment() {
 	}
 
 	// Dunst: je weiter weg und je tiefer, desto dichter (Talnebel)
-	float fogamt = 1.0 - exp(-tt * (0.00035 + 0.0022 * exp(-max(alt, 0.0) * 0.012)) * (desert > 0.5 ? 1.5 : 1.0));
+	col = mix(col, vec3(dot(col, vec3(0.333))) * 0.8, rain * 0.6);
+	float fogamt = 1.0 - exp(-tt * (0.00035 + 0.0022 * exp(-max(alt, 0.0) * 0.012)) * (desert > 0.5 ? 1.5 : 1.0) * (1.0 + rain * 2.5));
 	vec3 haze = night > 0.5 ? srgb(haze_c) : (desert > 0.5 ? srgb(vec3(0.90, 0.70, 0.50)) : srgb(haze_c));
 	col = mix(col, haze, clamp(fogamt, 0.0, 1.0));
 
@@ -1449,10 +1483,11 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 	mtn_mat.set_shader_parameter("desert", 1.0 if biome == 1 else 0.0)
 	mtn_mat.set_shader_parameter("snowy", 1.0 if biome == 2 else 0.0)
 	mtn_mat.set_shader_parameter("night", 1.0 if night else 0.0)
+	mtn_mat.set_shader_parameter("rain", 1.0 if rain else 0.0)
 	mtn_mat.set_shader_parameter("max_steps", Cfg.i("mtn_steps"))
 	mtn_mat.set_shader_parameter("sh_steps", Cfg.i("mtn_sh_steps"))
 	mtn_mat.set_shader_parameter("step_k", Cfg.f("mtn_step_k"))
-	mtn_mat.set_shader_parameter("haze_c", Vector3(0.05, 0.08, 0.18) if night else (Vector3(0.84, 0.88, 0.94) if biome == 2 else Vector3(0.78, 0.74, 0.58)))
+	mtn_mat.set_shader_parameter("haze_c", (Vector3(0.06, 0.08, 0.13) if rain else Vector3(0.05, 0.08, 0.18)) if night else (Vector3(0.56, 0.59, 0.63) if rain else (Vector3(0.84, 0.88, 0.94) if biome == 2 else Vector3(0.78, 0.74, 0.58))))
 	var mtn := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(3600.0, 1800.0)
@@ -1465,7 +1500,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 	else:
 		_build_skyline(root)
 
-	if biome == 1 and not night:
+	if biome == 1 and not night and not rain:
 		# große, tiefstehende Sonne am Horizont mit weichem Hof
 		var simg := Image.create(128, 128, false, Image.FORMAT_RGBA8)
 		for sy in 128:
@@ -1489,7 +1524,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 		sun_q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(sun_q)
 
-	if night:
+	if night and not rain:
 		# Sternenhimmel: zufällige Punkte in einer Textur, dahinter die Berge; davor der Mond mit Hof
 		var stimg := Image.create(2048, 1024, false, Image.FORMAT_RGBA8)
 		var srng := RandomNumberGenerator.new()
@@ -1541,7 +1576,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 	var cloud_mat := StandardMaterial3D.new()
 	cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	cloud_mat.vertex_color_use_as_albedo = true
-	cloud_mat.albedo_color = Color(0.20, 0.26, 0.44, 0.55) if night else (Color(1.0, 0.93, 0.84, 0.42) if biome == 1 else (Color(0.93, 0.95, 0.99, 0.88) if biome == 2 else Color(1.0, 1.0, 1.0, 0.78)))
+	cloud_mat.albedo_color = (Color(0.10, 0.12, 0.18, 0.85) if rain else Color(0.20, 0.26, 0.44, 0.55)) if night else (Color(0.42, 0.44, 0.48, 0.92) if rain else (Color(1.0, 0.93, 0.84, 0.42) if biome == 1 else (Color(0.93, 0.95, 0.99, 0.88) if biome == 2 else Color(1.0, 1.0, 1.0, 0.78))))
 	cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cloud_mat.disable_fog = true
 	var cloud_meshes := []
@@ -1555,7 +1590,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 			_blob(mb, Vector3(cx, rng.randf_range(-3.0, 6.0), rng.randf_range(-8.0, 8.0)), rr, 0.42, 0.28,
 					Color(0.97, 0.97, 0.99), Color(0.58, 0.62, 0.70), nz, 8, 14)
 		cloud_meshes.append(mb.build())
-	for i in (5 if night else (4 if biome == 1 else (12 if biome == 2 else 9))):
+	for i in (14 if rain else (5 if night else (4 if biome == 1 else (12 if biome == 2 else 9)))):
 		var cm := MeshInstance3D.new()
 		cm.mesh = cloud_meshes[rng.randi() % cloud_meshes.size()]
 		cm.material_override = cloud_mat
@@ -1589,6 +1624,26 @@ static func make_ground_piece(seg_len: float, idx: int) -> Node3D:
 	return n
 
 
+static func _puddle_mat() -> StandardMaterial3D:
+	if _cache.has("puddle_mat"):
+		return _cache["puddle_mat"]
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	var nz := _noise(321)
+	for y in 64:
+		for x in 64:
+			var d := Vector2(float(x) - 31.5, float(y) - 31.5).length() / 32.0
+			d += nz.get_noise_2d(float(x) * 0.9, float(y) * 0.9) * 0.25
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, (1.0 - smoothstep(0.55, 0.95, d)) * 0.9))
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.albedo_color = Color(0.03, 0.04, 0.06)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.02
+	m.metallic_specular = 1.0
+	_cache["puddle_mat"] = m
+	return m
+
+
 static func make_road_piece(seg_len: float, road_half: float, idx: int) -> Node3D:
 	var n := Node3D.new()
 	var l := seg_len + 0.6
@@ -1604,6 +1659,12 @@ static func make_road_piece(seg_len: float, road_half: float, idx: int) -> Node3
 	n.add_child(plane(Vector2(road_half * 2.0, l), ground_mat("asphalt%d" % (idx % 2), tint, Vector2(4.0, l / 3.0), 0.8), Vector3(0, 0.0, 0)))
 	# Abgenutzte Spuren: dunkle Reifenspuren in jeder Fahrspur
 	n.add_child(plane(Vector2(road_half * 2.0, l), _wear_mat(l), Vector3(0, 0.012, 0)))
+	if rain and idx % 3 == 0:   # Pfützen
+		var pr := RandomNumberGenerator.new()
+		pr.seed = idx * 17 + 3
+		for k in 2:
+			n.add_child(plane(Vector2(pr.randf_range(2.0, 4.5), pr.randf_range(3.0, 6.5)), _puddle_mat(),
+					Vector3(pr.randf_range(-road_half + 2.0, road_half - 2.0), 0.02, pr.randf_range(-1.0, 1.0))))
 	# Schotterstreifen neben der Straße
 	var gravel_tint := Color(0.66, 0.50, 0.34) if biome == 1 else (Color(0.95, 0.97, 1.0) if biome == 2 else (Color(0.36, 0.36, 0.38) if biome == 3 else Color(0.34, 0.28, 0.20)))
 	if night and biome != 2:
@@ -2501,16 +2562,18 @@ static func _pavement_texture() -> ImageTexture:
 ## Gehweg mit Bordstein, durchgehenden Randlinien und gelegentlichem Zebrastreifen statt Zaun.
 static func _city_roadside(n: Node3D, road_half: float, seg_len: float, idx: int) -> void:
 	var l := seg_len + 0.6
-	var nk := "n" if night else ""
+	var nk := ("n" if night else "") + ("r" if rain else "")
 	var kerb := shared("kerb" + nk, Color(0.45, 0.47, 0.58) if night else Color(0.78, 0.78, 0.80), 0.0, 0.9)
 	var pk := "pave_mat" + nk
 	if not _cache.has(pk):
 		var pm := StandardMaterial3D.new()
 		pm.albedo_texture = _pavement_texture()
 		pm.albedo_color = Color(0.40, 0.42, 0.54) if night else Color(0.64, 0.64, 0.66)
+		if rain:
+			pm.albedo_color = pm.albedo_color * 0.72
 		pm.uv1_scale = Vector3(12.35 / 1.6, l / 1.6, 1.0)
 		pm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		pm.roughness = 0.9
+		pm.roughness = 0.35 if rain else 0.9
 		_cache[pk] = pm
 	var line := shared("line", Color(0.80, 0.80, 0.77), 0.0, 0.8)
 	for sx in [-1.0, 1.0]:

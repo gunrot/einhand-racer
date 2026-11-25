@@ -97,6 +97,11 @@ var hud_panel: PanelContainer
 var arcade_hud: Control
 var vignette: ColorRect
 var clouds: Array = []
+var rain_fx: CPUParticles3D
+var flash_rect: ColorRect
+var flash_a := 0.0
+var flash_timer := 7.0
+var flash_second := -1.0
 var dust_trail: CPUParticles3D
 var wind_dust: CPUParticles3D
 var flames: Array = []
@@ -280,6 +285,9 @@ func _build_dust() -> void:
 	var snowy := Gfx.biome == 2
 	var tc := Color(0.95, 0.97, 1.0) if snowy else Color(0.86, 0.68, 0.46)
 	var wc := Color(0.97, 0.98, 1.0) if snowy else Color(0.92, 0.76, 0.54)
+	if Gfx.rain and not snowy:   # Gischt statt Staub
+		tc = Color(0.72, 0.76, 0.84)
+		wc = tc
 	if Gfx.night:   # im Mondlicht: Staub und Flocken dunkler und bläulich
 		tc = tc * Color(0.38, 0.45, 0.68)
 		wc = wc * Color(0.50, 0.58, 0.80)
@@ -300,7 +308,58 @@ func _build_dust() -> void:
 	wind_dust.direction = Vector3(0.25 if snowy else 0.4, 0.0, 1.0)
 	wind_dust.spread = 12.0
 	wind_dust.gravity = Vector3(0.0, -1.6, 0.0) if snowy else Vector3.ZERO
-	wind_dust.emitting = true
+	wind_dust.emitting = not (Gfx.rain and not snowy)   # bei Regen weht kein Sand
+
+
+func _build_rain() -> void:
+	rain_fx = CPUParticles3D.new()
+	rain_fx.amount = maxi(int(1500 * Cfg.f("particle_density")), 200)
+	rain_fx.lifetime = 0.65
+	rain_fx.preprocess = 0.65
+	rain_fx.local_coords = false
+	rain_fx.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rain_fx.emission_box_extents = Vector3(24.0, 0.5, 42.0)
+	rain_fx.position = Vector3(0.0, 14.0, -28.0)
+	rain_fx.direction = Vector3(0.0, -1.0, 0.5).normalized()
+	rain_fx.spread = 1.5
+	rain_fx.gravity = Vector3.ZERO
+	rain_fx.initial_velocity_min = 30.0
+	rain_fx.initial_velocity_max = 36.0
+	rain_fx.particle_flag_align_y = true
+	rain_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.02, 1.0, 0.02)
+	rain_fx.mesh = bm
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.albedo_color = Color(0.62, 0.70, 0.92, 0.42) if Gfx.night else Color(0.80, 0.86, 0.96, 0.50)
+	rain_fx.material_override = rm
+	add_child(rain_fx)
+	rain_fx.emitting = true
+
+
+## Regenstriche folgen dem Tempo (die Welt läuft auf uns zu); gelegentlich ein Blitz.
+func update_rain(delta: float) -> void:
+	if rain_fx != null:
+		var v := Vector3(0.0, -26.0, cur_speed * 0.95)
+		rain_fx.direction = v.normalized()
+		rain_fx.initial_velocity_min = v.length() * 0.95
+		rain_fx.initial_velocity_max = v.length() * 1.05
+	if flash_rect == null:
+		return
+	flash_timer -= delta
+	if flash_timer <= 0.0:
+		flash_a = 0.5
+		flash_second = 0.16 if rng.randf() < 0.5 else -1.0
+		flash_timer = rng.randf_range(8.0, 20.0)
+	if flash_second >= 0.0:
+		flash_second -= delta
+		if flash_second < 0.0:
+			flash_a = 0.4
+			flash_second = -1.0
+	flash_a = maxf(0.0, flash_a - delta * 2.6)
+	flash_rect.color = Color(0.85, 0.90, 1.0, flash_a)
 
 
 func update_dust() -> void:
@@ -317,14 +376,17 @@ func update_dust() -> void:
 	wind_dust.initial_velocity_max = w * 1.15
 
 
-## Neustart mit der nächsten Umgebung: Wüste → Schnee → Stadt → Wald, jeweils erst Tag, dann Nacht.
+## Neustart mit der nächsten Variante: je Umgebung Tag → Nacht → Regen → Regen + Nacht, dann die nächste (Wüste, Schnee, Stadt, Wald).
 func restart_run() -> void:
 	if trk.is_empty():
-		if not Gfx.night:
-			Gfx.night = true   # erst die Nacht derselben Umgebung ...
+		var md := (1 if Gfx.night else 0) + (2 if Gfx.rain else 0)   # Tag, Nacht, Regen, Regen + Nacht
+		if md < 3:
+			md += 1
 		else:
-			Gfx.night = false   # ... dann die nächste Umgebung bei Tag
+			md = 0
 			Gfx.biome = (Gfx.biome + 1) % 4
+		Gfx.night = md % 2 == 1
+		Gfx.rain = md >= 2
 	get_tree().reload_current_scene()
 
 
@@ -396,6 +458,7 @@ func _setup_track() -> void:
 		trk_len = trk_starts[trk_starts.size() - 1]
 		Gfx.biome = int(trk["biome"])
 		Gfx.night = bool(trk.get("night", false))
+		Gfx.rain = bool(trk.get("rain", false))
 		time_left = float(trk["start_time"]) * Cfg.f("time_factor")
 		combo_y0 = 112.0
 	in_menu = Tracks.menu_pending
@@ -483,8 +546,10 @@ func _ready() -> void:
 		best = int(Tracks.load_result(trk["id"])["score"])
 	_build_gates()
 	_build_audio()
-	if Gfx.biome == 1 or Gfx.biome == 2:
+	if Gfx.biome == 1 or Gfx.biome == 2 or Gfx.rain:
 		_build_dust()
+	if Gfx.rain:
+		_build_rain()
 	# Explosionslicht gibt es von Anfang an (aus). Würde es erst bei der Explosion erzeugt, müssten alle
 	# Materialien neu übersetzt werden: das Bild ruckelt kurz und der Ton stockt.
 	boom_light = OmniLight3D.new()
@@ -893,7 +958,7 @@ func _build_scenery() -> void:
 				add_child(item)
 				scenery.append(item)
 			# Lichtstrahl durch die Bäume
-			if not Gfx.night and rng.randf() < 0.22:   # nachts keine Sonnenstrahlen
+			if not Gfx.night and not Gfx.rain and rng.randf() < 0.22:   # nachts keine Sonnenstrahlen
 				var sitem := Gfx.scenery_item(rng, "shaft")
 				var spx: float = sd * (ROAD_HALF + rng.randf_range(5.0, 15.0))
 				sitem.set_meta("bx", spx)
@@ -920,14 +985,14 @@ func _build_scenery() -> void:
 func _build_player() -> void:
 	player = Gfx.build_car(1, Color(0.62, 0.07, 0.06), true)
 	add_child(player)
-	if Gfx.night:   # Nacht: Scheinwerferlicht auf die Straße
+	if Gfx.night or Gfx.rain:   # Nacht und Regen: Scheinwerferlicht auf die Straße
 		var hl := SpotLight3D.new()
 		hl.position = Vector3(0.0, 0.85, -1.9)
 		hl.rotation_degrees = Vector3(-5.0, 0.0, 0.0)
 		hl.spot_range = 110.0
 		hl.spot_angle = 38.0
 		hl.spot_angle_attenuation = 0.6
-		hl.light_energy = 30.0
+		hl.light_energy = 30.0 if Gfx.night else 12.0
 		hl.light_color = Color(1.0, 0.95, 0.80)
 		hl.shadow_enabled = false
 		player.add_child(hl)
@@ -1093,6 +1158,12 @@ void fragment() {
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	if Gfx.rain:   # Blitzlicht: weißer Schleier über dem Bild
+		flash_rect = ColorRect.new()
+		flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		flash_rect.color = Color(0.85, 0.90, 1.0, 0.0)
+		layer.add_child(flash_rect)
 
 	# Vignette (dunkle Ränder) und Tempo-Linien beim Turbo
 	vignette = ColorRect.new()
@@ -1220,7 +1291,7 @@ func _build_hud() -> void:
 	layer.add_child(track_menu)
 	track_menu.setup()
 	track_menu.sel = clampi(Tracks.current + 1, 0, track_menu.items.size() - 1)
-	track_menu.env = track_menu.env_index(Gfx.biome, Gfx.night)
+	track_menu.set_env(Gfx.biome, Gfx.night, Gfx.rain)
 	track_menu.visible = in_menu
 	arcade_hud.visible = not in_menu
 
@@ -1265,10 +1336,11 @@ func _start_track(i: int) -> void:
 	if Tracks.current >= 0:
 		Gfx.biome = int(Tracks.LIST[Tracks.current]["biome"])
 		Gfx.night = bool(Tracks.LIST[Tracks.current].get("night", false))
-	else:
-		var ev: Array = track_menu.ENVS[track_menu.env]   # Endlos: gewählte Umgebung
-		Gfx.biome = int(ev[0])
-		Gfx.night = bool(ev[1])
+		Gfx.rain = bool(Tracks.LIST[Tracks.current].get("rain", false))
+	else:   # Endlos: gewählte Umgebung
+		Gfx.biome = track_menu.env_biome()
+		Gfx.night = track_menu.env_night()
+		Gfx.rain = track_menu.env_rain()
 	get_tree().reload_current_scene()
 
 
@@ -1282,11 +1354,13 @@ func _menu_input(event: InputEvent) -> void:
 			KEY_DOWN, KEY_S:
 				track_menu.sel = posmod(track_menu.sel + 1, n)
 			KEY_LEFT, KEY_A:
-				if track_menu.sel == 0:   # Endlos: Umgebung wählen
-					track_menu.env = posmod(track_menu.env - 1, track_menu.ENVS.size())
+				if track_menu.sel == 0:   # Endlos: Landschaft wählen
+					track_menu.bio = posmod(track_menu.bio - 1, track_menu.BIOMES.size())
 			KEY_RIGHT, KEY_D:
 				if track_menu.sel == 0:
-					track_menu.env = posmod(track_menu.env + 1, track_menu.ENVS.size())
+					track_menu.bio = posmod(track_menu.bio + 1, track_menu.BIOMES.size())
+			KEY_T:   # Tag / Nacht / Regen / Regen + Nacht
+				track_menu.mode = (track_menu.mode + 1) % track_menu.MODES.size()
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 				_start_track(track_menu.sel)
 			KEY_R:
@@ -1305,9 +1379,13 @@ func _menu_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 		var ci: int = track_menu.entry_at(mb.position)
-		if ci == 0 and track_menu.env_zone(mb.position):
+		var ez: int = track_menu.env_zone(mb.position) if ci == 0 else 0
+		if ez == 1:
 			track_menu.sel = 0
-			track_menu.env = posmod(track_menu.env + 1, track_menu.ENVS.size())
+			track_menu.bio = posmod(track_menu.bio + 1, track_menu.BIOMES.size())
+		elif ez == 2:
+			track_menu.sel = 0
+			track_menu.mode = (track_menu.mode + 1) % track_menu.MODES.size()
 		elif ci >= 0:
 			track_menu.sel = ci
 			_start_track(ci)
@@ -1554,6 +1632,8 @@ func _process(delta: float) -> void:
 	cur_speed = speed * (1.5 if turbo_t > 0.0 else 1.0)
 	distance += cur_speed * delta
 	update_dust()
+	if Gfx.rain:
+		update_rain(delta)
 	score = int(distance / 10.0) + bonus
 
 	update_bend()
