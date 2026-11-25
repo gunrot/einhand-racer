@@ -98,6 +98,8 @@ var arcade_hud: Control
 var vignette: ColorRect
 var clouds: Array = []
 var rain_fx: CPUParticles3D
+var rain_p: AudioStreamPlayer
+var thunder_in := -1.0
 var flash_rect: ColorRect
 var flash_a := 0.0
 var flash_timer := 7.0
@@ -353,11 +355,17 @@ func update_rain(delta: float) -> void:
 		flash_a = 0.5
 		flash_second = 0.16 if rng.randf() < 0.5 else -1.0
 		flash_timer = rng.randf_range(8.0, 20.0)
+		thunder_in = rng.randf_range(0.4, 1.8)   # Donner kommt nach dem Blitz
 	if flash_second >= 0.0:
 		flash_second -= delta
 		if flash_second < 0.0:
 			flash_a = 0.4
 			flash_second = -1.0
+	if thunder_in >= 0.0:
+		thunder_in -= delta
+		if thunder_in < 0.0:
+			play_sfx("thunder", -3.0, rng.randf_range(0.85, 1.1))
+			thunder_in = -1.0
 	flash_a = maxf(0.0, flash_a - delta * 2.6)
 	flash_rect.color = Color(0.85, 0.90, 1.0, flash_a)
 
@@ -1074,6 +1082,9 @@ func _build_audio() -> void:
 	wind_p = _loop_player(Sfx.wind(), -80.0)
 	skid_p = _loop_player(Sfx.skid(), -80.0)
 	turbo_p = _loop_player(Sfx.turbo_loop(), -80.0)
+	if Gfx.rain:
+		sfx["thunder"] = Sfx.thunder()
+		rain_p = _loop_player(Sfx.rain_loop(), -14.0)
 	music_p = _loop_player(Sfx.music(), Cfg.f("music_db"))
 	music_p.stream_paused = not Cfg.b("music_on")
 

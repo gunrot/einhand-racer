@@ -132,6 +132,48 @@ static func skid() -> AudioStreamWAV:
 
 
 # ---------------------------------------------------------------- Einzelklänge
+static func rain_loop() -> AudioStreamWAV:
+	_rng.seed = 61
+	var n := RATE * 3
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var lo := 0.0
+	for i in n:
+		var w := _rng.randf_range(-1.0, 1.0)
+		lo += 0.12 * (w - lo)
+		s[i] = (w - lo) * 0.6 + lo * 0.25   # Rauschen mit betonten Höhen
+	# einzelne Tropfen, die aufplatschen
+	for k in 260:
+		var i0 := _rng.randi_range(0, n - 200)
+		var amp := _rng.randf_range(0.15, 0.6)
+		for j in _rng.randi_range(20, 90):
+			s[i0 + j] += _rng.randf_range(-1.0, 1.0) * amp * exp(-float(j) / 25.0)
+	var fade := 2000
+	for i in fade:
+		var u := float(i) / float(fade)
+		s[i] = s[i] * u + s[n - fade + i] * (1.0 - u)
+	return _wav(s.slice(0, n - fade), true, 0.6)
+
+
+static func thunder() -> AudioStreamWAV:
+	_rng.seed = 71
+	var n := int(5.0 * RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var y := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var lp := 0.02 + 0.10 * exp(-t * 0.8)
+		y += lp * (_rng.randf_range(-1.0, 1.0) - y)
+		var roll := 0.6 + 0.4 * sin(t * 9.0 + sin(t * 3.0) * 2.0)   # Grollen
+		s[i] = y * roll * 3.0 * minf(t / 0.05, 1.0) * exp(-t * 0.65)
+	for i in int(0.15 * RATE):   # scharfer Knall am Anfang
+		var t2 := float(i) / RATE
+		s[i] += _rng.randf_range(-1.0, 1.0) * 0.8 * exp(-t2 * 30.0)
+	_tone(s, 0.0, 3.0, 58.0, 28.0, 1.0, 0.9)
+	return _wav(s)
+
+
 static func crash() -> AudioStreamWAV:
 	_rng.seed = 41
 	var s := _buf(0.8)
