@@ -388,13 +388,13 @@ void fragment() {
 	vec3 paint = base_color * vc;
 	vec3 glass = vc * 0.9;
 	ALBEDO = mix(paint, glass, gl);
-	METALLIC = mix(0.12, 0.85, gl);
-	ROUGHNESS = mix(0.50, 0.07, gl);
+	METALLIC = mix(0.12, 0.45, gl);
+	ROUGHNESS = mix(0.50, 0.22, gl);
 	CLEARCOAT = 0.35 * (1.0 - gl);
 	CLEARCOAT_ROUGHNESS = 0.15;
 	// Flachwinkel-Reflexion: Scheiben und Lack bekommen einen hellen Rand
 	float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = vec3(0.30, 0.34, 0.40) * fr * mix(0.05, 0.6, gl);
+	EMISSION = vec3(0.30, 0.34, 0.40) * fr * mix(0.05, 0.18, gl);
 }
 """
 
@@ -410,7 +410,7 @@ static func _paint_mat(color: Color) -> Material:
 	# Variante für den Geist-Modus (durchsichtig), wird von main.gd bei Bedarf eingesetzt
 	var gm := ShaderMaterial.new()
 	var gsh := Shader.new()
-	gsh.code = PAINT_SHADER.replace("shader_type spatial;", "shader_type spatial;\nrender_mode blend_mix, depth_draw_opaque;\nuniform float alpha = 1.0;").replace("ROUGHNESS = mix(0.50, 0.07, gl);", "ROUGHNESS = mix(0.50, 0.07, gl);\n\tALPHA = alpha;")
+	gsh.code = PAINT_SHADER.replace("shader_type spatial;", "shader_type spatial;\nrender_mode blend_mix, depth_draw_opaque;\nuniform float alpha = 1.0;").replace("ROUGHNESS = mix(0.50, 0.22, gl);", "ROUGHNESS = mix(0.50, 0.22, gl);\n\tALPHA = alpha;")
 	gm.shader = gsh
 	gm.set_shader_parameter("base_color", color)
 	gm.set_shader_parameter("alpha", 0.35)
@@ -475,12 +475,13 @@ static func _half_profile(st: Array, y0: float = -1.0) -> Array:
 	var under := Color(0.07, 0.07, 0.08)
 	var clad := Color(0.16, 0.16, 0.18)
 	var frame := Color(0.10, 0.10, 0.11)
-	var is_frame := gs >= 1.5 or gt >= 1.5   # Rahmen-Station: überall dort, wo Glas ist, wird Rahmen gezeichnet
+	var f_s := gs >= 1.5   # Rahmen-Station: nur dort Rahmen, wo sich das jeweilige Glas wirklich ändert
+	var f_t := gt >= 1.5
 	var gse := gs - 2.0 if gs >= 1.5 else gs
 	var gte := gt - 2.0 if gt >= 1.5 else gt
 	var fr := white.lerp(frame, gse)
-	var gl := white.lerp(frame if is_frame else glass, gse)
-	var rc := white.lerp(frame if is_frame else glass, gte)
+	var gl := white.lerp(frame if f_s else glass, gse)
+	var rc := white.lerp(frame if f_t else glass, gte)
 	var fr_side := white.lerp(frame, maxf(gse, gte)) if absf(gse - gte) > 0.01 else rc
 	if gse > 0.5 and gte > 0.5:
 		fr_side = frame   # Front-/Heckscheibe und Seitenfenster: dazwischen eine schmale dunkle Säule statt Blechdreieck
@@ -498,13 +499,13 @@ static func _half_profile(st: Array, y0: float = -1.0) -> Array:
 		[wb * 0.95, yb + hs * 0.95, white],
 		[wb * sx, sy, white],
 		[wb * sx, sy, fr],
-		[lerpf(wb * sx, wb * lerpf(0.66, 0.74, k), 0.16), lerpf(sy, lerpf(dk + 0.045, dk + gh * 0.40, k), 0.16), fr],
-		[lerpf(wb * sx, wb * lerpf(0.66, 0.74, k), 0.16), lerpf(sy, lerpf(dk + 0.045, dk + gh * 0.40, k), 0.16), gl],
+		[lerpf(wb * sx, wb * lerpf(0.66, 0.74, k), 0.09), lerpf(sy, lerpf(dk + 0.045, dk + gh * 0.40, k), 0.09), fr],
+		[lerpf(wb * sx, wb * lerpf(0.66, 0.74, k), 0.09), lerpf(sy, lerpf(dk + 0.045, dk + gh * 0.40, k), 0.09), gl],
 		[wb * lerpf(0.66, 0.74, k), lerpf(dk + 0.045, dk + gh * 0.40, k), gl],
-		[wb * lerpf(0.58, 0.70, k), lerpf(dk + 0.055, dk + gh * 0.78, k), gl],
-		[wb * lerpf(0.58, 0.70, k), lerpf(dk + 0.055, dk + gh * 0.78, k), fr_side],
-		[wb * lerpf(0.46, 0.66, k), lerpf(dk + 0.065, dk + gh * 0.88, k), fr_side],
-		[wb * lerpf(0.46, 0.66, k), lerpf(dk + 0.065, dk + gh * 0.88, k), rc],
+		[wb * lerpf(0.58, 0.70, k), lerpf(dk + 0.055, dk + gh * 0.83, k), gl],
+		[wb * lerpf(0.58, 0.70, k), lerpf(dk + 0.055, dk + gh * 0.83, k), fr_side],
+		[wb * lerpf(0.46, 0.66, k), lerpf(dk + 0.065, dk + gh * 0.90, k), fr_side],
+		[wb * lerpf(0.46, 0.66, k), lerpf(dk + 0.065, dk + gh * 0.90, k), rc],
 		[wb * lerpf(0.30, 0.52, k), lerpf(dk + 0.075, top - 0.02, k), rc],
 		[wb * lerpf(0.14, 0.28, k), lerpf(dk + 0.08, top + 0.035, k), rc],
 		[0.0, lerpf(dk + 0.082, top + 0.045, k), rc],
@@ -565,7 +566,7 @@ static func _add_frames(sts: Array) -> Array:
 	var out: Array = []
 	var n := sts.size()
 	var i := 0
-	var w := 0.03
+	var w := 0.018
 	while i < n:
 		var a: Array = sts[i]
 		if i + 1 < n and absf(float((sts[i + 1] as Array)[0]) - float(a[0])) < 0.015:
@@ -574,8 +575,12 @@ static func _add_frames(sts: Array) -> Array:
 			var sb := float(b[5]) + float(b[6])
 			if absf(sa - sb) > 0.01 or float(a[5]) != float(b[5]) or float(a[6]) != float(b[6]):
 				var z: float = a[0]
-				var uf: float = maxf(float(a[5]), float(b[5])) + 2.0
-				var ut: float = maxf(float(a[6]), float(b[6])) + 2.0
+				var uf: float = float(a[5])
+				if float(a[5]) != float(b[5]):
+					uf = maxf(float(a[5]), float(b[5])) + 2.0
+				var ut: float = float(a[6])
+				if float(a[6]) != float(b[6]):
+					ut = maxf(float(a[6]), float(b[6])) + 2.0
 				if sb >= sa:   # Glas beginnt: Rahmen dahinter
 					var zn := z + w
 					if i + 2 < n:
