@@ -1605,7 +1605,7 @@ static func make_road_piece(seg_len: float, road_half: float, idx: int) -> Node3
 	# Abgenutzte Spuren: dunkle Reifenspuren in jeder Fahrspur
 	n.add_child(plane(Vector2(road_half * 2.0, l), _wear_mat(l), Vector3(0, 0.012, 0)))
 	# Schotterstreifen neben der Straße
-	var gravel_tint := Color(0.66, 0.50, 0.34) if biome == 1 else (Color(0.95, 0.97, 1.0) if biome == 2 else (Color(0.80, 0.80, 0.82) if biome == 3 else Color(0.34, 0.28, 0.20)))
+	var gravel_tint := Color(0.66, 0.50, 0.34) if biome == 1 else (Color(0.95, 0.97, 1.0) if biome == 2 else (Color(0.36, 0.36, 0.38) if biome == 3 else Color(0.34, 0.28, 0.20)))
 	if night and biome != 2:
 		gravel_tint = Color(0.42, 0.44, 0.54)
 	var gravel := ground_mat("gravel", gravel_tint, Vector2(0.5, l / 3.0))
@@ -1638,6 +1638,9 @@ static func make_road_piece(seg_len: float, road_half: float, idx: int) -> Node3
 		var rx: float = sx * (road_half + 0.3)
 		if false:
 			n.add_child(plane(Vector2(0.6, seg_len), rumble, Vector3(rx, 0.025, 0)))
+	if biome == 3:   # Stadt: Gehweg statt Zaun
+		_city_roadside(n, road_half, seg_len, idx)
+		return n
 	# Holzzaun: zwei Latten zwischen Pfosten (Wald: dunkles Braun, Wüste: ausgebleichtes Holz)
 	var wood := shared("fence_wood_%d%s" % [biome, "n" if night else ""], (Color(0.46, 0.40, 0.44) if night else (Color(0.36, 0.22, 0.15) if biome == 0 else (Color(0.52, 0.40, 0.30) if biome == 1 else (Color(0.50, 0.53, 0.57) if biome == 3 else Color(0.40, 0.31, 0.26))))), 0.0, 0.85)
 	for sx in [-1.0, 1.0]:
@@ -2472,6 +2475,118 @@ static func _snow_item(rng: RandomNumberGenerator, force: String, tree_mat: Mate
 	return mi
 
 
+# ---------------------------------------------------------------- Stadt: Straßenrand
+static func _pavement_texture() -> ImageTexture:
+	if _cache.has("pave_tex"):
+		return _cache["pave_tex"]
+	var img := Image.create(64, 64, true, Image.FORMAT_RGB8)
+	var pr := RandomNumberGenerator.new()
+	pr.seed = 31
+	var shade := [0.0, 0.0, 0.0, 0.0]
+	for i in 4:
+		shade[i] = pr.randf_range(-0.06, 0.06)
+	for y in 64:
+		for x in 64:
+			var tile := (y / 32) * 2 + (x / 32)
+			var v := 0.86 + float(shade[tile]) + pr.randf_range(-0.025, 0.025)
+			if x % 32 < 2 or y % 32 < 2:
+				v = 0.58
+			img.set_pixel(x, y, Color(v, v, v))
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_cache["pave_tex"] = tex
+	return tex
+
+
+## Gehweg mit Bordstein, durchgehenden Randlinien und gelegentlichem Zebrastreifen statt Zaun.
+static func _city_roadside(n: Node3D, road_half: float, seg_len: float, idx: int) -> void:
+	var l := seg_len + 0.6
+	var nk := "n" if night else ""
+	var kerb := shared("kerb" + nk, Color(0.45, 0.47, 0.58) if night else Color(0.78, 0.78, 0.80), 0.0, 0.9)
+	var pk := "pave_mat" + nk
+	if not _cache.has(pk):
+		var pm := StandardMaterial3D.new()
+		pm.albedo_texture = _pavement_texture()
+		pm.albedo_color = Color(0.40, 0.42, 0.54) if night else Color(0.64, 0.64, 0.66)
+		pm.uv1_scale = Vector3(12.35 / 1.6, l / 1.6, 1.0)
+		pm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		pm.roughness = 0.9
+		_cache[pk] = pm
+	var line := shared("line", Color(0.80, 0.80, 0.77), 0.0, 0.8)
+	for sx in [-1.0, 1.0]:
+		n.add_child(box(Vector3(0.3, 0.2, l), kerb, Vector3(sx * (road_half + 1.65), 0.1, 0.0)))
+		n.add_child(plane(Vector2(12.35, l), _cache[pk], Vector3(sx * (road_half + 1.8 + 6.175), 0.2, 0.0)))
+		n.add_child(plane(Vector2(0.15, l), line, Vector3(sx * (road_half - 0.35), 0.03, 0.0)))
+	if idx % 16 == 5:   # Zebrastreifen
+		for i in range(-7, 8):
+			n.add_child(plane(Vector2(0.5, 4.0), line, Vector3(float(i), 0.035, 0.0)))
+
+
+static func _pbox(parent: Node3D, size: Vector3, m: Material, pos: Vector3) -> void:
+	var b := box(size, m, pos + Vector3(0.0, 0.5, 0.0))   # +0.5: Gehwegoberkante liegt über dem Knotenursprung
+	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(b)
+
+
+static func _prop_node(kind: String) -> Node3D:
+	var n := Node3D.new()
+	var metal := shared("prop_metal", Color(0.16, 0.17, 0.19), 0.3, 0.5)
+	match kind:
+		"bench":   # Rückenlehne zeigt von der Straße weg (-x)
+			var wood := shared("prop_wood", Color(0.45, 0.30, 0.18), 0.0, 0.8)
+			_pbox(n, Vector3(0.5, 0.08, 1.8), wood, Vector3(0, 0.45, 0))
+			_pbox(n, Vector3(0.06, 0.45, 1.8), wood, Vector3(-0.25, 0.75, 0))
+			for lz in [-0.75, 0.75]:
+				_pbox(n, Vector3(0.5, 0.42, 0.06), metal, Vector3(0, 0.21, lz))
+		"bin":
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.30
+			cm.bottom_radius = 0.27
+			cm.height = 0.9
+			cm.radial_segments = 8
+			cm.rings = 1
+			var bm := MeshInstance3D.new()
+			bm.mesh = cm
+			bm.material_override = shared("prop_bin", Color(0.14, 0.30, 0.20), 0.0, 0.7)
+			bm.position = Vector3(0, 0.95, 0)
+			n.add_child(bm)
+			_pbox(n, Vector3(0.64, 0.08, 0.64), metal, Vector3(0, 1.42, 0))
+		"hydrant":
+			var hm := CylinderMesh.new()
+			hm.top_radius = 0.12
+			hm.bottom_radius = 0.15
+			hm.height = 0.7
+			hm.radial_segments = 8
+			hm.rings = 1
+			var hi := MeshInstance3D.new()
+			hi.mesh = hm
+			hi.material_override = shared("prop_hydrant", Color(0.80, 0.10, 0.08), 0.0, 0.6)
+			hi.position = Vector3(0, 0.85, 0)
+			n.add_child(hi)
+			_pbox(n, Vector3(0.40, 0.12, 0.12), shared("prop_hydrant", Color(0.80, 0.10, 0.08), 0.0, 0.6), Vector3(0, 0.95, 0))
+		"busstop":   # offen zur Straße (+x), Rückwand und Seiten aus Glas, beleuchtete Werbetafel
+			var gk := "prop_glass"
+			if not _cache.has(gk):
+				var gm := StandardMaterial3D.new()
+				gm.albedo_color = Color(0.70, 0.85, 1.0, 0.28)
+				gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				gm.roughness = 0.1
+				_cache[gk] = gm
+			var glass_m: Material = _cache[gk]
+			_pbox(n, Vector3(0.05, 2.2, 3.2), glass_m, Vector3(-0.85, 1.1, 0))
+			for gz in [-1.6, 1.6]:
+				_pbox(n, Vector3(1.7, 2.2, 0.05), glass_m, Vector3(0, 1.1, gz))
+			_pbox(n, Vector3(1.9, 0.12, 3.5), metal, Vector3(0, 2.28, 0))
+			for pz in [-1.6, 1.6]:
+				_pbox(n, Vector3(0.08, 2.2, 0.08), metal, Vector3(0.85, 1.1, pz))
+			var wood2 := shared("prop_wood", Color(0.45, 0.30, 0.18), 0.0, 0.8)
+			_pbox(n, Vector3(0.45, 0.06, 2.4), wood2, Vector3(-0.5, 0.5, 0))
+			var ad := shared("prop_ad" + ("n" if night else ""), Color(1.0, 0.88, 0.62) if night else Color(0.92, 0.90, 0.86), 0.0, 0.5, 1.6 if night else 0.0)
+			_pbox(n, Vector3(0.9, 1.7, 0.10), ad, Vector3(0.0, 1.1, 1.85))
+			_pbox(n, Vector3(0.95, 0.15, 0.14), shared("prop_adbar", Color(0.85, 0.15, 0.12), 0.0, 0.5), Vector3(0.0, 2.0, 1.85))
+	return n
+
+
 # ---------------------------------------------------------------- Stadt
 ## Häuserwände: Fensterraster mit Rahmen, Sprossen, Fensterbank, Geschossbändern und Pilastern.
 ## UV = Meter (u entlang der Wand, v = Höhe). Vertexfarbe als Kennung: r = Dach, g = 1 Markise / 0.5 Leuchtreklame
@@ -2852,7 +2967,7 @@ static func _lamp_node() -> Node3D:
 		pool.mesh = parts[3]
 		pool.material_override = _cache["lamp_pool"]
 		pool.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-		pool.position = Vector3(3.1, 0.36, 0)
+		pool.position = Vector3(3.1, 0.56, 0)
 		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(pool)
 	return n
@@ -2896,6 +3011,8 @@ static func _city_item(rng: RandomNumberGenerator, force: String) -> Node3D:
 		return _lamp_node()
 	if force == "ctree":
 		return _city_tree(rng)
+	if force in ["bench", "bin", "hydrant", "busstop"]:
+		return _prop_node(force)
 	var v := _city_variants("tower" if force == "tower" else "bldg")
 	var e: Array = v[rng.randi() % v.size()]
 	var mi := MeshInstance3D.new()

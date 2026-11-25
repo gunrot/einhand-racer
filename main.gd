@@ -659,6 +659,29 @@ func _build_city_scenery() -> void:
 				tr.position = Vector3(ttx, 0, ttz)
 				add_child(tr)
 				scenery.append(tr)
+			# Gehweg-Möbel: Hydrant, Bank oder Mülleimer, selten eine Bushaltestelle
+			var pr := rng.randf()
+			var pkind := "bench" if pr < 0.35 else ("bin" if pr < 0.7 else "hydrant")
+			var qx: float = sd * (ROAD_HALF + (2.3 if pkind == "hydrant" else 6.0))
+			var qz: float = fposmod(z - 6.5, 196.0) - 196.0
+			if not _near_sign(qx, qz):
+				var prop := Gfx.scenery_item(rng, pkind)
+				if sd > 0.0:
+					prop.scale.x = -1.0
+				prop.set_meta("bx", qx)
+				prop.position = Vector3(qx, 0, qz)
+				add_child(prop)
+				scenery.append(prop)
+			var bx2: float = sd * (ROAD_HALF + 5.4)
+			var bz2: float = fposmod(z - 19.5, 196.0) - 196.0
+			if rng.randf() < 0.3 and not _near_sign(bx2, bz2):
+				var bs := Gfx.scenery_item(rng, "busstop")
+				if sd > 0.0:
+					bs.scale.x = -1.0
+				bs.set_meta("bx", bx2)
+				bs.position = Vector3(bx2, 0, bz2)
+				add_child(bs)
+				scenery.append(bs)
 			z -= 26.0
 
 
