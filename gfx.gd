@@ -6,6 +6,7 @@ extends RefCounted
 static var _cache := {}
 ## Umgebung: 0 = Wald und Berge, 1 = staubige Wüste. Wird in main.gd vor dem Aufbau gesetzt.
 static var biome := 1
+static var night := false   # Nachtvariante der jeweiligen Umgebung (Mond, Sterne, Scheinwerfer)
 const Cfg := preload("res://cfg.gd")
 
 
@@ -54,7 +55,7 @@ static func _noise_texture() -> ImageTexture:
 
 ## Boden-/Straßenmaterial: graue Rauschtextur, mit `tint` eingefärbt.
 static func ground_mat(key: String, tint: Color, uv_scale: Vector2, rough: float = 0.95) -> StandardMaterial3D:
-	key = key + "_b%d" % biome
+	key = key + "_b%d%s" % [biome, "n" if night else ""]
 	if _cache.has(key):
 		return _cache[key]
 	var m := StandardMaterial3D.new()
@@ -1186,7 +1187,6 @@ static func build_sky_and_light(parent: Node3D) -> void:
 		sky_mat.ground_horizon_color = Color(0.86, 0.88, 0.92)
 		sky_mat.ground_bottom_color = Color(0.72, 0.76, 0.82)
 		sky_mat.sky_curve = 0.20
-	var night := biome == 3
 	if night:
 		sky_mat.sky_top_color = Color(0.015, 0.025, 0.09)
 		sky_mat.sky_horizon_color = Color(0.10, 0.15, 0.32)
@@ -1405,7 +1405,7 @@ void fragment() {
 
 	// Dunst: je weiter weg und je tiefer, desto dichter (Talnebel)
 	float fogamt = 1.0 - exp(-tt * (0.00035 + 0.0022 * exp(-max(alt, 0.0) * 0.012)) * (desert > 0.5 ? 1.5 : 1.0));
-	vec3 haze = desert > 0.5 ? srgb(vec3(0.90, 0.70, 0.50)) : srgb(haze_c);
+	vec3 haze = night > 0.5 ? srgb(haze_c) : (desert > 0.5 ? srgb(vec3(0.90, 0.70, 0.50)) : srgb(haze_c));
 	col = mix(col, haze, clamp(fogamt, 0.0, 1.0));
 
 	ALBEDO = col;
@@ -1424,11 +1424,11 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 	mtn_mat.shader = mtn_shader
 	mtn_mat.set_shader_parameter("desert", 1.0 if biome == 1 else 0.0)
 	mtn_mat.set_shader_parameter("snowy", 1.0 if biome == 2 else 0.0)
-	mtn_mat.set_shader_parameter("night", 1.0 if biome == 3 else 0.0)
+	mtn_mat.set_shader_parameter("night", 1.0 if night else 0.0)
 	mtn_mat.set_shader_parameter("max_steps", Cfg.i("mtn_steps"))
 	mtn_mat.set_shader_parameter("sh_steps", Cfg.i("mtn_sh_steps"))
 	mtn_mat.set_shader_parameter("step_k", Cfg.f("mtn_step_k"))
-	mtn_mat.set_shader_parameter("haze_c", Vector3(0.84, 0.88, 0.94) if biome == 2 else (Vector3(0.05, 0.08, 0.18) if biome == 3 else Vector3(0.78, 0.74, 0.58)))
+	mtn_mat.set_shader_parameter("haze_c", Vector3(0.05, 0.08, 0.18) if night else (Vector3(0.84, 0.88, 0.94) if biome == 2 else Vector3(0.78, 0.74, 0.58)))
 	var mtn := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(3600.0, 1800.0)
@@ -1438,7 +1438,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 	mtn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mtn)
 
-	if biome == 1:
+	if biome == 1 and not night:
 		# große, tiefstehende Sonne am Horizont mit weichem Hof
 		var simg := Image.create(128, 128, false, Image.FORMAT_RGBA8)
 		for sy in 128:
@@ -1462,7 +1462,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 		sun_q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(sun_q)
 
-	if biome == 3:
+	if night:
 		# Sternenhimmel: zufällige Punkte in einer Textur, dahinter die Berge; davor der Mond mit Hof
 		var stimg := Image.create(2048, 1024, false, Image.FORMAT_RGBA8)
 		var srng := RandomNumberGenerator.new()
@@ -1514,7 +1514,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 	var cloud_mat := StandardMaterial3D.new()
 	cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	cloud_mat.vertex_color_use_as_albedo = true
-	cloud_mat.albedo_color = Color(1.0, 0.93, 0.84, 0.42) if biome == 1 else (Color(0.93, 0.95, 0.99, 0.88) if biome == 2 else (Color(0.20, 0.26, 0.44, 0.55) if biome == 3 else Color(1.0, 1.0, 1.0, 0.78)))
+	cloud_mat.albedo_color = Color(0.20, 0.26, 0.44, 0.55) if night else (Color(1.0, 0.93, 0.84, 0.42) if biome == 1 else (Color(0.93, 0.95, 0.99, 0.88) if biome == 2 else Color(1.0, 1.0, 1.0, 0.78)))
 	cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cloud_mat.disable_fog = true
 	var cloud_meshes := []
@@ -1528,7 +1528,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 			_blob(mb, Vector3(cx, rng.randf_range(-3.0, 6.0), rng.randf_range(-8.0, 8.0)), rr, 0.42, 0.28,
 					Color(0.97, 0.97, 0.99), Color(0.58, 0.62, 0.70), nz, 8, 14)
 		cloud_meshes.append(mb.build())
-	for i in (4 if biome == 1 else (12 if biome == 2 else (5 if biome == 3 else 9))):
+	for i in (5 if night else (4 if biome == 1 else (12 if biome == 2 else 9))):
 		var cm := MeshInstance3D.new()
 		cm.mesh = cloud_meshes[rng.randi() % cloud_meshes.size()]
 		cm.material_override = cloud_mat
@@ -1548,8 +1548,11 @@ static func make_ground_piece(seg_len: float, idx: int) -> Node3D:
 		tint = Color(0.80, 0.58, 0.34) if idx % 2 == 0 else Color(0.76, 0.55, 0.32)
 	elif biome == 2:
 		tint = Color(1.0, 1.0, 1.04) if idx % 2 == 0 else Color(0.95, 0.97, 1.02)
-	elif biome == 3:
-		tint = Color(0.16, 0.22, 0.30) if idx % 2 == 0 else Color(0.14, 0.20, 0.28)
+	if night:   # im Mondlicht: bläulich und dunkler, Schnee bleibt hell
+		if biome == 0:
+			tint = Color(0.16, 0.22, 0.30) if idx % 2 == 0 else Color(0.14, 0.20, 0.28)
+		elif biome == 1:
+			tint = Color(0.48, 0.42, 0.40) if idx % 2 == 0 else Color(0.45, 0.40, 0.38)
 	var m := ground_mat("grass%d" % (idx % 2), tint, Vector2(160.0 / 6.0, (seg_len + 0.6) / 6.0))
 	n.add_child(plane(Vector2(160.0, seg_len + 0.6), m, Vector3(0, -0.34, 0)))
 	return n
@@ -1563,13 +1566,16 @@ static func make_road_piece(seg_len: float, road_half: float, idx: int) -> Node3
 		tint = Color(0.27, 0.25, 0.24) if idx % 2 == 0 else Color(0.25, 0.235, 0.225)
 	elif biome == 2:
 		tint = Color(0.27, 0.28, 0.31) if idx % 2 == 0 else Color(0.25, 0.26, 0.29)
-	elif biome == 3:
+	if night:   # nachts etwas heller und bläulicher, damit man die Straße sieht
 		tint = Color(0.30, 0.31, 0.38) if idx % 2 == 0 else Color(0.28, 0.29, 0.36)
 	n.add_child(plane(Vector2(road_half * 2.0, l), ground_mat("asphalt%d" % (idx % 2), tint, Vector2(4.0, l / 3.0), 0.8), Vector3(0, 0.0, 0)))
 	# Abgenutzte Spuren: dunkle Reifenspuren in jeder Fahrspur
 	n.add_child(plane(Vector2(road_half * 2.0, l), _wear_mat(l), Vector3(0, 0.012, 0)))
 	# Schotterstreifen neben der Straße
-	var gravel := ground_mat("gravel", (Color(0.66, 0.50, 0.34) if biome == 1 else (Color(0.95, 0.97, 1.0) if biome == 2 else (Color(0.40, 0.42, 0.52) if biome == 3 else Color(0.34, 0.28, 0.20)))), Vector2(0.5, l / 3.0))
+	var gravel_tint := Color(0.66, 0.50, 0.34) if biome == 1 else (Color(0.95, 0.97, 1.0) if biome == 2 else Color(0.34, 0.28, 0.20))
+	if night and biome != 2:
+		gravel_tint = Color(0.42, 0.44, 0.54)
+	var gravel := ground_mat("gravel", gravel_tint, Vector2(0.5, l / 3.0))
 	for sx in [-1.0, 1.0]:
 		var gx: float = sx * (road_half + 0.75)
 		n.add_child(plane(Vector2(1.5, l), gravel, Vector3(gx, -0.02, 0)))
@@ -1600,7 +1606,7 @@ static func make_road_piece(seg_len: float, road_half: float, idx: int) -> Node3
 		if false:
 			n.add_child(plane(Vector2(0.6, seg_len), rumble, Vector3(rx, 0.025, 0)))
 	# Holzzaun: zwei Latten zwischen Pfosten (Wald: dunkles Braun, Wüste: ausgebleichtes Holz)
-	var wood := shared("fence_wood_%d" % biome, (Color(0.36, 0.22, 0.15) if biome == 0 else (Color(0.52, 0.40, 0.30) if biome == 1 else (Color(0.46, 0.40, 0.44) if biome == 3 else Color(0.40, 0.31, 0.26)))), 0.0, 0.85)
+	var wood := shared("fence_wood_%d%s" % [biome, "n" if night else ""], (Color(0.46, 0.40, 0.44) if night else (Color(0.36, 0.22, 0.15) if biome == 0 else (Color(0.52, 0.40, 0.30) if biome == 1 else Color(0.40, 0.31, 0.26)))), 0.0, 0.85)
 	for sx in [-1.0, 1.0]:
 		var gx2: float = sx * (road_half + 1.7)
 		for ry in [0.38, 0.78]:
@@ -2201,8 +2207,7 @@ static func _fern_mesh(seed_value: int) -> ArrayMesh:
 
 ## Schräger, weicher Lichtstrahl: zwei gekreuzte Flächen mit additivem Verlauf, Richtung wie die Sonne.
 static func _shaft_node(rng: RandomNumberGenerator) -> Node3D:
-	var shaft_key := "shaft_mat%d" % biome
-	if not _cache.has(shaft_key):
+	if not _cache.has("shaft_mat"):
 		var img := Image.create(32, 128, false, Image.FORMAT_RGBA8)
 		for y in 128:
 			var v := float(y) / 127.0
@@ -2211,7 +2216,7 @@ static func _shaft_node(rng: RandomNumberGenerator) -> Node3D:
 				var u := absf(float(x) / 31.0 * 2.0 - 1.0)
 				var across := pow(1.0 - u, 1.6)
 				var a := along * across
-				img.set_pixel(x, y, Color(0.55, 0.72, 1.0, a) if biome == 3 else Color(1.0, 0.86, 0.58, a))   # Nacht: Mondlicht
+				img.set_pixel(x, y, Color(1.0, 0.86, 0.58, a))
 		var sm := StandardMaterial3D.new()
 		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -2220,9 +2225,9 @@ static func _shaft_node(rng: RandomNumberGenerator) -> Node3D:
 		sm.albedo_texture = ImageTexture.create_from_image(img)
 		sm.albedo_color = Color(1.0, 1.0, 1.0, 0.16)
 		sm.no_depth_test = false
-		_cache[shaft_key] = sm
+		_cache["shaft_mat"] = sm
 	var root := Node3D.new()
-	var light_dir := Basis.from_euler(Vector3(deg_to_rad(-32.0 if biome == 3 else -23.0), deg_to_rad(-38.0), 0.0)) * Vector3(0, 0, -1)
+	var light_dir := Basis.from_euler(Vector3(deg_to_rad(-23.0), deg_to_rad(-38.0), 0.0)) * Vector3(0, 0, -1)
 	var up := -light_dir
 	var bx := Vector3.UP.cross(up).normalized()
 	var bz := bx.cross(up).normalized()
@@ -2233,7 +2238,7 @@ static func _shaft_node(rng: RandomNumberGenerator) -> Node3D:
 		var qm := QuadMesh.new()
 		qm.size = Vector2(width, length)
 		q.mesh = qm
-		q.material_override = _cache[shaft_key]
+		q.material_override = _cache["shaft_mat"]
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var bs := Basis(bx, up, bz)
 		if k == 1:
@@ -2347,9 +2352,6 @@ static func _sign_node(rng: RandomNumberGenerator) -> Node3D:
 		l2 = "Tannenwald"
 	elif biome == 2:
 		l2 = "Frosttal"
-	elif biome == 3:
-		l1 = "Willkommen im"
-		l2 = "Mondschein"
 	if rng.randf() < 0.8:
 		var jk: Array = SIGN_JOKES[rng.randi() % SIGN_JOKES.size()]
 		l1 = jk[0]

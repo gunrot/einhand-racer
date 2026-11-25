@@ -280,6 +280,9 @@ func _build_dust() -> void:
 	var snowy := Gfx.biome == 2
 	var tc := Color(0.95, 0.97, 1.0) if snowy else Color(0.86, 0.68, 0.46)
 	var wc := Color(0.97, 0.98, 1.0) if snowy else Color(0.92, 0.76, 0.54)
+	if Gfx.night:   # im Mondlicht: Staub und Flocken dunkler und bläulich
+		tc = tc * Color(0.38, 0.45, 0.68)
+		wc = wc * Color(0.50, 0.58, 0.80)
 	dust_trail = _dust_particles(maxi(int(46 * Cfg.f("particle_density")), 8), 1.1, Color(tc.r, tc.g, tc.b, 0.55), Color(tc.r, tc.g, tc.b, 0.0), 1.6, 3.4)
 	dust_trail.spread = 22.0
 	dust_trail.gravity = Vector3(0, 0.8, 0)
@@ -314,10 +317,14 @@ func update_dust() -> void:
 	wind_dust.initial_velocity_max = w * 1.15
 
 
-## Neustart mit der jeweils anderen Umgebung (Wüste → Schnee → Wald).
+## Neustart mit der nächsten Umgebung: Wüste → Wüste (Nacht) → Schnee → Schnee (Nacht) → Wald → Wald (Nacht).
 func restart_run() -> void:
 	if trk.is_empty():
-		Gfx.biome = (Gfx.biome + 1) % 4
+		if not Gfx.night:
+			Gfx.night = true   # erst die Nacht derselben Umgebung ...
+		else:
+			Gfx.night = false   # ... dann die nächste Umgebung bei Tag
+			Gfx.biome = (Gfx.biome + 1) % 3
 	get_tree().reload_current_scene()
 
 
@@ -388,6 +395,7 @@ func _setup_track() -> void:
 		trk_starts = Tracks.starts_of(trk["sections"])
 		trk_len = trk_starts[trk_starts.size() - 1]
 		Gfx.biome = int(trk["biome"])
+		Gfx.night = false
 		time_left = float(trk["start_time"]) * Cfg.f("time_factor")
 		combo_y0 = 112.0
 	in_menu = Tracks.menu_pending
@@ -475,7 +483,7 @@ func _ready() -> void:
 		best = int(Tracks.load_result(trk["id"])["score"])
 	_build_gates()
 	_build_audio()
-	if Gfx.biome != 0 and Gfx.biome != 3:
+	if Gfx.biome != 0:
 		_build_dust()
 	# Explosionslicht gibt es von Anfang an (aus). Würde es erst bei der Explosion erzeugt, müssten alle
 	# Materialien neu übersetzt werden: das Bild ruckelt kurz und der Ton stockt.
@@ -509,7 +517,7 @@ func _build_environment() -> void:
 
 func _build_road() -> void:
 	# Tiefe Grundfläche, damit man in Senken nicht ins Leere schaut.
-	add_child(make_box(Vector3(900.0, 0.1, 900.0), Color(0.85, 0.88, 0.93) if Gfx.biome == 2 else (Color(0.05, 0.08, 0.12) if Gfx.biome == 3 else Color(0.15, 0.21, 0.11)), Vector3(0, -40.0, -150)))
+	add_child(make_box(Vector3(900.0, 0.1, 900.0), (Color(0.40, 0.46, 0.60) if Gfx.night else Color(0.85, 0.88, 0.93)) if Gfx.biome == 2 else (Color(0.05, 0.08, 0.12) if Gfx.night else Color(0.15, 0.21, 0.11)), Vector3(0, -40.0, -150)))
 	# Die Straße besteht aus Stücken, die einzeln Kurven und Hügeln folgen.
 	for i in SEG_COUNT:
 		var z := 16.0 - i * SEG_LEN
@@ -786,7 +794,7 @@ func _build_scenery() -> void:
 				add_child(item)
 				scenery.append(item)
 			# Lichtstrahl durch die Bäume
-			if rng.randf() < 0.22:
+			if not Gfx.night and rng.randf() < 0.22:   # nachts keine Sonnenstrahlen
 				var sitem := Gfx.scenery_item(rng, "shaft")
 				var spx: float = sd * (ROAD_HALF + rng.randf_range(5.0, 15.0))
 				sitem.set_meta("bx", spx)
@@ -813,7 +821,7 @@ func _build_scenery() -> void:
 func _build_player() -> void:
 	player = Gfx.build_car(1, Color(0.62, 0.07, 0.06), true)
 	add_child(player)
-	if Gfx.biome == 3:   # Nacht: Scheinwerferlicht auf die Straße
+	if Gfx.night:   # Nacht: Scheinwerferlicht auf die Straße
 		var hl := SpotLight3D.new()
 		hl.position = Vector3(0.0, 0.85, -1.9)
 		hl.rotation_degrees = Vector3(-5.0, 0.0, 0.0)
@@ -1156,6 +1164,7 @@ func _start_track(i: int) -> void:
 	Tracks.menu_pending = false
 	if Tracks.current >= 0:
 		Gfx.biome = int(Tracks.LIST[Tracks.current]["biome"])
+		Gfx.night = false
 	get_tree().reload_current_scene()
 
 
