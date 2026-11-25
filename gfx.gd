@@ -2195,7 +2195,7 @@ static func _cliff_mesh(seed_value: int) -> ArrayMesh:
 				c = Color(0.36, 0.40, 0.26).lerp(Color(base.r * 0.7, base.g * 0.7, base.b * 0.7, 1.0), rng.randf_range(0.2, 0.7))
 			elif i == 2:
 				c = Color(base.r * 0.6, base.g * 0.6, base.b * 0.58, 1.0)
-			if (i >= 6 and rng.randf() < 0.45 + 0.2 * float(i - 6)) or i == 8:
+			if (i >= 7 and rng.randf() < 0.5 + 0.3 * float(i - 7)) or i == 8:
 				c = Color(0.93, 0.95, 1.0)
 			cr.append(c)
 		rows.append(ring)
@@ -3322,13 +3322,17 @@ static func _alpine_item(rng: RandomNumberGenerator, force: String) -> Node3D:
 		return _cow_node(rng)
 	# Felswand: stark gestreckte Felsen, teils mit Schneekappe
 	var tree_mat := shared("tree_mat", Color.WHITE, 0.0, 0.88)
-	var v := _variants("cliff" if force == "wall" else ("srock" if rng.randf() < 0.55 else "rock"), 4)
+	var v := _variants("cliff" if force == "wall" else ("rock" if force == "scree" else ("srock" if rng.randf() < 0.55 else "rock")), 4)
 	var mi := MeshInstance3D.new()
 	mi.mesh = v[rng.randi() % v.size()]
 	if mi.mesh.surface_get_material(0) == null:
 		mi.material_override = tree_mat
 	if force == "wall":
 		mi.scale = Vector3(rng.randf_range(0.9, 1.25), rng.randf_range(0.8, 1.35), rng.randf_range(0.9, 1.3))
+		return mi
+	if force == "scree":   # flache, breite Felsbrocken: Geröllfeld am Wandfuß
+		mi.scale = Vector3(rng.randf_range(3.5, 5.5), rng.randf_range(0.55, 1.0), rng.randf_range(3.5, 5.5))
+		mi.rotation.y = rng.randf() * TAU
 		return mi
 	else:
 		mi.scale = Vector3(rng.randf_range(3.5, 6.0), rng.randf_range(5.0, 10.0), rng.randf_range(3.5, 6.0))
@@ -3362,7 +3366,7 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		return _sign_node(rng)
 	if biome == 3:
 		return _city_item(rng, force)
-	if biome == 4 and force in ["chalet", "cow", "cliff", "wall"]:
+	if biome == 4 and force in ["chalet", "cow", "cliff", "wall", "scree"]:
 		return _alpine_item(rng, force)
 	if biome == 2:
 		return _snow_item(rng, force, tree_mat)

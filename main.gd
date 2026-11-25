@@ -793,6 +793,18 @@ func _build_alpine_scenery() -> void:
 					add_child(wr)
 					scenery.append(wr)
 				rz -= rng.randf_range(11.0, 14.0)
+			# Geröllfeld: flache Felsbrocken von der Leitplanke bis unter die Wand
+			var sz := wz
+			while sz > maxf(wz - wlen, -190.0):
+				for col in 4:
+					var sc := Gfx.scenery_item(rng, "scree")
+					var sx: float = wside * (ROAD_HALF + 7.0 + col * 6.5 + rng.randf_range(-1.0, 1.5))
+					var szz := sz - rng.randf_range(0.0, 3.0)
+					sc.set_meta("bx", sx)
+					sc.position = Vector3(sx, 0.0, fposmod(szz, 196.0) - 196.0)
+					add_child(sc)
+					scenery.append(sc)
+				sz -= rng.randf_range(5.0, 7.0)
 		wz -= wlen + rng.randf_range(15.0, 40.0)
 	for side in [-1.0, 1.0]:
 		var sd: float = side
