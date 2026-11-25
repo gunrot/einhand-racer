@@ -160,6 +160,8 @@ var boom_flash: ColorRect
 var intro_t := 7.0   # so lange bleiben LOS! und der Steuerungshinweis (Sekunden)
 var intro_age := 0.0
 var intro_ui: Control
+var intro_seen := [false, false, false]   # links, rechts, Gas schon einmal gedrückt?
+var intro_gone_t := -1.0                 # läuft, sobald alle drei benutzt wurden: Hinweis blendet aus
 
 # Strecken-Modus (vordefinierte Strecke mit Checkpoints, Zeitlimit und Ziel); trk = {} heißt Endlos
 var trk: Dictionary = {}
@@ -2906,7 +2908,21 @@ func update_hud(delta: float) -> void:
 		msg.text = ""
 		intro_ui.visible = not game_over
 		intro_ui.age = intro_age
-		intro_ui.fade = clampf(intro_t / 1.2, 0.0, 1.0)
+		# Steuerhinweis ausblenden, sobald links, rechts und Gas einmal benutzt wurden
+		var vw := get_viewport().get_visible_rect().size.x
+		if Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A) or Input.get_joy_axis(0, JOY_AXIS_LEFT_X) < -0.4 or (pointer_down and pointer_x < vw * 0.4):
+			intro_seen[0] = true
+		if Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D) or Input.get_joy_axis(0, JOY_AXIS_LEFT_X) > 0.4 or (pointer_down and pointer_x > vw * 0.6):
+			intro_seen[1] = true
+		if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) or pointer_down:
+			intro_seen[2] = true
+		if intro_gone_t < 0.0 and intro_seen[0] and intro_seen[1] and intro_seen[2]:
+			intro_gone_t = 0.0
+		var gone := 1.0
+		if intro_gone_t >= 0.0:
+			intro_gone_t += delta
+			gone = clampf(1.0 - intro_gone_t / 0.4, 0.0, 1.0)
+		intro_ui.fade = minf(clampf(intro_t / 1.2, 0.0, 1.0), gone)
 		intro_ui.endless = trk.is_empty()   # B (Umgebung wechseln) gibt es nur im Endlos-Modus
 	else:
 		intro_ui.visible = false
