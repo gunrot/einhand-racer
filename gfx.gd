@@ -534,9 +534,9 @@ static func _smooth_stations(stations: Array) -> Array:
 		var za: float = a[0]
 		var zb: float = b[0]
 		var gap := zb - za
-		if gap < 0.22:
+		if gap < 0.12:
 			continue
-		var steps := clampi(int(round(gap / 0.14)), 2, 6)
+		var steps := clampi(int(round(gap / 0.07)), 2, 12)   # dichter unterteilt: Rahmen- und Glaskanten laufen sonst als Polygonzug mit Knicken
 		var has_prev := i > 0 and za - float((stations[i - 1] as Array)[0]) > 0.015
 		var has_next := i + 2 < n and float((stations[i + 2] as Array)[0]) - zb > 0.015
 		for q in range(1, steps):
@@ -782,7 +782,7 @@ static func _rbox(mb: MB, half: Vector3, c: Vector3, n: float = 8.0) -> void:
 
 ## Die Formen jeder Fahrzeugart werden einmal berechnet und dann geteilt.
 static func _car_meshes(kind: int) -> Array:
-	var key := "car_mesh3_%d" % kind
+	var key := "car_mesh4_%d" % kind
 	if _cache.has(key):
 		return _cache[key]
 	var body := MB.new()
