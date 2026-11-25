@@ -1300,22 +1300,21 @@ func _cp_box(parent: Node3D, size: Vector3, pos: Vector3, rot: Vector3, mat: Mat
 func _make_cockpit() -> void:
 	cockpit_node = Node3D.new()
 	cam.add_child(cockpit_node)
-	var paint := _cp_mat(Color(0.62, 0.07, 0.06), 0, 0.28, 0.35)
+	var paint := _cp_mat(Color(0.60, 0.05, 0.04), 0, 0.28, 0.15)
 	var dash := _cp_mat(Color(0.05, 0.05, 0.06), 1, 0.7)
 	var trim := _cp_mat(Color(0.10, 0.10, 0.12), 1, 0.45)
 	var wheel_m := _cp_mat(Color(0.04, 0.04, 0.05), 2, 0.5)
 	var pil := _cp_mat(Color(0.05, 0.05, 0.06), 3, 0.7)
 	var glass := _cp_mat(Color(0.12, 0.16, 0.20), 3, 0.15, 0.6)
-	# Motorhaube (Lackfarbe des Autos) mit leichtem Gefälle nach vorn
-	_cp_box(cockpit_node, Vector3(2.0, 0.10, 2.0), Vector3(0, -0.36, -1.85), Vector3(-0.07, 0, 0), paint)
-	_cp_box(cockpit_node, Vector3(0.5, 0.02, 1.7), Vector3(0, -0.30, -1.85), Vector3(-0.07, 0, 0), _cp_mat(Color(0.45, 0.04, 0.04), 0, 0.3, 0.3))   # Mittelstreifen
+	# Motorhaube (Lackfarbe des Autos): massiver Block ab der Wagenspitze der Scheibe, fällt nach vorn leicht ab
+	_cp_box(cockpit_node, Vector3(1.9, 0.5, 1.9), Vector3(0, -0.75, -2.0), Vector3(-0.05, 0, 0), paint)
 	# Armaturenbrett samt Hutze über den Instrumenten
-	_cp_box(cockpit_node, Vector3(2.5, 0.26, 0.55), Vector3(0, -0.50, -0.95), Vector3.ZERO, dash)
-	_cp_box(cockpit_node, Vector3(2.5, 0.05, 0.60), Vector3(0, -0.365, -0.95), Vector3(0.04, 0, 0), trim)
-	_cp_box(cockpit_node, Vector3(0.62, 0.20, 0.36), Vector3(0, -0.28, -0.60), Vector3.ZERO, dash)   # Hutze
+	_cp_box(cockpit_node, Vector3(2.5, 0.22, 0.60), Vector3(0, -0.67, -0.95), Vector3.ZERO, dash)
+	_cp_box(cockpit_node, Vector3(2.5, 0.04, 0.62), Vector3(0, -0.555, -0.95), Vector3(0.04, 0, 0), trim)
+	_cp_box(cockpit_node, Vector3(0.62, 0.14, 0.32), Vector3(0, -0.48, -0.72), Vector3.ZERO, dash)   # Hutze
 	# Lenkrad: Kranz aus Torus, zwei Speichen, dreht sich mit der Lenkung
 	var wheel_tilt := Node3D.new()
-	wheel_tilt.position = Vector3(0, -0.41, -0.60)
+	wheel_tilt.position = Vector3(0, -0.50, -0.60)
 	wheel_tilt.rotation = Vector3(1.13, 0, 0)   # Fläche zeigt zum Fahrer
 	cockpit_node.add_child(wheel_tilt)
 	cockpit_wheel = Node3D.new()
@@ -1335,10 +1334,10 @@ func _make_cockpit() -> void:
 	_cp_box(cockpit_wheel, Vector3(0.10, 0.04, 0.07), Vector3.ZERO, Vector3.ZERO, trim)   # Nabe
 	# Windschutzscheibe: Holme links und rechts, Dachkante oben, Innenspiegel
 	for sx in [-1.0, 1.0]:
-		_cp_box(cockpit_node, Vector3(0.09, 0.75, 0.10), Vector3(sx * 1.05, 0.10, -0.85), Vector3(0.45, 0, sx * 0.32), pil)
-	_cp_box(cockpit_node, Vector3(2.4, 0.10, 0.45), Vector3(0, 0.46, -0.50), Vector3(0.12, 0, 0), pil)
-	_cp_box(cockpit_node, Vector3(0.03, 0.10, 0.03), Vector3(0, 0.38, -0.55), Vector3.ZERO, trim)
-	_cp_box(cockpit_node, Vector3(0.36, 0.09, 0.04), Vector3(0, 0.31, -0.55), Vector3.ZERO, glass)
+		_cp_box(cockpit_node, Vector3(0.10, 0.85, 0.10), Vector3(sx * 1.06, 0.05, -0.85), Vector3(0.45, 0, sx * 0.28), pil)
+	_cp_box(cockpit_node, Vector3(2.4, 0.04, 0.40), Vector3(0, 0.31, -0.30), Vector3(0.10, 0, 0), pil)
+	_cp_box(cockpit_node, Vector3(0.02, 0.10, 0.02), Vector3(0, 0.25, -0.55), Vector3.ZERO, trim)
+	_cp_box(cockpit_node, Vector3(0.15, 0.04, 0.02), Vector3(0, 0.19, -0.55), Vector3.ZERO, glass)
 	cockpit_node.visible = false
 
 
