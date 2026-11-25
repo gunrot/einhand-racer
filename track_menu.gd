@@ -5,8 +5,8 @@ extends Control
 const Tracks := preload("res://tracks.gd")
 
 ## Umgebung für Endlos: Landschaft (← →) und Wetter/Tageszeit (T).
-const BIOMES := [1, 2, 3, 0]
-const BIOME_NAMES := {0: "Wald", 1: "Wüste", 2: "Schnee", 3: "Stadt"}
+const BIOMES := [1, 2, 3, 4, 0]
+const BIOME_NAMES := {0: "Wald", 1: "Wüste", 2: "Schnee", 3: "Stadt", 4: "Alpen"}
 const MODES := ["Tag", "Nacht", "Regen", "Regen · Nacht"]
 
 var bio := 0    # Index in BIOMES
@@ -111,7 +111,7 @@ func _draw() -> void:
 	var x0 := vs.x * 0.5 - cw * 0.5
 	var y0 := 140.0 * k
 	_rects.clear()
-	var biome_cols := {-1: Color(0.9, 0.35, 0.8), 0: Color(0.30, 0.70, 0.30), 1: Color(0.95, 0.65, 0.25), 2: Color(0.75, 0.88, 1.0), 3: Color(0.55, 0.60, 0.85)}
+	var biome_cols := {-1: Color(0.9, 0.35, 0.8), 0: Color(0.30, 0.70, 0.30), 1: Color(0.95, 0.65, 0.25), 2: Color(0.75, 0.88, 1.0), 3: Color(0.55, 0.60, 0.85), 4: Color(0.45, 0.75, 0.95)}
 	for i in items.size():
 		var it: Dictionary = items[i]
 		var r := Rect2(x0, y0 + (ch + gap) * float(i), cw, ch)

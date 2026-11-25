@@ -384,7 +384,7 @@ func update_dust() -> void:
 	wind_dust.initial_velocity_max = w * 1.15
 
 
-## Neustart mit der nächsten Variante: je Umgebung Tag → Nacht → Regen → Regen + Nacht, dann die nächste (Wüste, Schnee, Stadt, Wald).
+## Neustart mit der nächsten Variante: je Umgebung Tag → Nacht → Regen → Regen + Nacht, dann die nächste (Wüste, Schnee, Stadt, Alpen, Wald).
 func restart_run() -> void:
 	if trk.is_empty():
 		var md := (1 if Gfx.night else 0) + (2 if Gfx.rain else 0)   # Tag, Nacht, Regen, Regen + Nacht
@@ -392,7 +392,7 @@ func restart_run() -> void:
 			md += 1
 		else:
 			md = 0
-			Gfx.biome = (Gfx.biome + 1) % 4
+			Gfx.biome = (Gfx.biome + 1) % 5
 		Gfx.night = md % 2 == 1
 		Gfx.rain = md >= 2
 	get_tree().reload_current_scene()
@@ -590,7 +590,7 @@ func _build_environment() -> void:
 
 func _build_road() -> void:
 	# Tiefe Grundfläche, damit man in Senken nicht ins Leere schaut.
-	add_child(make_box(Vector3(900.0, 0.1, 900.0), (Color(0.40, 0.46, 0.60) if Gfx.night else Color(0.85, 0.88, 0.93)) if Gfx.biome == 2 else ((Color(0.06, 0.07, 0.12) if Gfx.night else Color(0.40, 0.41, 0.44)) if Gfx.biome == 3 else (Color(0.05, 0.08, 0.12) if Gfx.night else Color(0.15, 0.21, 0.11))), Vector3(0, -40.0, -150)))
+	add_child(make_box(Vector3(900.0, 0.1, 900.0), (Color(0.40, 0.46, 0.60) if Gfx.night else Color(0.85, 0.88, 0.93)) if Gfx.biome == 2 else ((Color(0.06, 0.07, 0.12) if Gfx.night else Color(0.40, 0.41, 0.44)) if Gfx.biome == 3 else ((Color(0.05, 0.08, 0.10) if Gfx.night else Color(0.25, 0.38, 0.14)) if Gfx.biome == 4 else (Color(0.05, 0.08, 0.12) if Gfx.night else Color(0.15, 0.21, 0.11)))), Vector3(0, -40.0, -150)))
 	# Die Straße besteht aus Stücken, die einzeln Kurven und Hügeln folgen.
 	for i in SEG_COUNT:
 		var z := 16.0 - i * SEG_LEN
@@ -770,6 +770,81 @@ func _build_city_scenery() -> void:
 			z -= rng.randf_range(24.0, 48.0)
 
 
+## Alpen: Fichtengruppen, Almwiesen mit Kühen und Blumen, Hütten, Felswände und Findlinge.
+func _build_alpine_scenery() -> void:
+	_place_signs()
+	for side in [-1.0, 1.0]:
+		var sd: float = side
+		var z := -rng.randf_range(2.0, 10.0)
+		while z > -190.0:
+			var roll := rng.randf()
+			var kinds: Array = []
+			var count := 0
+			var radius := 6.0
+			var cx: float = sd * (ROAD_HALF + rng.randf_range(10.0, 26.0))
+			if roll < 0.38:
+				kinds = ["pine", "pine", "pine", "pine", "bush", "rock"]
+				count = rng.randi_range(8, 12)
+				radius = rng.randf_range(6.0, 9.0)
+			elif roll < 0.54:
+				kinds = ["flower", "flower", "flower", "cow", "cow", "bush"]
+				count = rng.randi_range(5, 8)
+				radius = rng.randf_range(6.0, 9.0)
+				cx = sd * (ROAD_HALF + rng.randf_range(8.0, 20.0))
+			elif roll < 0.68:
+				kinds = ["chalet"]
+				count = 1
+				cx = sd * (ROAD_HALF + rng.randf_range(12.0, 22.0))
+			elif roll < 0.84:
+				kinds = ["cliff"]
+				count = rng.randi_range(1, 2)
+				radius = 4.0
+				cx = sd * (ROAD_HALF + rng.randf_range(17.0, 24.0))
+			elif roll < 0.94:
+				kinds = ["rock", "rock", "bush"]
+				count = rng.randi_range(3, 5)
+				radius = rng.randf_range(3.0, 5.0)
+			else:
+				kinds = ["sign"]
+				count = 1
+				cx = sd * (ROAD_HALF + 6.6)
+			var placed: Array[Vector2] = []
+			var tries := 0
+			while placed.size() < count and tries < 70:
+				tries += 1
+				var ang := rng.randf() * TAU
+				var dist := radius * sqrt(rng.randf())
+				var o := Vector2(cos(ang), sin(ang)) * dist
+				if count == 1:
+					o = Vector2.ZERO
+				var px: float = cx + o.x
+				if absf(px) < ROAD_HALF + 4.0:
+					continue
+				var ok := true
+				for q in placed:
+					if q.distance_to(o) < 2.6:
+						ok = false
+						break
+				if not ok:
+					continue
+				if _near_sign(px, fposmod(z + o.y, 196.0) - 196.0):
+					continue
+				placed.append(o)
+				var kind: String = kinds[rng.randi() % kinds.size()]
+				if kind == "sign":
+					continue   # Schilder werden getrennt platziert (_place_signs)
+				if _skip_plant(kind):
+					continue
+				var item := Gfx.scenery_item(rng, kind)
+				if kind == "chalet":   # Giebelseite mit Balkon zur Straße
+					item.rotation.y = (PI * 0.5 if sd < 0.0 else -PI * 0.5) + rng.randf_range(-0.2, 0.2)
+				item.set_meta("bx", px)
+				item.position = Vector3(px, 0, fposmod(z + o.y, 196.0) - 196.0)
+				add_child(item)
+				scenery.append(item)
+			z -= rng.randf_range(7.0, 17.0) + radius * 0.4
+
+
 ## Schnee: verschneite Fichtenwälder, weiße Felsen, kahle Büsche, dazwischen freie Flächen.
 func _build_snow_scenery() -> void:
 	for side in [-1.0, 1.0]:
@@ -903,6 +978,9 @@ func _build_scenery() -> void:
 		return
 	if Gfx.biome == 3:
 		_build_city_scenery()
+		return
+	if Gfx.biome == 4:
+		_build_alpine_scenery()
 		return
 	# Bewuchs in Gruppen statt einzeln: Wäldchen, Mischgruppen, Felsen mit Büschen, dazwischen freie Wiese.
 	for side in [-1.0, 1.0]:
@@ -1822,7 +1900,7 @@ func curvature(s: float) -> float:
 	if not trk.is_empty():
 		return CURVE_AMP * 0.45 * Tracks.curve_val(trk["sections"], trk_starts, s)
 	var ramp := clampf(s / 400.0, 0.0, 1.0)
-	return CURVE_AMP * ramp * (0.7 * sin(s * 0.012) + 0.3 * sin(s * 0.031 + 2.0) + 0.25 * sin(s * 0.057 + 0.7))
+	return CURVE_AMP * (1.4 if Gfx.biome == 4 else 1.0) * ramp * (0.7 * sin(s * 0.012) + 0.3 * sin(s * 0.031 + 2.0) + 0.25 * sin(s * 0.057 + 0.7))
 
 
 ## Höhenprofil der Strecke an der Streckenposition s (Hügel rauf und runter).
@@ -1830,7 +1908,7 @@ func elevation(s: float) -> float:
 	if not trk.is_empty():
 		return Tracks.height_val(trk["sections"], trk_starts, s) * HILL_AMP / 12.0
 	var ramp := clampf(s / 150.0, 0.0, 1.0)
-	return ramp * HILL_AMP * (sin(s * 0.008) + 0.5 * sin(s * 0.019 + 1.0))
+	return ramp * HILL_AMP * (1.6 if Gfx.biome == 4 else 1.0) * (sin(s * 0.008) + 0.5 * sin(s * 0.019 + 1.0))
 
 
 ## Rechnet für jeden Abstand nach vorn den seitlichen Versatz und die Höhe der Straße aus.

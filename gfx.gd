@@ -1198,6 +1198,13 @@ static func build_sky_and_light(parent: Node3D) -> void:
 		sky_mat.ground_horizon_color = Color(0.72, 0.76, 0.80)
 		sky_mat.ground_bottom_color = Color(0.30, 0.32, 0.36)
 		sky_mat.sky_curve = 0.18
+	var alpine := biome == 4
+	if alpine:
+		sky_mat.sky_top_color = Color(0.20, 0.44, 0.82)
+		sky_mat.sky_horizon_color = Color(0.74, 0.85, 0.96)
+		sky_mat.ground_horizon_color = Color(0.65, 0.75, 0.70)
+		sky_mat.ground_bottom_color = Color(0.30, 0.36, 0.30)
+		sky_mat.sky_curve = 0.15
 	if night:
 		sky_mat.sky_top_color = Color(0.015, 0.025, 0.09)
 		sky_mat.sky_horizon_color = Color(0.10, 0.15, 0.32)
@@ -1253,6 +1260,13 @@ static func build_sky_and_light(parent: Node3D) -> void:
 		env.fog_light_color = Color(0.74, 0.80, 0.88)
 		env.fog_density = 0.0038
 		env.fog_sky_affect = 0.35
+	if alpine:
+		env.ambient_light_energy = 0.7
+		env.adjustment_saturation = 1.1
+		env.glow_intensity = 0.45
+		env.fog_light_color = Color(0.72, 0.82, 0.94)
+		env.fog_density = 0.0032
+		env.fog_sky_affect = 0.3
 	if night:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = Color(0.22, 0.28, 0.52)
@@ -1299,6 +1313,10 @@ static func build_sky_and_light(parent: Node3D) -> void:
 		sun.rotation_degrees = Vector3(-36.0, -38.0, 0.0)
 		sun.light_color = Color(1.0, 0.95, 0.86)
 		sun.light_energy = 1.7
+	if alpine:
+		sun.rotation_degrees = Vector3(-30.0, -38.0, 0.0)
+		sun.light_color = Color(1.0, 0.94, 0.82)
+		sun.light_energy = 2.0
 	if night:   # Mondlicht: kalt, schwach, von schräg vorn
 		sun.rotation_degrees = Vector3(-32.0, -38.0, 0.0)
 		sun.light_color = Color(0.55, 0.66, 1.0)
@@ -1319,6 +1337,7 @@ render_mode unshaded, cull_disabled, fog_disabled;
 
 uniform float desert = 0.0;
 uniform float snowy = 0.0;
+uniform float alpine = 0.0;
 uniform float night = 0.0;
 uniform float rain = 0.0;
 uniform int max_steps = 80;
@@ -1373,7 +1392,7 @@ float terrain(vec2 p, int oct) {
 		hh = (floor(st) + smoothstep(0.55, 1.0, fract(st))) * 55.0;
 		return -6.0 + hh;
 	}
-	return -6.0 + 820.0 * m * massif * h;
+	return -6.0 + (alpine > 0.5 ? 1150.0 : 820.0) * m * massif * h;
 }
 
 vec3 srgb(vec3 c) {
@@ -1421,14 +1440,14 @@ void fragment() {
 	float slope = 1.0 - n.y;
 	float nz = vnoise(p.xz * 0.012) * 0.5 + vnoise(p.xz * 0.05) * 0.3 + vnoise(p.xz * 0.2) * 0.2;
 	vec3 forest = srgb(vec3(0.10, 0.16, 0.12));
-	vec3 meadow = srgb(vec3(0.27, 0.33, 0.19));
+	vec3 meadow = srgb(alpine > 0.5 ? vec3(0.30, 0.46, 0.17) : vec3(0.27, 0.33, 0.19));
 	vec3 rock = srgb(vec3(0.40, 0.36, 0.33));
-	vec3 snow = srgb(snowy > 0.5 ? vec3(0.92, 0.95, 0.99) : vec3(0.80, 0.83, 0.88));
+	vec3 snow = srgb((snowy > 0.5 || alpine > 0.5) ? vec3(0.92, 0.95, 0.99) : vec3(0.80, 0.83, 0.88));
 	vec3 alb = mix(meadow, forest, smoothstep(10.0, 90.0, alt + (nz - 0.5) * 80.0));
 	float rock_amt = max(smoothstep(210.0, 340.0, alt + (nz - 0.5) * 150.0), smoothstep(0.30, 0.55, slope + (nz - 0.5) * 0.25));
 	alb = mix(alb, rock * (0.75 + 0.5 * nz), clamp(rock_amt, 0.0, 1.0));
-	float s_lo = snowy > 0.5 ? 15.0 : 360.0;
-	float s_hi = snowy > 0.5 ? 140.0 : 430.0;
+	float s_lo = snowy > 0.5 ? 15.0 : (alpine > 0.5 ? 190.0 : 360.0);
+	float s_hi = snowy > 0.5 ? 140.0 : (alpine > 0.5 ? 330.0 : 430.0);
 	float snow_amt = smoothstep(s_lo, s_hi, alt + (nz - 0.5) * 110.0) * (1.0 - smoothstep(0.45, 0.85, slope + (nz - 0.5) * 0.2));
 	alb = mix(alb, snow, snow_amt);
 	if (desert > 0.5) {
@@ -1482,12 +1501,13 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 	mtn_mat.shader = mtn_shader
 	mtn_mat.set_shader_parameter("desert", 1.0 if biome == 1 else 0.0)
 	mtn_mat.set_shader_parameter("snowy", 1.0 if biome == 2 else 0.0)
+	mtn_mat.set_shader_parameter("alpine", 1.0 if biome == 4 else 0.0)
 	mtn_mat.set_shader_parameter("night", 1.0 if night else 0.0)
 	mtn_mat.set_shader_parameter("rain", 1.0 if rain else 0.0)
 	mtn_mat.set_shader_parameter("max_steps", Cfg.i("mtn_steps"))
 	mtn_mat.set_shader_parameter("sh_steps", Cfg.i("mtn_sh_steps"))
 	mtn_mat.set_shader_parameter("step_k", Cfg.f("mtn_step_k"))
-	mtn_mat.set_shader_parameter("haze_c", (Vector3(0.06, 0.08, 0.13) if rain else Vector3(0.05, 0.08, 0.18)) if night else (Vector3(0.56, 0.59, 0.63) if rain else (Vector3(0.84, 0.88, 0.94) if biome == 2 else Vector3(0.78, 0.74, 0.58))))
+	mtn_mat.set_shader_parameter("haze_c", (Vector3(0.06, 0.08, 0.13) if rain else Vector3(0.05, 0.08, 0.18)) if night else (Vector3(0.56, 0.59, 0.63) if rain else (Vector3(0.84, 0.88, 0.94) if biome == 2 else (Vector3(0.70, 0.80, 0.92) if biome == 4 else Vector3(0.78, 0.74, 0.58)))))
 	var mtn := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(3600.0, 1800.0)
@@ -1612,6 +1632,8 @@ static func make_ground_piece(seg_len: float, idx: int) -> Node3D:
 		tint = Color(1.0, 1.0, 1.04) if idx % 2 == 0 else Color(0.95, 0.97, 1.02)
 	elif biome == 3:
 		tint = Color(0.55, 0.56, 0.58) if idx % 2 == 0 else Color(0.51, 0.52, 0.54)
+	elif biome == 4:
+		tint = Color(0.32, 0.52, 0.16) if idx % 2 == 0 else Color(0.30, 0.49, 0.15)
 	if night:   # im Mondlicht: bläulich und dunkler, Schnee bleibt hell
 		if biome == 0:
 			tint = Color(0.16, 0.22, 0.30) if idx % 2 == 0 else Color(0.14, 0.20, 0.28)
@@ -1619,6 +1641,8 @@ static func make_ground_piece(seg_len: float, idx: int) -> Node3D:
 			tint = Color(0.48, 0.42, 0.40) if idx % 2 == 0 else Color(0.45, 0.40, 0.38)
 		elif biome == 3:
 			tint = Color(0.26, 0.28, 0.38) if idx % 2 == 0 else Color(0.24, 0.26, 0.35)
+		elif biome == 4:
+			tint = Color(0.12, 0.21, 0.24) if idx % 2 == 0 else Color(0.11, 0.19, 0.22)
 	var m := ground_mat("grass%d" % (idx % 2), tint, Vector2(160.0 / 6.0, (seg_len + 0.6) / 6.0))
 	n.add_child(plane(Vector2(160.0, seg_len + 0.6), m, Vector3(0, -0.34, 0)))
 	return n
@@ -1666,7 +1690,7 @@ static func make_road_piece(seg_len: float, road_half: float, idx: int) -> Node3
 			n.add_child(plane(Vector2(pr.randf_range(2.0, 4.5), pr.randf_range(3.0, 6.5)), _puddle_mat(),
 					Vector3(pr.randf_range(-road_half + 2.0, road_half - 2.0), 0.02, pr.randf_range(-1.0, 1.0))))
 	# Schotterstreifen neben der Straße
-	var gravel_tint := Color(0.66, 0.50, 0.34) if biome == 1 else (Color(0.95, 0.97, 1.0) if biome == 2 else (Color(0.36, 0.36, 0.38) if biome == 3 else Color(0.34, 0.28, 0.20)))
+	var gravel_tint := Color(0.66, 0.50, 0.34) if biome == 1 else (Color(0.95, 0.97, 1.0) if biome == 2 else (Color(0.36, 0.36, 0.38) if biome == 3 else (Color(0.58, 0.56, 0.52) if biome == 4 else Color(0.34, 0.28, 0.20))))
 	if night and biome != 2:
 		gravel_tint = Color(0.42, 0.44, 0.54)
 	var gravel := ground_mat("gravel", gravel_tint, Vector2(0.5, l / 3.0))
@@ -1699,6 +1723,19 @@ static func make_road_piece(seg_len: float, road_half: float, idx: int) -> Node3
 		var rx: float = sx * (road_half + 0.3)
 		if false:
 			n.add_child(plane(Vector2(0.6, seg_len), rumble, Vector3(rx, 0.025, 0)))
+	if biome == 4:   # Alpen: Leitplanke und weiße Leitpfosten
+		var steel := shared("guardrail", Color(0.66, 0.68, 0.70), 0.5, 0.5)
+		var gpost := shared("gr_post", Color(0.45, 0.46, 0.48), 0.3, 0.6)
+		var delin := shared("delineator", Color(0.95, 0.95, 0.92), 0.0, 0.6)
+		var dband := shared("delineator_band", Color(0.08, 0.08, 0.09), 0.0, 0.6)
+		for sx in [-1.0, 1.0]:
+			var gx3: float = sx * (road_half + 1.5)
+			n.add_child(box(Vector3(0.05, 0.30, seg_len + 0.05), steel, Vector3(gx3, 0.62, 0)))
+			for pz in [-3.0, -1.0, 1.0, 3.0]:
+				n.add_child(box(Vector3(0.10, 0.9, 0.10), gpost, Vector3(gx3 + sx * 0.08, 0.35, pz)))
+			n.add_child(box(Vector3(0.12, 1.0, 0.12), delin, Vector3(gx3 + sx * 0.7, 0.5, 2.0)))
+			n.add_child(box(Vector3(0.13, 0.18, 0.13), dband, Vector3(gx3 + sx * 0.7, 0.75, 2.0)))
+		return n
 	if biome == 3:   # Stadt: Gehweg statt Zaun
 		_city_roadside(n, road_half, seg_len, idx)
 		return n
@@ -2451,6 +2488,8 @@ static func _sign_node(rng: RandomNumberGenerator) -> Node3D:
 		l2 = "Frosttal"
 	elif biome == 3:
 		l2 = "Innenstadt"
+	elif biome == 4:
+		l2 = "Alpenpass"
 	if rng.randf() < 0.8:
 		var jk: Array = SIGN_JOKES[rng.randi() % SIGN_JOKES.size()]
 		l1 = jk[0]
@@ -3142,6 +3181,86 @@ static func _build_skyline(root: Node3D) -> void:
 		x += float(e[1]) + r.randf_range(2.0, 36.0)
 
 
+# ---------------------------------------------------------------- Alpen
+## Almhütte: weißes Erdgeschoss, Holzobergeschoss mit Balkon, flaches Satteldach mit Giebel, Blumenkästen.
+static func _chalet_node(rng: RandomNumberGenerator) -> Node3D:
+	var n := Node3D.new()
+	var wood := shared("chalet_wood", Color(0.50, 0.32, 0.18), 0.0, 0.85)
+	var dark := shared("chalet_dark", Color(0.28, 0.19, 0.14), 0.0, 0.8)
+	var white := shared("chalet_white", Color(0.92, 0.90, 0.84), 0.0, 0.85)
+	var stone := shared("chalet_stone", Color(0.58, 0.56, 0.54), 0.0, 0.9)
+	var glassm := shared("chalet_glass", Color(0.12, 0.16, 0.22), 0.0, 0.3)
+	n.add_child(box(Vector3(6.4, 1.8, 5.0), white, Vector3(0, 0.9, 0)))
+	n.add_child(box(Vector3(6.4, 1.8, 5.0), wood, Vector3(0, 2.7, 0)))
+	# Balkon vor dem Obergeschoss
+	n.add_child(box(Vector3(5.0, 0.12, 1.2), wood, Vector3(0, 1.85, 3.1)))
+	n.add_child(box(Vector3(5.0, 0.08, 0.08), dark, Vector3(0, 2.6, 3.65)))
+	for i in 7:
+		n.add_child(box(Vector3(0.05, 0.75, 0.05), dark, Vector3(-2.4 + 0.8 * float(i), 2.2, 3.65)))
+	# Dach: zwei flache Platten mit Überstand und Giebeldreiecken
+	for sz in [-1.0, 1.0]:
+		var slab := box(Vector3(7.6, 0.16, 3.75), dark, Vector3(0, 4.47, sz * 1.7))
+		slab.rotation_degrees = Vector3(25.0 * sz, 0.0, 0.0)
+		n.add_child(slab)
+	var pm := PrismMesh.new()
+	pm.size = Vector3(5.0, 1.17, 0.12)
+	for gx in [-3.1, 3.1]:
+		var g := MeshInstance3D.new()
+		g.mesh = pm
+		g.material_override = wood
+		g.position = Vector3(gx, 4.18, 0)
+		g.rotation_degrees = Vector3(0, 90, 0)
+		n.add_child(g)
+	# Fenster, Tür, Blumenkästen
+	n.add_child(box(Vector3(1.0, 1.7, 0.06), dark, Vector3(0, 0.85, 2.52)))
+	for wx in [-2.0, 2.0]:
+		n.add_child(box(Vector3(0.8, 0.8, 0.06), glassm, Vector3(wx, 1.0, 2.52)))
+	for wx2 in [-1.8, 1.8]:
+		n.add_child(box(Vector3(0.8, 0.9, 0.06), glassm, Vector3(wx2, 2.8, 2.52)))
+		n.add_child(box(Vector3(1.0, 0.22, 0.3), shared("chalet_flower", Color(0.85, 0.15, 0.22), 0.0, 0.8), Vector3(wx2, 2.3, 2.7)))
+	n.add_child(box(Vector3(0.6, 1.4, 0.6), stone, Vector3(-2.2, 5.0, -1.0)))
+	n.scale = Vector3.ONE * rng.randf_range(0.95, 1.3)
+	return n
+
+
+## Kuh: weiß mit schwarzen Flecken, rosa Maul.
+static func _cow_node(rng: RandomNumberGenerator) -> Node3D:
+	var n := Node3D.new()
+	var white := shared("cow_white", Color(0.94, 0.93, 0.90), 0.0, 0.9)
+	var black := shared("cow_black", Color(0.08, 0.08, 0.09), 0.0, 0.9)
+	var pink := shared("cow_pink", Color(0.90, 0.66, 0.66), 0.0, 0.9)
+	n.add_child(box(Vector3(1.9, 0.85, 0.75), white, Vector3(0, 1.05, 0)))
+	for k in 2:
+		n.add_child(box(Vector3(rng.randf_range(0.4, 0.8), 0.88, 0.78), black, Vector3(rng.randf_range(-0.6, 0.5), 1.06, 0)))
+	n.add_child(box(Vector3(0.55, 0.5, 0.5), white if rng.randf() < 0.5 else black, Vector3(1.12, 1.25, 0)))
+	n.add_child(box(Vector3(0.2, 0.3, 0.4), pink, Vector3(1.42, 1.13, 0)))
+	for lx in [-0.7, 0.7]:
+		for lz in [-0.25, 0.25]:
+			n.add_child(box(Vector3(0.16, 0.62, 0.16), white, Vector3(lx, 0.31, lz)))
+	n.add_child(box(Vector3(0.3, 0.15, 0.3), pink, Vector3(-0.3, 0.55, 0)))
+	n.add_child(box(Vector3(0.06, 0.6, 0.06), black, Vector3(-1.0, 1.0, 0)))
+	n.rotation.y = rng.randf() * TAU
+	n.scale = Vector3.ONE * rng.randf_range(1.0, 1.15)
+	return n
+
+
+static func _alpine_item(rng: RandomNumberGenerator, force: String) -> Node3D:
+	if force == "chalet":
+		return _chalet_node(rng)
+	if force == "cow":
+		return _cow_node(rng)
+	# Felswand: ein stark gestreckter Fels
+	var tree_mat := shared("tree_mat", Color.WHITE, 0.0, 0.88)
+	var v := _variants("rock", 4)
+	var mi := MeshInstance3D.new()
+	mi.mesh = v[rng.randi() % v.size()]
+	if mi.mesh.surface_get_material(0) == null:
+		mi.material_override = tree_mat
+	mi.scale = Vector3(rng.randf_range(3.5, 6.0), rng.randf_range(5.0, 10.0), rng.randf_range(3.5, 6.0))
+	mi.rotation.y = rng.randf() * TAU
+	return mi
+
+
 static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node3D:
 	var tree_mat := shared("tree_mat", Color.WHITE, 0.0, 0.88)
 	(tree_mat as StandardMaterial3D).vertex_color_use_as_albedo = true
@@ -3168,6 +3287,8 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		return _sign_node(rng)
 	if biome == 3:
 		return _city_item(rng, force)
+	if biome == 4 and force in ["chalet", "cow", "cliff"]:
+		return _alpine_item(rng, force)
 	if biome == 2:
 		return _snow_item(rng, force, tree_mat)
 	if biome == 1 and force != "sign":
