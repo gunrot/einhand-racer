@@ -2175,7 +2175,9 @@ static func _rock_mesh(seed_value: int, red: bool = false, snowy: bool = false) 
 static func _hill_mesh(side: float, idx: int, l: float) -> ArrayMesh:
 	var us := [10.2, 11.4, 12.8, 14.2, 15.6, 17.2, 19.2, 21.4, 24.0, 28.0, 33.0, 40.0, 52.0]
 	var hs := [-0.1, 0.7, 1.9, 4.2, 8.2, 13.2, 18.8, 23.8, 28.0, 30.5, 29.0, 18.0, -6.0]
-	var nz := 5
+	var nz := 7
+	var waves: Array = [[0.0, 1.0, -0.6, 1.0, -0.6, 1.0, 0.0], [0.0, -0.6, 1.0, -0.6, 1.0, -0.6, 0.0], [0.0, 0.8, -0.5, -0.5, 0.9, -0.4, 0.0]]
+	var wave: Array = waves[idx % 3]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9000 + idx * 31
 	var pts: Array = []
@@ -2188,11 +2190,13 @@ static func _hill_mesh(side: float, idx: int, l: float) -> ArrayMesh:
 			var u: float = us[i]
 			var h: float = hs[i]
 			var edge := (j == 0 or j == nz - 1)
+			var rib := 0.0
 			if not edge and i > 0 and i < us.size() - 1:
-				var f := clampf(h / 14.0, 0.15, 1.0)
-				u += rng.randf_range(-1.1, 1.1) * f
-				h += rng.randf_range(-1.6, 1.6) * f
-				z += rng.randf_range(-0.5, 0.5)
+				var f := clampf((h - 1.5) / 9.0, 0.0, 1.0)
+				rib = float(wave[j]) * rng.randf_range(0.7, 1.3) * f
+				u += -rib * 2.2 + rng.randf_range(-0.7, 0.7) * f
+				h += rng.randf_range(-1.8, 1.8) * f + rib * 0.6
+				z += rng.randf_range(-0.4, 0.4)
 			row.append(Vector3(side * u, h, z))
 			# Farben (linear): Gras am Fuß, Geröll, geschichteter Fels, Schnee ganz oben
 			var c: Color
@@ -2207,7 +2211,8 @@ static func _hill_mesh(side: float, idx: int, l: float) -> ArrayMesh:
 				c = Color(0.115, 0.10, 0.085) * band
 				if i >= 9 and hh > 26.0:
 					c = Color(0.50, 0.53, 0.60).lerp(c, 0.25 if (j + i) % 2 == 0 else 0.0)
-			crow.append(Color(c.r * jit, c.g * jit, c.b * jit, 1.0))
+			var shade := 1.0 + 0.30 * clampf(rib, -1.0, 1.0)   # Rippen heller, Rinnen dunkler
+			crow.append(Color(c.r * jit * shade, c.g * jit * shade, c.b * jit * shade, 1.0))
 		pts.append(row)
 		cols.append(crow)
 	var st := SurfaceTool.new()
