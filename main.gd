@@ -785,7 +785,7 @@ func _build_alpine_scenery() -> void:
 			while rz > maxf(wz - wlen, -190.0):
 				for layer in 2:
 					var wr := Gfx.scenery_item(rng, "wall")
-					var wx: float = wside * (ROAD_HALF + 8.5 + layer * 9.0 + rng.randf_range(0.0, 2.0))
+					var wx: float = wside * (ROAD_HALF + 12.0 + layer * 9.0 + rng.randf_range(0.0, 2.0))
 					var wzz := rz - rng.randf_range(0.0, 3.0) - layer * 5.0
 					wr.rotation.y = 0.0 if wside > 0.0 else PI
 					wr.set_meta("bx", wx)

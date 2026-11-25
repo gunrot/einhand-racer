@@ -2171,9 +2171,9 @@ static func _cliff_mesh(seed_value: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var mb := MB.new()
-	var hs := [-3.0, 2.0, 7.0, 12.5, 17.5, 22.0, 25.5, 27.0]
-	var rxs := [5.6, 5.2, 4.6, 4.2, 3.5, 2.8, 2.0, 0.5]
-	var rzs := [8.0, 7.5, 7.0, 6.5, 5.5, 4.5, 3.0, 0.8]
+	var hs := [-3.0, 0.2, 2.5, 7.0, 12.5, 17.5, 22.0, 25.5, 27.0]
+	var rxs := [10.0, 8.5, 5.8, 4.8, 4.2, 3.5, 2.8, 2.0, 0.5]
+	var rzs := [11.5, 10.0, 8.2, 7.0, 6.5, 5.5, 4.5, 3.0, 0.8]
 	var n_pts := 10
 	var base := Color(0.62, 0.55, 0.46).lerp(Color(0.54, 0.51, 0.47), rng.randf())
 	var rows: Array = []
@@ -2191,7 +2191,11 @@ static func _cliff_mesh(seed_value: int) -> ArrayMesh:
 			var c := Color(base.r * v, base.g * v, base.b * v, 1.0)
 			if i == 0:
 				c = base.darkened(0.4)
-			if (i >= 5 and rng.randf() < 0.45 + 0.2 * float(i - 5)) or i == 7:
+			elif i == 1:   # Geröllfuß: geht weich ins Gras über
+				c = Color(0.36, 0.40, 0.26).lerp(Color(base.r * 0.7, base.g * 0.7, base.b * 0.7, 1.0), rng.randf_range(0.2, 0.7))
+			elif i == 2:
+				c = Color(base.r * 0.6, base.g * 0.6, base.b * 0.58, 1.0)
+			if (i >= 6 and rng.randf() < 0.45 + 0.2 * float(i - 6)) or i == 8:
 				c = Color(0.93, 0.95, 1.0)
 			cr.append(c)
 		rows.append(ring)
