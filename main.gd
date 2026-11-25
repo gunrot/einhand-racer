@@ -825,10 +825,10 @@ func _build_player() -> void:
 		var hl := SpotLight3D.new()
 		hl.position = Vector3(0.0, 0.85, -1.9)
 		hl.rotation_degrees = Vector3(-5.0, 0.0, 0.0)
-		hl.spot_range = 75.0
-		hl.spot_angle = 30.0
-		hl.spot_angle_attenuation = 0.8
-		hl.light_energy = 9.0
+		hl.spot_range = 110.0
+		hl.spot_angle = 38.0
+		hl.spot_angle_attenuation = 0.6
+		hl.light_energy = 30.0
 		hl.light_color = Color(1.0, 0.95, 0.80)
 		hl.shadow_enabled = false
 		player.add_child(hl)
