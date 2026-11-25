@@ -465,6 +465,7 @@ static func _half_profile(st: Array, y0: float = -1.0) -> Array:
 	var gt: float = st[6]
 	var gh := maxf(rf - dk, 0.0)
 	var k := smoothstep(0.0, 0.10, gh)
+	var kx := smoothstep(0.0, 0.012, gh)   # Breite der Scheiben sofort voll, damit der Scheibenrand unten nicht nach innen knickt
 	var top := dk + gh
 	var hs := maxf(dk - yb, 0.05)
 	if y0 < 0.0:
@@ -487,8 +488,8 @@ static func _half_profile(st: Array, y0: float = -1.0) -> Array:
 		fr_side = white   # Front-/Heckscheibe und Seitenfenster: dazwischen eine lackierte A-/C-Säule
 	var sx := lerpf(0.86, 0.84, k)
 	var sy := dk + lerpf(0.015, 0.0, k)
-	var pa := Vector2(wb * lerpf(0.58, 0.70, k), lerpf(dk + 0.055, dk + gh * 0.89, k))   # Ende des Seitenglases
-	var pb := Vector2(wb * lerpf(0.45, 0.645, k), lerpf(dk + 0.065, dk + gh * 0.94, k))   # Anfang des Dach-/Frontglases
+	var pa := Vector2(wb * lerpf(0.58, 0.70, kx), lerpf(dk + 0.055, dk + gh * 0.89, k))   # Ende des Seitenglases
+	var pb := Vector2(wb * lerpf(0.45, 0.645, kx), lerpf(dk + 0.065, dk + gh * 0.94, k))   # Anfang des Dach-/Frontglases
 	var frame_edge := white.lerp(frame, maxf(gse, gte))   # schmale dunkle Dichtung beidseitig der lackierten Säule
 	var pts := [
 		[0.0, yb, under],
@@ -502,10 +503,10 @@ static func _half_profile(st: Array, y0: float = -1.0) -> Array:
 		[wb * 0.95, yb + hs * 0.95, white],
 		[wb * sx, sy, white],
 		[wb * sx, sy, fr],
-		[lerpf(wb * sx, wb * lerpf(0.66, 0.74, k), 0.09), lerpf(sy, lerpf(dk + 0.045, dk + gh * 0.40, k), 0.09), fr],
-		[lerpf(wb * sx, wb * lerpf(0.66, 0.74, k), 0.09), lerpf(sy, lerpf(dk + 0.045, dk + gh * 0.40, k), 0.09), gl],
-		[wb * lerpf(0.66, 0.74, k), lerpf(dk + 0.045, dk + gh * 0.40, k), gl],
-		[wb * lerpf(0.58, 0.70, k), lerpf(dk + 0.055, dk + gh * 0.89, k), gl],
+		[lerpf(wb * sx, wb * lerpf(0.66, 0.74, kx), 0.09), lerpf(sy, lerpf(dk + 0.045, dk + gh * 0.40, k), 0.09), fr],
+		[lerpf(wb * sx, wb * lerpf(0.66, 0.74, kx), 0.09), lerpf(sy, lerpf(dk + 0.045, dk + gh * 0.40, k), 0.09), gl],
+		[wb * lerpf(0.66, 0.74, kx), lerpf(dk + 0.045, dk + gh * 0.40, k), gl],
+		[wb * lerpf(0.58, 0.70, kx), lerpf(dk + 0.055, dk + gh * 0.89, k), gl],
 		[pa.x, pa.y, frame_edge],
 		[lerpf(pa.x, pb.x, 0.22), lerpf(pa.y, pb.y, 0.22), frame_edge],
 		[lerpf(pa.x, pb.x, 0.22), lerpf(pa.y, pb.y, 0.22), fr_side],
@@ -513,8 +514,8 @@ static func _half_profile(st: Array, y0: float = -1.0) -> Array:
 		[lerpf(pa.x, pb.x, 0.78), lerpf(pa.y, pb.y, 0.78), frame_edge],
 		[pb.x, pb.y, frame_edge],
 		[pb.x, pb.y, rc],
-		[wb * lerpf(0.30, 0.52, k), lerpf(dk + 0.075, top - 0.008, k), rc],
-		[wb * lerpf(0.14, 0.28, k), lerpf(dk + 0.08, top + 0.012, k), rc],
+		[wb * lerpf(0.30, 0.52, kx), lerpf(dk + 0.075, top - 0.008, k), rc],
+		[wb * lerpf(0.14, 0.28, kx), lerpf(dk + 0.08, top + 0.012, k), rc],
 		[0.0, lerpf(dk + 0.082, top + 0.016, k), rc],
 	]
 	return pts
