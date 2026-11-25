@@ -2165,6 +2165,41 @@ static func _rock_mesh(seed_value: int, red: bool = false, snowy: bool = false) 
 	return mb.build()
 
 
+# ---------------------------------------------------------------- Alpen
+## Hohe Felswand: geschichtetes Gestein, neigt sich oben von der Straße weg (lokales +x), Schneekappe.
+static func _cliff_mesh(seed_value: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var mb := MB.new()
+	var hs := [-3.0, 2.0, 7.0, 12.5, 17.5, 22.0, 25.5, 27.0]
+	var rxs := [5.6, 5.2, 4.6, 4.2, 3.5, 2.8, 2.0, 0.5]
+	var rzs := [8.0, 7.5, 7.0, 6.5, 5.5, 4.5, 3.0, 0.8]
+	var n_pts := 10
+	var base := Color(0.62, 0.55, 0.46).lerp(Color(0.54, 0.51, 0.47), rng.randf())
+	var rows: Array = []
+	var cols: Array = []
+	for i in hs.size():
+		var ring: Array = []
+		var cr: Array = []
+		var lean: float = 5.0 * pow(clampf((float(hs[i]) + 3.0) / 30.0, 0.0, 1.0), 1.5)
+		for j in n_pts:
+			var a := TAU * float(j) / float(n_pts)
+			var jr := rng.randf_range(0.8, 1.18)
+			ring.append(Vector3(cos(a) * float(rxs[i]) * jr + lean, float(hs[i]), sin(a) * float(rzs[i]) * jr))
+			var band := 0.88 + 0.22 * float(i % 2)
+			var v := band * rng.randf_range(0.9, 1.08)
+			var c := Color(base.r * v, base.g * v, base.b * v, 1.0)
+			if i == 0:
+				c = base.darkened(0.4)
+			if (i >= 5 and rng.randf() < 0.45 + 0.2 * float(i - 5)) or i == 7:
+				c = Color(0.93, 0.95, 1.0)
+			cr.append(c)
+		rows.append(ring)
+		cols.append(cr)
+	mb.add_grid(rows, cols, true)
+	return mb.build()
+
+
 # ---------------------------------------------------------------- Wüste
 ## Saguaro-Kaktus: Stamm mit 0-3 Armen, die erst seitwärts und dann nach oben wachsen.
 static func _cactus_mesh(seed_value: int) -> ArrayMesh:
@@ -2394,6 +2429,8 @@ static func _variants(kind: String, count: int) -> Array:
 				arr.append(_pine_mesh(100 + i * 17, i % 2 == 0))
 			"spine":
 				arr.append(_pine_mesh(150 + i * 17, i % 2 == 0, true))
+			"cliff":
+				arr.append(_cliff_mesh(700 + i * 13))
 			"srock":
 				arr.append(_rock_mesh(550 + i * 5, false, true))
 			"leaf":
@@ -3279,14 +3316,18 @@ static func _alpine_item(rng: RandomNumberGenerator, force: String) -> Node3D:
 		return _chalet_node(rng)
 	if force == "cow":
 		return _cow_node(rng)
-	# Felswand: ein stark gestreckter Fels
+	# Felswand: stark gestreckte Felsen, teils mit Schneekappe
 	var tree_mat := shared("tree_mat", Color.WHITE, 0.0, 0.88)
-	var v := _variants("rock", 4)
+	var v := _variants("cliff" if force == "wall" else ("srock" if rng.randf() < 0.55 else "rock"), 4)
 	var mi := MeshInstance3D.new()
 	mi.mesh = v[rng.randi() % v.size()]
 	if mi.mesh.surface_get_material(0) == null:
 		mi.material_override = tree_mat
-	mi.scale = Vector3(rng.randf_range(3.5, 6.0), rng.randf_range(5.0, 10.0), rng.randf_range(3.5, 6.0))
+	if force == "wall":
+		mi.scale = Vector3(rng.randf_range(0.9, 1.25), rng.randf_range(0.8, 1.35), rng.randf_range(0.9, 1.3))
+		return mi
+	else:
+		mi.scale = Vector3(rng.randf_range(3.5, 6.0), rng.randf_range(5.0, 10.0), rng.randf_range(3.5, 6.0))
 	mi.rotation.y = rng.randf() * TAU
 	return mi
 
@@ -3317,7 +3358,7 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		return _sign_node(rng)
 	if biome == 3:
 		return _city_item(rng, force)
-	if biome == 4 and force in ["chalet", "cow", "cliff"]:
+	if biome == 4 and force in ["chalet", "cow", "cliff", "wall"]:
 		return _alpine_item(rng, force)
 	if biome == 2:
 		return _snow_item(rng, force, tree_mat)

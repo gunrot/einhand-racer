@@ -773,6 +773,27 @@ func _build_city_scenery() -> void:
 ## Alpen: Fichtengruppen, Almwiesen mit Kühen und Blumen, Hütten, Felswände und Findlinge.
 func _build_alpine_scenery() -> void:
 	_place_signs()
+	# Felswände: Abschnitte, in denen eine Seite von einer hohen Felsmauer dicht an der Straße gesäumt wird
+	var walls: Array[Vector3] = []   # (z_von, z_bis, Seite)
+	var wz := -4.0
+	while wz > -186.0:
+		var wlen := rng.randf_range(40.0, 70.0)
+		if rng.randf() < 0.6:
+			var wside := -1.0 if rng.randf() < 0.5 else 1.0
+			walls.append(Vector3(wz, maxf(wz - wlen, -190.0), wside))
+			var rz := wz
+			while rz > maxf(wz - wlen, -190.0):
+				for layer in 2:
+					var wr := Gfx.scenery_item(rng, "wall")
+					var wx: float = wside * (ROAD_HALF + 8.5 + layer * 9.0 + rng.randf_range(0.0, 2.0))
+					var wzz := rz - rng.randf_range(0.0, 3.0) - layer * 5.0
+					wr.rotation.y = 0.0 if wside > 0.0 else PI
+					wr.set_meta("bx", wx)
+					wr.position = Vector3(wx, wr.position.y, fposmod(wzz, 196.0) - 196.0)
+					add_child(wr)
+					scenery.append(wr)
+				rz -= rng.randf_range(11.0, 14.0)
+		wz -= wlen + rng.randf_range(15.0, 40.0)
 	for side in [-1.0, 1.0]:
 		var sd: float = side
 		var z := -rng.randf_range(2.0, 10.0)
@@ -782,16 +803,23 @@ func _build_alpine_scenery() -> void:
 			var count := 0
 			var radius := 6.0
 			var cx: float = sd * (ROAD_HALF + rng.randf_range(10.0, 26.0))
-			if roll < 0.38:
+			var blocked := false
+			for w in walls:
+				if int(w.z) == int(sd) and z < w.x + 8.0 and z > w.y - 8.0:
+					blocked = true
+			if blocked:
+				z -= 12.0
+				continue
+			if roll < 0.22:
 				kinds = ["pine", "pine", "pine", "pine", "bush", "rock"]
 				count = rng.randi_range(8, 12)
 				radius = rng.randf_range(6.0, 9.0)
-			elif roll < 0.54:
-				kinds = ["flower", "flower", "flower", "cow", "cow", "bush"]
-				count = rng.randi_range(5, 8)
+			elif roll < 0.58:
+				kinds = ["flower", "flower", "flower", "flower", "cow", "cow", "bush"]
+				count = rng.randi_range(8, 12)
 				radius = rng.randf_range(6.0, 9.0)
 				cx = sd * (ROAD_HALF + rng.randf_range(8.0, 20.0))
-			elif roll < 0.68:
+			elif roll < 0.72:
 				kinds = ["chalet"]
 				count = 1
 				cx = sd * (ROAD_HALF + rng.randf_range(12.0, 22.0))
