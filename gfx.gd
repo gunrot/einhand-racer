@@ -2517,15 +2517,51 @@ static func _city_roadside(n: Node3D, road_half: float, seg_len: float, idx: int
 		n.add_child(box(Vector3(0.3, 0.2, l), kerb, Vector3(sx * (road_half + 1.65), 0.1, 0.0)))
 		n.add_child(plane(Vector2(12.35, l), _cache[pk], Vector3(sx * (road_half + 1.8 + 6.175), 0.2, 0.0)))
 		n.add_child(plane(Vector2(0.15, l), line, Vector3(sx * (road_half - 0.35), 0.03, 0.0)))
-	if idx % 16 == 5:   # Zebrastreifen
+	if idx % 16 == 5:   # Zebrastreifen mit Ampeln (abwechselnd Grün und Rot)
 		for i in range(-7, 8):
 			n.add_child(plane(Vector2(0.5, 4.0), line, Vector3(float(i), 0.035, 0.0)))
+		for sx2 in [-1.0, 1.0]:
+			_traffic_light(n, road_half, sx2, idx % 32 == 5)
 
 
 static func _pbox(parent: Node3D, size: Vector3, m: Material, pos: Vector3) -> void:
 	var b := box(size, m, pos + Vector3(0.0, 0.5, 0.0))   # +0.5: Gehwegoberkante liegt über dem Knotenursprung
 	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(b)
+
+
+## Geparktes Auto am Bordstein (Kulisse). Der Knoten sitzt 0,3 unter der Straße, das Auto wird darüber angehoben.
+static func _parked_car(rng: RandomNumberGenerator) -> Node3D:
+	var n := Node3D.new()
+	var kinds := [0, 0, 1, 3, 3, 4]
+	var pal := [Color(0.06, 0.06, 0.07), Color(0.62, 0.63, 0.66), Color(0.08, 0.12, 0.25), Color(0.35, 0.07, 0.09),
+		Color(0.85, 0.30, 0.12), Color(0.15, 0.55, 0.60), Color(0.92, 0.88, 0.80), Color(0.30, 0.32, 0.55)]
+	var car := build_car(int(kinds[rng.randi() % kinds.size()]), pal[rng.randi() % pal.size()], false, 0)
+	car.position = Vector3(0, 0.3, 0)
+	n.add_child(car)
+	return n
+
+
+## Ampel am Zebrastreifen: Mast auf dem Gehweg, Ausleger über die Fahrbahn, Signalkopf zum Fahrer.
+static func _traffic_light(n: Node3D, road_half: float, sx: float, green: bool) -> void:
+	var metal := shared("lamp_pole", Color(0.30, 0.32, 0.35), 0.3, 0.5)
+	var px := sx * (road_half + 2.6)
+	var parts := [
+		[Vector3(0.14, 4.2, 0.14), Vector3(px, 2.3, 0.0), metal],
+		[Vector3(5.0, 0.10, 0.10), Vector3(px - sx * 2.5, 4.3, 0.0), metal],
+		[Vector3(0.38, 1.05, 0.34), Vector3(px - sx * 5.0, 3.7, 0.0), shared("tl_head", Color(0.10, 0.10, 0.11), 0.0, 0.6)]]
+	for p in parts:
+		var b := box(p[0], p[2], p[1])
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(b)
+	var cols := [Color(1.0, 0.10, 0.05), Color(1.0, 0.75, 0.10), Color(0.10, 1.0, 0.30)]
+	for i in 3:
+		var on: bool = (i == 2 and green) or (i == 0 and not green)
+		var key := "tl_%d_%s" % [i, "on" if on else "off"]
+		var lm := shared(key, (cols[i] as Color) if on else (cols[i] as Color).darkened(0.8), 0.0, 0.4, 3.0 if on else 0.0)
+		var lb := box(Vector3(0.22, 0.22, 0.06), lm, Vector3(px - sx * 5.0, 4.05 - 0.32 * float(i), 0.19))
+		lb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(lb)
 
 
 static func _prop_node(kind: String) -> Node3D:
@@ -3013,6 +3049,8 @@ static func _city_item(rng: RandomNumberGenerator, force: String) -> Node3D:
 		return _city_tree(rng)
 	if force in ["bench", "bin", "hydrant", "busstop"]:
 		return _prop_node(force)
+	if force == "parked":
+		return _parked_car(rng)
 	var v := _city_variants("tower" if force == "tower" else "bldg")
 	var e: Array = v[rng.randi() % v.size()]
 	var mi := MeshInstance3D.new()

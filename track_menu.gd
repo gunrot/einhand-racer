@@ -4,6 +4,11 @@ extends Control
 
 const Tracks := preload("res://tracks.gd")
 
+## Umgebungen für Endlos: [Biom, Nacht]; gleiche Reihenfolge wie die B-Taste im Spiel.
+const ENVS := [[1, false], [1, true], [2, false], [2, true], [3, false], [3, true], [0, false], [0, true]]
+const BIOME_NAMES := {0: "Wald", 1: "Wüste", 2: "Schnee", 3: "Stadt"}
+
+var env := 0   # gewählte Umgebung für Endlos (Index in ENVS)
 var items: Array = []   # je Eintrag: {name, sub, biome, length, cps, diff, best_time, stars}
 var sel := 0
 var _t := 0.0
@@ -30,6 +35,22 @@ func setup() -> void:
 	var e := Tracks.load_result("endlos")
 	items[0]["best_score"] = e["score"]
 	queue_redraw()
+
+
+func env_index(biome: int, night: bool) -> int:
+	for i in ENVS.size():
+		if int(ENVS[i][0]) == biome and bool(ENVS[i][1]) == night:
+			return i
+	return 0
+
+
+## Klick auf die Umgebungszeile des Endlos-Eintrags (wechselt die Umgebung statt zu starten).
+func env_zone(p: Vector2) -> bool:
+	if _rects.is_empty():
+		return false
+	var r: Rect2 = _rects[0]
+	var k := clampf(size.y / 720.0, 0.75, 2.2)
+	return Rect2(r.position.x, r.position.y + 44.0 * k, r.size.x * 0.6, 30.0 * k).has_point(p)
 
 
 func entry_at(p: Vector2) -> int:
@@ -67,12 +88,12 @@ func _draw() -> void:
 	_txt("STRECKE WÄHLEN", Vector2(0, 108.0 * k), int(26 * k), Color(0.65, 0.85, 1.0), int(8 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 
 	var cw := minf(760.0 * k, vs.x - 40.0)
-	var ch := 92.0 * k
-	var gap := 14.0 * k
+	var ch := 84.0 * k
+	var gap := 10.0 * k
 	var x0 := vs.x * 0.5 - cw * 0.5
 	var y0 := 140.0 * k
 	_rects.clear()
-	var biome_cols := {-1: Color(0.9, 0.35, 0.8), 0: Color(0.30, 0.70, 0.30), 1: Color(0.95, 0.65, 0.25), 2: Color(0.75, 0.88, 1.0)}
+	var biome_cols := {-1: Color(0.9, 0.35, 0.8), 0: Color(0.30, 0.70, 0.30), 1: Color(0.95, 0.65, 0.25), 2: Color(0.75, 0.88, 1.0), 3: Color(0.55, 0.60, 0.85)}
 	for i in items.size():
 		var it: Dictionary = items[i]
 		var r := Rect2(x0, y0 + (ch + gap) * float(i), cw, ch)
@@ -80,12 +101,19 @@ func _draw() -> void:
 		var on := i == sel
 		var pulse := 0.5 + 0.5 * sin(_t * 6.0)
 		var bc: Color = biome_cols[int(it["biome"])]
+		var sub_txt := str(it["sub"])
+		var sub_col := Color(0.7, 0.8, 1.0)
+		if i == 0:
+			var ev: Array = ENVS[env]
+			bc = biome_cols[int(ev[0])]
+			sub_txt = "◄  %s%s  ►     ← → Umgebung wählen" % [BIOME_NAMES[int(ev[0])], "  ·  Nacht" if bool(ev[1]) else "  ·  Tag"]
+			sub_col = Color(1.0, 0.92, 0.55) if on else Color(0.8, 0.85, 1.0)
 		draw_rect(Rect2(r.position - Vector2(4, 4), r.size + Vector2(8, 8)),
 			Color(1.0, 0.85, 0.3, 0.7 + 0.3 * pulse) if on else Color(0.05, 0.03, 0.10, 0.85))
 		draw_rect(r, Color(0.16, 0.12, 0.30, 0.96) if on else Color(0.09, 0.07, 0.18, 0.92))
 		draw_rect(Rect2(r.position, Vector2(14.0 * k, r.size.y)), bc)
 		_txt(str(it["name"]), r.position + Vector2(34.0 * k, 38.0 * k), int(34 * k), Color.WHITE if on else Color(0.85, 0.85, 0.95), int(9 * k))
-		_txt(str(it["sub"]), r.position + Vector2(34.0 * k, 66.0 * k), int(20 * k), Color(0.7, 0.8, 1.0), int(6 * k))
+		_txt(sub_txt, r.position + Vector2(34.0 * k, 66.0 * k), int(20 * k), sub_col, int(6 * k))
 		# rechte Seite: Länge, Checkpoints, Schwierigkeit, Bestzeit
 		var rx := r.position.x + r.size.x - 22.0 * k
 		if float(it["length"]) > 0.0:
@@ -103,5 +131,5 @@ func _draw() -> void:
 			draw_circle(Vector2(r.position.x + 34.0 * k + 18.0 * k * float(d), r.position.y + ch - 8.0 * k), 5.0 * k, Color(1.0, 0.45, 0.15) if d < dn else Color(0.25, 0.22, 0.35))
 
 	var hy := y0 + (ch + gap) * float(items.size()) + 20.0 * k
-	_txt("↑ ↓ wählen    Enter / Leertaste / Klick = Start    C = Einstellungen    R = Rekorde der Strecke löschen", Vector2(0, hy), int(22 * k), Color(0.85, 0.9, 1.0), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+	_txt("↑ ↓ wählen    ← → Umgebung (Endlos)    Enter / Leertaste / Klick = Start    C = Einstellungen    R = Rekorde löschen", Vector2(0, hy), int(20 * k), Color(0.85, 0.9, 1.0), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	_txt("Auf der Strecke: Checkpoints geben Zeit, Stoppuhren auch. Kommst du vor Zeitablauf ins Ziel?", Vector2(0, hy + 32.0 * k), int(18 * k), Color(0.7, 0.75, 0.9), int(6 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)

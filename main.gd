@@ -395,7 +395,7 @@ func _setup_track() -> void:
 		trk_starts = Tracks.starts_of(trk["sections"])
 		trk_len = trk_starts[trk_starts.size() - 1]
 		Gfx.biome = int(trk["biome"])
-		Gfx.night = false
+		Gfx.night = bool(trk.get("night", false))
 		time_left = float(trk["start_time"]) * Cfg.f("time_factor")
 		combo_y0 = 112.0
 	in_menu = Tracks.menu_pending
@@ -683,6 +683,18 @@ func _build_city_scenery() -> void:
 				add_child(bs)
 				scenery.append(bs)
 			z -= 26.0
+		# parkende Autos am Bordstein (nur Kulisse, ohne Kollision)
+		z = -rng.randf_range(4.0, 20.0)
+		while z > -190.0:
+			var cx2: float = sd * (ROAD_HALF + 0.75)
+			var cz2: float = fposmod(z, 196.0) - 196.0
+			if not _near_sign(cx2, cz2):
+				var pcar := Gfx.scenery_item(rng, "parked")
+				pcar.set_meta("bx", cx2)
+				pcar.position = Vector3(cx2, 0, cz2)
+				add_child(pcar)
+				scenery.append(pcar)
+			z -= rng.randf_range(24.0, 48.0)
 
 
 ## Schnee: verschneite Fichtenwälder, weiße Felsen, kahle Büsche, dazwischen freie Flächen.
@@ -1208,6 +1220,7 @@ func _build_hud() -> void:
 	layer.add_child(track_menu)
 	track_menu.setup()
 	track_menu.sel = clampi(Tracks.current + 1, 0, track_menu.items.size() - 1)
+	track_menu.env = track_menu.env_index(Gfx.biome, Gfx.night)
 	track_menu.visible = in_menu
 	arcade_hud.visible = not in_menu
 
@@ -1251,7 +1264,11 @@ func _start_track(i: int) -> void:
 	Tracks.menu_pending = false
 	if Tracks.current >= 0:
 		Gfx.biome = int(Tracks.LIST[Tracks.current]["biome"])
-		Gfx.night = false
+		Gfx.night = bool(Tracks.LIST[Tracks.current].get("night", false))
+	else:
+		var ev: Array = track_menu.ENVS[track_menu.env]   # Endlos: gewählte Umgebung
+		Gfx.biome = int(ev[0])
+		Gfx.night = bool(ev[1])
 	get_tree().reload_current_scene()
 
 
@@ -1260,10 +1277,16 @@ func _menu_input(event: InputEvent) -> void:
 	var n: int = track_menu.items.size()
 	if ke != null and ke.pressed and not ke.echo:
 		match ke.keycode:
-			KEY_UP, KEY_W, KEY_LEFT, KEY_A:
+			KEY_UP, KEY_W:
 				track_menu.sel = posmod(track_menu.sel - 1, n)
-			KEY_DOWN, KEY_S, KEY_RIGHT, KEY_D:
+			KEY_DOWN, KEY_S:
 				track_menu.sel = posmod(track_menu.sel + 1, n)
+			KEY_LEFT, KEY_A:
+				if track_menu.sel == 0:   # Endlos: Umgebung wählen
+					track_menu.env = posmod(track_menu.env - 1, track_menu.ENVS.size())
+			KEY_RIGHT, KEY_D:
+				if track_menu.sel == 0:
+					track_menu.env = posmod(track_menu.env + 1, track_menu.ENVS.size())
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 				_start_track(track_menu.sel)
 			KEY_R:
@@ -1282,7 +1305,10 @@ func _menu_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 		var ci: int = track_menu.entry_at(mb.position)
-		if ci >= 0:
+		if ci == 0 and track_menu.env_zone(mb.position):
+			track_menu.sel = 0
+			track_menu.env = posmod(track_menu.env + 1, track_menu.ENVS.size())
+		elif ci >= 0:
 			track_menu.sel = ci
 			_start_track(ci)
 
