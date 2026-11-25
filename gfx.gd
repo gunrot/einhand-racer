@@ -1187,12 +1187,22 @@ static func build_sky_and_light(parent: Node3D) -> void:
 		sky_mat.ground_horizon_color = Color(0.86, 0.88, 0.92)
 		sky_mat.ground_bottom_color = Color(0.72, 0.76, 0.82)
 		sky_mat.sky_curve = 0.20
+	var city := biome == 3
+	if city:
+		sky_mat.sky_top_color = Color(0.30, 0.50, 0.78)
+		sky_mat.sky_horizon_color = Color(0.80, 0.87, 0.94)
+		sky_mat.ground_horizon_color = Color(0.72, 0.76, 0.80)
+		sky_mat.ground_bottom_color = Color(0.30, 0.32, 0.36)
+		sky_mat.sky_curve = 0.18
 	if night:
 		sky_mat.sky_top_color = Color(0.015, 0.025, 0.09)
 		sky_mat.sky_horizon_color = Color(0.10, 0.15, 0.32)
 		sky_mat.ground_horizon_color = Color(0.07, 0.10, 0.22)
 		sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.07)
 		sky_mat.sky_curve = 0.25
+		if city:   # Lichtglocke der Stadt am Horizont
+			sky_mat.sky_horizon_color = Color(0.22, 0.17, 0.30)
+			sky_mat.ground_horizon_color = Color(0.15, 0.12, 0.22)
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 
@@ -1221,6 +1231,13 @@ static func build_sky_and_light(parent: Node3D) -> void:
 		env.fog_light_color = Color(0.74, 0.79, 0.87)
 		env.fog_density = 0.0045
 		env.fog_sky_affect = 0.45
+	if city:
+		env.ambient_light_energy = 0.75
+		env.glow_intensity = 0.4
+		env.adjustment_saturation = 0.95
+		env.fog_light_color = Color(0.74, 0.80, 0.88)
+		env.fog_density = 0.0038
+		env.fog_sky_affect = 0.35
 	if night:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = Color(0.22, 0.28, 0.52)
@@ -1231,6 +1248,9 @@ static func build_sky_and_light(parent: Node3D) -> void:
 		env.fog_light_color = Color(0.05, 0.08, 0.18)
 		env.fog_density = 0.0075
 		env.fog_sky_affect = 0.55
+		if city:
+			env.fog_light_color = Color(0.10, 0.10, 0.22)
+			env.fog_density = 0.0040
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
@@ -1248,6 +1268,10 @@ static func build_sky_and_light(parent: Node3D) -> void:
 		sun.rotation_degrees = Vector3(-21.0, -38.0, 0.0)
 		sun.light_color = Color(1.0, 0.90, 0.78)
 		sun.light_energy = 1.45
+	if city:
+		sun.rotation_degrees = Vector3(-36.0, -38.0, 0.0)
+		sun.light_color = Color(1.0, 0.95, 0.86)
+		sun.light_energy = 1.7
 	if night:   # Mondlicht: kalt, schwach, von schräg vorn
 		sun.rotation_degrees = Vector3(-32.0, -38.0, 0.0)
 		sun.light_color = Color(0.55, 0.66, 1.0)
@@ -1436,7 +1460,10 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 	mtn.material_override = mtn_mat
 	mtn.position = Vector3(0.0, 150.0, -760.0)
 	mtn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(mtn)
+	if biome != 3:
+		root.add_child(mtn)
+	else:
+		_build_skyline(root)
 
 	if biome == 1 and not night:
 		# große, tiefstehende Sonne am Horizont mit weichem Hof
@@ -1548,11 +1575,15 @@ static func make_ground_piece(seg_len: float, idx: int) -> Node3D:
 		tint = Color(0.80, 0.58, 0.34) if idx % 2 == 0 else Color(0.76, 0.55, 0.32)
 	elif biome == 2:
 		tint = Color(1.0, 1.0, 1.04) if idx % 2 == 0 else Color(0.95, 0.97, 1.02)
+	elif biome == 3:
+		tint = Color(0.55, 0.56, 0.58) if idx % 2 == 0 else Color(0.51, 0.52, 0.54)
 	if night:   # im Mondlicht: bläulich und dunkler, Schnee bleibt hell
 		if biome == 0:
 			tint = Color(0.16, 0.22, 0.30) if idx % 2 == 0 else Color(0.14, 0.20, 0.28)
 		elif biome == 1:
 			tint = Color(0.48, 0.42, 0.40) if idx % 2 == 0 else Color(0.45, 0.40, 0.38)
+		elif biome == 3:
+			tint = Color(0.26, 0.28, 0.38) if idx % 2 == 0 else Color(0.24, 0.26, 0.35)
 	var m := ground_mat("grass%d" % (idx % 2), tint, Vector2(160.0 / 6.0, (seg_len + 0.6) / 6.0))
 	n.add_child(plane(Vector2(160.0, seg_len + 0.6), m, Vector3(0, -0.34, 0)))
 	return n
@@ -1566,13 +1597,15 @@ static func make_road_piece(seg_len: float, road_half: float, idx: int) -> Node3
 		tint = Color(0.27, 0.25, 0.24) if idx % 2 == 0 else Color(0.25, 0.235, 0.225)
 	elif biome == 2:
 		tint = Color(0.27, 0.28, 0.31) if idx % 2 == 0 else Color(0.25, 0.26, 0.29)
+	elif biome == 3:
+		tint = Color(0.16, 0.16, 0.18) if idx % 2 == 0 else Color(0.15, 0.15, 0.17)
 	if night:   # nachts etwas heller und bläulicher, damit man die Straße sieht
 		tint = Color(0.30, 0.31, 0.38) if idx % 2 == 0 else Color(0.28, 0.29, 0.36)
 	n.add_child(plane(Vector2(road_half * 2.0, l), ground_mat("asphalt%d" % (idx % 2), tint, Vector2(4.0, l / 3.0), 0.8), Vector3(0, 0.0, 0)))
 	# Abgenutzte Spuren: dunkle Reifenspuren in jeder Fahrspur
 	n.add_child(plane(Vector2(road_half * 2.0, l), _wear_mat(l), Vector3(0, 0.012, 0)))
 	# Schotterstreifen neben der Straße
-	var gravel_tint := Color(0.66, 0.50, 0.34) if biome == 1 else (Color(0.95, 0.97, 1.0) if biome == 2 else Color(0.34, 0.28, 0.20))
+	var gravel_tint := Color(0.66, 0.50, 0.34) if biome == 1 else (Color(0.95, 0.97, 1.0) if biome == 2 else (Color(0.80, 0.80, 0.82) if biome == 3 else Color(0.34, 0.28, 0.20)))
 	if night and biome != 2:
 		gravel_tint = Color(0.42, 0.44, 0.54)
 	var gravel := ground_mat("gravel", gravel_tint, Vector2(0.5, l / 3.0))
@@ -1606,7 +1639,7 @@ static func make_road_piece(seg_len: float, road_half: float, idx: int) -> Node3
 		if false:
 			n.add_child(plane(Vector2(0.6, seg_len), rumble, Vector3(rx, 0.025, 0)))
 	# Holzzaun: zwei Latten zwischen Pfosten (Wald: dunkles Braun, Wüste: ausgebleichtes Holz)
-	var wood := shared("fence_wood_%d%s" % [biome, "n" if night else ""], (Color(0.46, 0.40, 0.44) if night else (Color(0.36, 0.22, 0.15) if biome == 0 else (Color(0.52, 0.40, 0.30) if biome == 1 else Color(0.40, 0.31, 0.26)))), 0.0, 0.85)
+	var wood := shared("fence_wood_%d%s" % [biome, "n" if night else ""], (Color(0.46, 0.40, 0.44) if night else (Color(0.36, 0.22, 0.15) if biome == 0 else (Color(0.52, 0.40, 0.30) if biome == 1 else (Color(0.50, 0.53, 0.57) if biome == 3 else Color(0.40, 0.31, 0.26))))), 0.0, 0.85)
 	for sx in [-1.0, 1.0]:
 		var gx2: float = sx * (road_half + 1.7)
 		for ry in [0.38, 0.78]:
@@ -2352,6 +2385,8 @@ static func _sign_node(rng: RandomNumberGenerator) -> Node3D:
 		l2 = "Tannenwald"
 	elif biome == 2:
 		l2 = "Frosttal"
+	elif biome == 3:
+		l2 = "Innenstadt"
 	if rng.randf() < 0.8:
 		var jk: Array = SIGN_JOKES[rng.randi() % SIGN_JOKES.size()]
 		l1 = jk[0]
@@ -2437,6 +2472,277 @@ static func _snow_item(rng: RandomNumberGenerator, force: String, tree_mat: Mate
 	return mi
 
 
+# ---------------------------------------------------------------- Stadt
+## Häuserwände mit Fensterraster. UV = Meter (u entlang der Wand, v = Höhe), COLOR.r = 1 auf dem Dach.
+## Nachts leuchtet ein Teil der Fenster, das Erdgeschoss hat durchgehende Schaufenster.
+const CITY_SHADER := """
+shader_type spatial;
+
+uniform vec3 wall : source_color = vec3(0.7, 0.7, 0.7);
+uniform vec3 glass : source_color = vec3(0.3, 0.4, 0.5);
+uniform float night = 0.0;
+uniform float seed = 0.0;
+
+float h21(vec2 p) {
+	return fract(sin(dot(p + vec2(seed * 3.1, seed * 1.7), vec2(127.1, 311.7))) * 43758.5453);
+}
+
+void fragment() {
+	vec2 cell = UV / vec2(2.3, 3.0);
+	vec2 id = floor(cell);
+	vec2 f = fract(cell);
+	float win = step(0.16, f.x) * step(f.x, 0.84) * step(0.20, f.y) * step(f.y, 0.82);
+	if (abs(id.y) < 0.5) {
+		win = step(0.05, f.x) * step(f.x, 0.95) * step(0.12, f.y) * step(f.y, 0.78);
+	}
+	if (COLOR.r > 0.5) {
+		win = 0.0;
+	}
+	float r = h21(id);
+	float lit = step(0.58, r) * night;
+	if (abs(id.y) < 0.5) {
+		lit = step(0.15, r) * night;
+	}
+	float shade = 0.90 + 0.18 * h21(id + vec2(7.0, 3.0));
+	vec3 gl = glass * (0.75 + 0.5 * r);
+	ALBEDO = mix(wall * shade, gl, win);
+	ROUGHNESS = mix(0.9, 0.22, win);
+	SPECULAR = mix(0.2, 0.8, win);
+	vec3 warm = vec3(1.0, 0.76, 0.42);
+	vec3 cool = vec3(0.68, 0.84, 1.0);
+	vec3 em = h21(id + vec2(3.0, 9.0)) > 0.82 ? cool : warm;
+	EMISSION = em * win * lit * 1.1;
+}
+"""
+
+
+static func _city_mat(pal: int, sd: float) -> ShaderMaterial:
+	var key := "city_mat_%d_%d%s" % [pal, int(sd), "n" if night else ""]
+	if _cache.has(key):
+		return _cache[key]
+	var walls := [Color(0.74, 0.71, 0.66), Color(0.56, 0.59, 0.64), Color(0.62, 0.38, 0.30), Color(0.80, 0.80, 0.82), Color(0.26, 0.34, 0.46), Color(0.72, 0.64, 0.50)]
+	var m := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = CITY_SHADER
+	m.shader = sh
+	m.set_shader_parameter("wall", walls[pal % walls.size()])
+	m.set_shader_parameter("glass", Color(0.26, 0.36, 0.48) if pal % 6 == 4 else Color(0.30, 0.42, 0.54))
+	m.set_shader_parameter("night", 1.0 if night else 0.0)
+	m.set_shader_parameter("seed", sd)
+	_cache[key] = m
+	return m
+
+
+## Eine Wand von p0 nach p1 (p1 liegt von außen gesehen rechts von p0), Uhrzeigersinn.
+static func _bq(st: SurfaceTool, p0: Vector3, p1: Vector3, y0: float, y1: float, nrm: Vector3, u0: float) -> void:
+	var ln := Vector2(p1.x - p0.x, p1.z - p0.z).length()
+	var pts := [Vector3(p0.x, y0, p0.z), Vector3(p0.x, y1, p0.z), Vector3(p1.x, y1, p1.z), Vector3(p1.x, y0, p1.z)]
+	var uvs := [Vector2(u0, y0), Vector2(u0, y1), Vector2(u0 + ln, y1), Vector2(u0 + ln, y0)]
+	for k in [0, 1, 2, 0, 2, 3]:
+		st.set_color(Color(0, 0, 0))
+		st.set_normal(nrm)
+		st.set_uv(uvs[k])
+		st.add_vertex(pts[k])
+
+
+static func _bldg_block(st: SurfaceTool, w: float, d: float, y0: float, y1: float, cx: float, cz: float, uoff: float) -> void:
+	var x0 := cx - w * 0.5
+	var x1 := cx + w * 0.5
+	var z0 := cz - d * 0.5
+	var z1 := cz + d * 0.5
+	_bq(st, Vector3(x0, 0, z1), Vector3(x1, 0, z1), y0, y1, Vector3(0, 0, 1), uoff)
+	_bq(st, Vector3(x1, 0, z1), Vector3(x1, 0, z0), y0, y1, Vector3(1, 0, 0), uoff + 40.0)
+	_bq(st, Vector3(x1, 0, z0), Vector3(x0, 0, z0), y0, y1, Vector3(0, 0, -1), uoff + 80.0)
+	_bq(st, Vector3(x0, 0, z0), Vector3(x0, 0, z1), y0, y1, Vector3(-1, 0, 0), uoff + 120.0)
+	var roof := [Vector3(x0, y1, z1), Vector3(x0, y1, z0), Vector3(x1, y1, z0), Vector3(x1, y1, z1)]
+	for k in [0, 1, 2, 0, 2, 3]:
+		st.set_color(Color(1, 0, 0))
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2.ZERO)
+		st.add_vertex(roof[k])
+
+
+static func _bldg_mesh(w: float, d: float, h: float, base: float, uoff: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_bldg_block(st, w, d, base, h, 0.0, 0.0, uoff)
+	var top := h
+	if h > 26.0:   # Absatz im oberen Teil
+		var th := h * 0.22
+		_bldg_block(st, w * 0.68, d * 0.68, h, h + th, 0.0, 0.0, uoff + 17.0)
+		top = h + th
+	_bldg_block(st, 2.6, 2.0, top, top + 1.6, w * 0.12, d * 0.08, uoff)   # Dachaufbau
+	return st.commit()
+
+
+## Fester Vorrat an Hausformen: [Mesh, Breite, Tiefe, Farbe, Muster]
+static func _city_variants(kind: String) -> Array:
+	var key := "city_v_" + kind
+	if _cache.has(key):
+		return _cache[key]
+	var r := RandomNumberGenerator.new()
+	r.seed = 5150 + kind.length() * 11
+	var arr := []
+	var count := 14 if kind == "bldg" else (8 if kind == "tower" else 10)
+	for i in count:
+		var w := 0.0
+		var d := 0.0
+		var h := 0.0
+		var base := -3.0
+		match kind:
+			"bldg":
+				w = r.randf_range(9.0, 16.0)
+				d = r.randf_range(9.0, 15.0)
+				h = r.randf_range(12.0, 40.0)
+			"tower":
+				w = r.randf_range(12.0, 19.0)
+				d = r.randf_range(12.0, 18.0)
+				h = r.randf_range(48.0, 100.0)
+			_:
+				w = r.randf_range(24.0, 44.0)
+				d = r.randf_range(24.0, 40.0)
+				h = r.randf_range(40.0, 150.0)
+				base = -70.0
+		arr.append([_bldg_mesh(w, d, h, base, r.randf_range(0.0, 30.0)), w, d, i % 6, float(i % 5)])
+	_cache[key] = arr
+	return arr
+
+
+static func _lamp_node() -> Node3D:
+	if not _cache.has("lamp_parts"):
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.07
+		pm.bottom_radius = 0.12
+		pm.height = 7.0
+		pm.radial_segments = 6
+		pm.rings = 1
+		var am := BoxMesh.new()
+		am.size = Vector3(3.2, 0.12, 0.12)
+		var hm := BoxMesh.new()
+		hm.size = Vector3(1.0, 0.16, 0.42)
+		var qm := QuadMesh.new()
+		qm.size = Vector2(12.0, 12.0)
+		_cache["lamp_parts"] = [pm, am, hm, qm]
+	var parts: Array = _cache["lamp_parts"]
+	var n := Node3D.new()
+	var pole_mat := shared("lamp_pole", Color(0.30, 0.32, 0.35), 0.3, 0.5)
+	var pole := MeshInstance3D.new()
+	pole.mesh = parts[0]
+	pole.material_override = pole_mat
+	pole.position = Vector3(0, 3.5, 0)
+	pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(pole)
+	var arm := MeshInstance3D.new()
+	arm.mesh = parts[1]
+	arm.material_override = pole_mat
+	arm.position = Vector3(1.6, 6.95, 0)
+	arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(arm)
+	var hkey := "lamp_head" + ("n" if night else "")
+	if not _cache.has(hkey):
+		var hmat := mat(Color(0.88, 0.88, 0.82), 0.0, 0.5)
+		if night:
+			hmat.emission_enabled = true
+			hmat.emission = Color(1.0, 0.82, 0.50)
+			hmat.emission_energy_multiplier = 4.0
+		_cache[hkey] = hmat
+	var head := MeshInstance3D.new()
+	head.mesh = parts[2]
+	head.material_override = _cache[hkey]
+	head.position = Vector3(3.1, 6.86, 0)
+	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(head)
+	if night:   # heller Fleck auf der Straße unter der Lampe
+		if not _cache.has("lamp_pool"):
+			var pimg := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+			for py in 64:
+				for px in 64:
+					var dd := Vector2(float(px) - 31.5, float(py) - 31.5).length() / 32.0
+					var a := pow(clampf(1.0 - dd, 0.0, 1.0), 1.8)
+					pimg.set_pixel(px, py, Color(1.0, 1.0, 1.0, a))
+			var pm2 := StandardMaterial3D.new()
+			pm2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			pm2.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			pm2.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			pm2.albedo_texture = ImageTexture.create_from_image(pimg)
+			pm2.albedo_color = Color(1.0, 0.78, 0.46, 0.50)
+			_cache["lamp_pool"] = pm2
+		var pool := MeshInstance3D.new()
+		pool.mesh = parts[3]
+		pool.material_override = _cache["lamp_pool"]
+		pool.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		pool.position = Vector3(3.1, 0.36, 0)
+		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(pool)
+	return n
+
+
+static func _city_tree(rng: RandomNumberGenerator) -> Node3D:
+	if not _cache.has("ctree_parts"):
+		var tm := CylinderMesh.new()
+		tm.top_radius = 0.10
+		tm.bottom_radius = 0.17
+		tm.height = 2.4
+		tm.radial_segments = 6
+		tm.rings = 1
+		var cm := SphereMesh.new()
+		cm.radius = 1.5
+		cm.height = 3.0
+		cm.radial_segments = 10
+		cm.rings = 5
+		_cache["ctree_parts"] = [tm, cm]
+	var parts: Array = _cache["ctree_parts"]
+	var n := Node3D.new()
+	var trunk := MeshInstance3D.new()
+	trunk.mesh = parts[0]
+	trunk.material_override = shared("ctree_trunk", Color(0.30, 0.20, 0.14), 0.0, 0.9)
+	trunk.position = Vector3(0, 1.2, 0)
+	trunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(trunk)
+	var crown := MeshInstance3D.new()
+	crown.mesh = parts[1]
+	crown.material_override = shared("ctree_crown" + ("n" if night else ""), Color(0.10, 0.20, 0.22) if night else Color(0.24, 0.44, 0.20), 0.0, 0.9)
+	crown.position = Vector3(0, 3.3, 0)
+	crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(crown)
+	n.scale = Vector3.ONE * rng.randf_range(0.9, 1.4)
+	n.rotation.y = rng.randf() * TAU
+	return n
+
+
+static func _city_item(rng: RandomNumberGenerator, force: String) -> Node3D:
+	if force == "lamp":
+		return _lamp_node()
+	if force == "ctree":
+		return _city_tree(rng)
+	var v := _city_variants("tower" if force == "tower" else "bldg")
+	var e: Array = v[rng.randi() % v.size()]
+	var mi := MeshInstance3D.new()
+	mi.mesh = e[0]
+	mi.material_override = _city_mat(int(e[3]), float(e[4]))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("hw", float(e[1]) * 0.5)
+	mi.set_meta("hd", float(e[2]))
+	return mi
+
+
+## Skyline weit hinten (steht fest, mit Dunst davor).
+static func _build_skyline(root: Node3D) -> void:
+	var v := _city_variants("sky")
+	var r := RandomNumberGenerator.new()
+	r.seed = 4242
+	var x := -900.0
+	while x < 900.0:
+		var e: Array = v[r.randi() % v.size()]
+		var mi := MeshInstance3D.new()
+		mi.mesh = e[0]
+		mi.material_override = _city_mat(int(e[3]), float(e[4]))
+		mi.position = Vector3(x, 0.0, -r.randf_range(380.0, 600.0))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+		x += float(e[1]) + r.randf_range(2.0, 36.0)
+
+
 static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node3D:
 	var tree_mat := shared("tree_mat", Color.WHITE, 0.0, 0.88)
 	(tree_mat as StandardMaterial3D).vertex_color_use_as_albedo = true
@@ -2461,6 +2767,8 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		return fmi
 	if force == "sign":
 		return _sign_node(rng)
+	if biome == 3:
+		return _city_item(rng, force)
 	if biome == 2:
 		return _snow_item(rng, force, tree_mat)
 	if biome == 1 and force != "sign":

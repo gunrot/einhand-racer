@@ -317,14 +317,14 @@ func update_dust() -> void:
 	wind_dust.initial_velocity_max = w * 1.15
 
 
-## Neustart mit der nächsten Umgebung: Wüste → Wüste (Nacht) → Schnee → Schnee (Nacht) → Wald → Wald (Nacht).
+## Neustart mit der nächsten Umgebung: Wüste → Schnee → Stadt → Wald, jeweils erst Tag, dann Nacht.
 func restart_run() -> void:
 	if trk.is_empty():
 		if not Gfx.night:
 			Gfx.night = true   # erst die Nacht derselben Umgebung ...
 		else:
 			Gfx.night = false   # ... dann die nächste Umgebung bei Tag
-			Gfx.biome = (Gfx.biome + 1) % 3
+			Gfx.biome = (Gfx.biome + 1) % 4
 	get_tree().reload_current_scene()
 
 
@@ -483,7 +483,7 @@ func _ready() -> void:
 		best = int(Tracks.load_result(trk["id"])["score"])
 	_build_gates()
 	_build_audio()
-	if Gfx.biome != 0:
+	if Gfx.biome == 1 or Gfx.biome == 2:
 		_build_dust()
 	# Explosionslicht gibt es von Anfang an (aus). Würde es erst bei der Explosion erzeugt, müssten alle
 	# Materialien neu übersetzt werden: das Bild ruckelt kurz und der Ton stockt.
@@ -517,7 +517,7 @@ func _build_environment() -> void:
 
 func _build_road() -> void:
 	# Tiefe Grundfläche, damit man in Senken nicht ins Leere schaut.
-	add_child(make_box(Vector3(900.0, 0.1, 900.0), (Color(0.40, 0.46, 0.60) if Gfx.night else Color(0.85, 0.88, 0.93)) if Gfx.biome == 2 else (Color(0.05, 0.08, 0.12) if Gfx.night else Color(0.15, 0.21, 0.11)), Vector3(0, -40.0, -150)))
+	add_child(make_box(Vector3(900.0, 0.1, 900.0), (Color(0.40, 0.46, 0.60) if Gfx.night else Color(0.85, 0.88, 0.93)) if Gfx.biome == 2 else ((Color(0.06, 0.07, 0.12) if Gfx.night else Color(0.40, 0.41, 0.44)) if Gfx.biome == 3 else (Color(0.05, 0.08, 0.12) if Gfx.night else Color(0.15, 0.21, 0.11))), Vector3(0, -40.0, -150)))
 	# Die Straße besteht aus Stücken, die einzeln Kurven und Hügeln folgen.
 	for i in SEG_COUNT:
 		var z := 16.0 - i * SEG_LEN
@@ -599,6 +599,67 @@ func _build_desert_scenery() -> void:
 				add_child(item)
 				scenery.append(item)
 			z -= rng.randf_range(7.0, 17.0) + radius * 0.4
+
+
+## Stadt: zwei Häuserzeilen (vorn niedrig, dahinter Hochhäuser), Laternen und Straßenbäume am Rand.
+func _build_city_scenery() -> void:
+	_place_signs()
+	for side in [-1.0, 1.0]:
+		var sd: float = side
+		var z := -rng.randf_range(0.0, 8.0)
+		while z > -190.0:
+			var item := Gfx.scenery_item(rng, "bldg")
+			var hw: float = item.get_meta("hw")
+			var hd: float = item.get_meta("hd")
+			var px: float = sd * (ROAD_HALF + 7.0 + hw)
+			var pz: float = z - hd * 0.5
+			var blocked := false
+			for k in [-0.5, 0.0, 0.5]:
+				if _near_sign(sd * (ROAD_HALF + 8.0), fposmod(pz + k * hd, 196.0) - 196.0):
+					blocked = true
+			if blocked:
+				item.free()
+			else:
+				item.set_meta("bx", px)
+				item.position = Vector3(px, 0, fposmod(pz, 196.0) - 196.0)
+				add_child(item)
+				scenery.append(item)
+			z -= hd + rng.randf_range(0.5, 5.0)
+		# zweite Reihe: Hochhäuser weiter hinten
+		z = -rng.randf_range(0.0, 20.0)
+		while z > -190.0:
+			var tw := Gfx.scenery_item(rng, "tower" if rng.randf() < 0.6 else "bldg")
+			var thw: float = tw.get_meta("hw")
+			var thd: float = tw.get_meta("hd")
+			var tx: float = sd * (ROAD_HALF + 41.0 + thw + rng.randf_range(0.0, 8.0))
+			var tz: float = z - thd * 0.5
+			tw.set_meta("bx", tx)
+			tw.position = Vector3(tx, 0, fposmod(tz, 196.0) - 196.0)
+			add_child(tw)
+			scenery.append(tw)
+			z -= thd + rng.randf_range(4.0, 24.0)
+		# Laternen am Straßenrand (Arm zeigt zur Straße), dazwischen Bäume
+		z = -rng.randf_range(2.0, 12.0)
+		while z > -190.0:
+			var lx: float = sd * (ROAD_HALF + 2.9)
+			var lz: float = fposmod(z, 196.0) - 196.0
+			if not _near_sign(lx, lz):
+				var lamp := Gfx.scenery_item(rng, "lamp")
+				if sd > 0.0:
+					lamp.scale.x = -1.0
+				lamp.set_meta("bx", lx)
+				lamp.position = Vector3(lx, 0, lz)
+				add_child(lamp)
+				scenery.append(lamp)
+			var ttx: float = sd * (ROAD_HALF + 4.8)
+			var ttz: float = fposmod(z - 13.0, 196.0) - 196.0
+			if rng.randf() < 0.75 and not _near_sign(ttx, ttz):
+				var tr := Gfx.scenery_item(rng, "ctree")
+				tr.set_meta("bx", ttx)
+				tr.position = Vector3(ttx, 0, ttz)
+				add_child(tr)
+				scenery.append(tr)
+			z -= 26.0
 
 
 ## Schnee: verschneite Fichtenwälder, weiße Felsen, kahle Büsche, dazwischen freie Flächen.
@@ -731,6 +792,9 @@ func _build_scenery() -> void:
 		return
 	if Gfx.biome == 2:
 		_build_snow_scenery()
+		return
+	if Gfx.biome == 3:
+		_build_city_scenery()
 		return
 	# Bewuchs in Gruppen statt einzeln: Wäldchen, Mischgruppen, Felsen mit Büschen, dazwischen freie Wiese.
 	for side in [-1.0, 1.0]:
@@ -1256,7 +1320,7 @@ func _input(event: InputEvent) -> void:
 		get_tree().reload_current_scene()
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_B:
 		if trk.is_empty():
-			restart_run()   # Umgebung wechseln (Wüste → Schnee → Wald → Nacht) und neu starten
+			restart_run()   # Umgebung wechseln (Tag/Nacht, dann nächste Umgebung) und neu starten
 		else:
 			show_banner("Strecke legt Umgebung fest")
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_Q:
