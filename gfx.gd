@@ -2248,6 +2248,27 @@ static func _hill_mesh(side: float, idx: int, l: float) -> ArrayMesh:
 					st.set_color(avg)
 					st.set_normal(nrm)
 					st.add_vertex(v)
+	# Stirnseiten schließen (sonst sieht man am Anfang eines Hangabschnitts in den hohlen Hang hinein)
+	var cap_col := Color(0.07, 0.06, 0.05, 1.0)
+	for e in [0, nz - 1]:
+		var cn := Vector3(0.0, 0.0, -1.0 if e == 0 else 1.0)
+		for i in range(us.size() - 1):
+			var a0: Vector3 = pts[i][e]
+			var b0: Vector3 = pts[i + 1][e]
+			var a1 := Vector3(a0.x, -7.0, a0.z)
+			var b1 := Vector3(b0.x, -7.0, b0.z)
+			for t2 in [[a0, b0, b1], [a0, b1, a1]]:
+				var pa: Vector3 = t2[0]
+				var pb: Vector3 = t2[1]
+				var pc: Vector3 = t2[2]
+				if (pb - pa).cross(pc - pa).dot(cn) > 0.0:
+					var swap := pb
+					pb = pc
+					pc = swap
+				for v2 in [pa, pb, pc]:
+					st.set_color(cap_col)
+					st.set_normal(cn)
+					st.add_vertex(v2)
 	return st.commit()
 
 
