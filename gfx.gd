@@ -617,7 +617,7 @@ static func _add_frames(sts: Array) -> Array:
 
 ## Karosserie: runde Querschnitte entlang der Länge, Radausschnitte, Enden als abgerundete Kappen.
 ## Stationen: [z, halbe Breite, Unterkante, Höhe Motorhaube/Kofferraum, Dachhöhe, Seitenfenster, Front-/Heckscheibe]
-static func _car_loft(mb: MB, stations: Array) -> void:
+static func _car_loft(mb: MB, stations: Array, lid: Array = []) -> void:
 	# Zusatzstationen für die Radausschnitte
 	var sts: Array = _smooth_stations(stations)
 	sts = _add_frames(sts)
@@ -639,6 +639,7 @@ static func _car_loft(mb: MB, stations: Array) -> void:
 			sts.insert(at, ns)
 	var rings := []
 	var colrings := []
+	var hps := []   # Profile je Station, für die Kofferraum-Fugen
 	for st in sts:
 		var s: Array = (st as Array).duplicate()
 		var z: float = s[0]
@@ -662,6 +663,7 @@ static func _car_loft(mb: MB, stations: Array) -> void:
 			cr.append(pt2[2])
 		rings.append(ring)
 		colrings.append(cr)
+		hps.append([z, hp, float(s[1]), float(s[3])])
 	# Abgerundete Enden: Ringe schrumpfen zu einem Punkt
 	var caps := [1.0, 0.96, 0.85, 0.65, 0.35]
 	var cap_e := 0.10
@@ -682,6 +684,62 @@ static func _car_loft(mb: MB, stations: Array) -> void:
 		rows.append(_shrink_ring(last, f2, (last[0] as Vector3).z + cap_e * r2))
 		colrows.append(colrings[colrings.size() - 1])
 	mb.add_grid(rows, colrows)
+	if lid.size() == 2:
+		_trunk_lid(mb, sts, hps, float(lid[0]), float(lid[1]))
+
+
+## Kofferraumdeckel: dünne dunkle Fugen quer an der Scharnierkante (z_h) und links/rechts bis zum Heck (z_e),
+## dicht über der Karosserie, folgen dem Querschnitt der Station.
+static func _trunk_lid(mb: MB, sts: Array, hps: Array, z_h: float, z_e: float) -> void:
+	var dark := Color(0.03, 0.03, 0.04)
+	var lift := Vector3(0.0, 0.012, 0.0)
+	var hw := 0.011
+	for sgn in [-1.0, 1.0]:
+		var ra := []
+		var rb := []
+		for e in hps:
+			var z: float = e[0]
+			if z < z_h or z > z_e:
+				continue
+			var wb: float = e[2]
+			var dk: float = e[3]
+			for pt in e[1]:
+				if absf(float(pt[0]) - wb * 0.76) < 1e-4 and float(pt[1]) > dk + 0.04:
+					var p := Vector3(sgn * float(pt[0]), float(pt[1]), z) + lift
+					ra.append(p + Vector3(-sgn * hw, 0.0, 0.0))
+					rb.append(p + Vector3(sgn * hw, 0.0, 0.0))
+					break
+		if ra.size() > 1:
+			var cc := []
+			for i in ra.size():
+				cc.append(dark)
+			mb.add_grid([ra, rb], [cc, cc.duplicate()], false, false, Vector3(0, 0.3, (z_h + z_e) * 0.5))
+	# Querfuge an der Scharnierkante
+	var m := _station_at(sts, z_h)
+	var hp := _half_profile(m)
+	var wbm: float = m[1]
+	var dkm: float = m[3]
+	var half := []
+	for pt in hp:
+		if float(pt[0]) <= wbm * 0.78 + 1e-4 and float(pt[1]) >= dkm + 0.04:
+			if half.is_empty() or absf(float(pt[0]) - float((half[half.size() - 1] as Vector2).x)) > 1e-4 or absf(float(pt[1]) - float((half[half.size() - 1] as Vector2).y)) > 1e-4:
+				half.append(Vector2(pt[0], pt[1]))
+	var full := []
+	for i in range(half.size()):
+		full.append(Vector2(-(half[i] as Vector2).x, (half[i] as Vector2).y))
+	full.reverse()
+	for i in range(1, half.size()):
+		full.append(half[i])
+	var rfa := []
+	var rfb := []
+	var cf := []
+	for v in full:
+		var p2 := Vector3((v as Vector2).x, (v as Vector2).y, z_h) + lift
+		rfa.append(p2 + Vector3(0, 0, -hw))
+		rfb.append(p2 + Vector3(0, 0, hw))
+		cf.append(dark)
+	if rfa.size() > 1:
+		mb.add_grid([rfa, rfb], [cf, cf.duplicate()], false, false, Vector3(0, 0.3, z_h))
 
 
 static func _shrink_ring(ring: Array, f: float, z: float) -> Array:
@@ -724,7 +782,7 @@ static func _rbox(mb: MB, half: Vector3, c: Vector3, n: float = 8.0) -> void:
 
 ## Die Formen jeder Fahrzeugart werden einmal berechnet und dann geteilt.
 static func _car_meshes(kind: int) -> Array:
-	var key := "car_mesh2_%d" % kind
+	var key := "car_mesh3_%d" % kind
 	if _cache.has(key):
 		return _cache[key]
 	var body := MB.new()
@@ -737,7 +795,7 @@ static func _car_meshes(kind: int) -> Array:
 				[-0.08, 0.95, 0.26, 0.88, 1.22, 1, 0], [0.62, 0.95, 0.26, 0.90, 1.24, 1, 0],
 				[0.62, 0.95, 0.26, 0.90, 1.24, 1, 1], [1.32, 0.95, 0.26, 0.92, 0.92, 1, 1],
 				[1.32, 0.95, 0.26, 0.92, 0.92, 0, 0], [1.62, 0.93, 0.27, 0.90, 0.90, 0, 0],
-				[1.74, 0.80, 0.32, 0.80, 0.80, 0, 0]])
+				[1.74, 0.80, 0.32, 0.80, 0.80, 0, 0]], [1.40, 1.66])
 		2:   # Transporter: Fahrerhaus vorn, dahinter kommt ein Kasten
 			_car_loft(body, [
 				[-1.74, 0.74, 0.32, 0.60, 0.60, 0, 0], [-1.56, 0.90, 0.28, 0.84, 0.84, 0, 0],
@@ -773,7 +831,7 @@ static func _car_meshes(kind: int) -> Array:
 				[0.44, 0.93, 0.27, 0.90, 1.40, 0, 0], [0.44, 0.93, 0.27, 0.90, 1.40, 1, 0], [0.82, 0.93, 0.27, 0.90, 1.40, 1, 0],
 				[0.82, 0.93, 0.27, 0.90, 1.40, 1, 1], [1.22, 0.93, 0.27, 0.90, 0.90, 1, 1],
 				[1.22, 0.93, 0.27, 0.90, 0.90, 0, 0], [1.60, 0.93, 0.28, 0.88, 0.88, 0, 0],
-				[1.74, 0.80, 0.32, 0.78, 0.78, 0, 0]])
+				[1.74, 0.80, 0.32, 0.78, 0.78, 0, 0]], [1.30, 1.66])
 	var res := [body.build(), null, null]
 	if kind == 2:
 		var cargo := MB.new()
