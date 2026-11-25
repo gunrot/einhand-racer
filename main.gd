@@ -47,6 +47,7 @@ const ConfigUI := preload("res://config_ui.gd")
 const Gfx := preload("res://gfx.gd")
 const Sfx := preload("res://audio.gd")
 const ArcadeHud := preload("res://hud.gd")
+const GameOverUI := preload("res://gameover_ui.gd")
 const Tracks := preload("res://tracks.gd")
 const TrackMenu := preload("res://track_menu.gd")
 
@@ -94,6 +95,7 @@ var cam: Camera3D
 var shield_mesh: MeshInstance3D
 var hud: Label
 var hud_panel: PanelContainer
+var over_ui: Control   # Arcade-Anzeige für Spielende und Pause
 var arcade_hud: Control
 var vignette: ColorRect
 var clouds: Array = []
@@ -1284,6 +1286,9 @@ func _build_hud() -> void:
 
 	arcade_hud = ArcadeHud.new()
 	layer.add_child(arcade_hud)
+	over_ui = GameOverUI.new()
+	layer.add_child(over_ui)
+	over_ui.chosen.connect(_on_over_choice)
 
 	hud = Label.new()
 	_style_label(hud, 24)
@@ -1339,7 +1344,7 @@ func _build_hud() -> void:
 	hint_label.offset_bottom = 380.0
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	hint_label.text = "← →  LENKEN        ↑  GAS        ↓  BREMSE\nODER MAUS: HALTEN = GAS  ·  UNTEN = BREMSE"
+	hint_label.text = "← →  LENKEN        ↑  GAS        ↓  BREMSE\nODER MAUS: HALTEN = GAS  ·  UNTEN = BREMSE\nESC = PAUSE / MENÜ"
 	_style_label(hint_label, 40)
 	hint_label.add_theme_constant_override("outline_size", 14)
 	hint_label.add_theme_color_override("font_outline_color", arc_outline)
@@ -1416,6 +1421,31 @@ func close_config() -> void:
 func _on_cfg_apply() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+## Rennen anhalten (Esc): Auswahl WEITER / NEUSTART / RENNEN ABBRECHEN.
+func open_pause() -> void:
+	pointer_down = false
+	get_tree().paused = true
+	hint_label.visible = false
+	hint2_label.visible = false
+	go_label.visible = false
+	over_ui.open_pause()
+
+
+## Auswahl in der Arcade-Anzeige (Pause oder Spielende).
+func _on_over_choice(id: String) -> void:
+	over_ui.close()
+	get_tree().paused = false
+	pointer_down = false
+	match id:
+		"resume":
+			return
+		"again":
+			get_tree().reload_current_scene()   # gleiche Umgebung, gleiche Strecke
+		"menu":
+			Tracks.menu_pending = true   # zurück zur Streckenwahl
+			get_tree().reload_current_scene()
 
 
 # ---------------------------------------------------------------- Eingabe
@@ -1531,9 +1561,9 @@ func _input(event: InputEvent) -> void:
 		debug_stomp()   # Test-Taste: von oben auf ein Auto springen
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_P and OS.is_debug_build() and not game_over:
 		debug_lineup()   # Test-Taste (nur im Editor-Lauf): Autos zum Anschauen vor dich stellen
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_TAB and game_over:
-		Tracks.menu_pending = true   # zurück zur Streckenwahl
-		get_tree().reload_current_scene()
+	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_ESCAPE and not game_over and cfg_ui == null and boom_t < 0.0:
+		open_pause()   # Rennen anhalten: weiter / neustart / abbrechen und ins Menü
+		return
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_B:
 		if trk.is_empty():
 			restart_run()   # Umgebung wechseln (Tag/Nacht, dann nächste Umgebung) und neu starten
@@ -1554,8 +1584,6 @@ func _input(event: InputEvent) -> void:
 		pointer_down = mb.pressed
 		pointer_x = mb.position.x
 		pointer_y = mb.position.y
-		if mb.pressed and game_over and over_t > 0.8:
-			restart_run()
 		return
 	var mm := event as InputEventMouseMotion
 	if mm != null and pointer_down:
@@ -1697,8 +1725,6 @@ func _process(delta: float) -> void:
 		return
 	if game_over:
 		over_t += delta
-		if over_t > 0.8 and (Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_ENTER)):
-			restart_run()
 		return
 
 	update_steering(delta)
@@ -3281,38 +3307,52 @@ func show_game_over() -> void:
 	over_t = 0.0
 	hud.text = "Punkte %d" % score
 	var record := score > best
-	var track_txt := ""
-	var stars := 0
-	var tbonus := 0
+	var title := "GAME OVER"
+	var sub := ""
+	var extra := ""
+	var good := false
+	var stars := -1
+	var rows: Array = []
+	var rank := ""
 	if not trk.is_empty():
-		if end_kind == "finish":
+		var tbonus := 0
+		var fin: bool = end_kind == "finish"
+		sub = str(trk["name"])
+		if fin:
 			tbonus = int(time_left * 30.0)
 			score += tbonus
 			bonus += tbonus
 			record = score > best
 			stars = 3 if run_time <= float(trk["gold"]) else (2 if run_time <= float(trk["silver"]) else 1)
 		var old := Tracks.load_result(trk["id"])
-		var fin: bool = end_kind == "finish"
 		var bt: float = float(old["time"])
 		var new_bt: bool = fin and (bt <= 0.0 or run_time < bt)
 		if not cheated:
-			Tracks.save_result(trk["id"], run_time if fin else 0.0, score, stars, fin)
+			Tracks.save_result(trk["id"], run_time if fin else 0.0, score, maxi(stars, 0), fin)
 		if record:
 			best = score
 		if fin:
-			track_txt = "ZIEL ERREICHT!   %s\n%s    %s%s\nZeitbonus %d\n" % [trk["name"], Tracks.format_time(run_time), "★".repeat(stars) + "☆".repeat(3 - stars), "   NEUE BESTZEIT!" if new_bt else "", tbonus]
+			title = "ZIEL!"
+			good = true
+			extra = "NEUE BESTZEIT!" if new_bt else ""
+			rows = [["Zeit", Tracks.format_time(run_time)], ["Zeitbonus", str(tbonus)]]
 		else:
-			track_txt = ("ZEIT ABGELAUFEN!   %s\n" if end_kind == "time" else "GAME OVER   %s\n") % trk["name"]
-			track_txt += "Noch %d m bis zum Ziel   Etappe %d/%d\n" % [maxi(int(trk_len - distance), 0), cp_done + 1, cp_marks.size() + 1]
-	elif record:
-		best = score
-		save_best()
+			title = "ZEIT ABGELAUFEN" if end_kind == "time" else "GAME OVER"
+			rows = [["Noch bis zum Ziel", "%d m" % maxi(int(trk_len - distance), 0)], ["Etappe", "%d / %d" % [cp_done + 1, cp_marks.size() + 1]]]
+		rows.append(["Gegner abgeschossen", str(kills)])
+		rows.append(["Rekord", str(best)])
+	else:
+		if record:
+			best = score
+			save_best()
+		rank = rank_title(score)
+		rows = [["Gefahren", "%d m" % int(distance)], ["Gegner abgeschossen", str(kills)], ["Abschnitt", str(level)], ["Rekord", str(best)]]
 	banner.visible = false
 	combo_label.visible = false
 	combo_bar.visible = false
 	arcade_hud.visible = false
-	hud_panel.visible = true
-	if not trk.is_empty():
-		msg.text = "%s%d Punkte%s\nRekord: %d   %d Gegner abgeschossen\nLeertaste = nochmal   Tab = Streckenwahl" % [track_txt, score, "   NEUER REKORD!" if record else "", best, kills]
-		return
-	msg.text = "GAME OVER\n%d Punkte%s\nRang: %s\n%d m gefahren   %d Gegner abgeschossen   Abschnitt %d\nRekord: %d\nLeertaste oder Klick = Neustart" % [score, "   NEUER REKORD!" if record else "", rank_title(score), int(distance), kills, level, best]
+	hud_panel.visible = false
+	hint_label.visible = false
+	hint2_label.visible = false
+	go_label.visible = false
+	over_ui.open_result(title, sub, score, record, rank, rows, stars, extra, good)
