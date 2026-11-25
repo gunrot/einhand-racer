@@ -388,13 +388,13 @@ void fragment() {
 	vec3 paint = base_color * vc;
 	vec3 glass = vc * 0.9;
 	ALBEDO = mix(paint, glass, gl);
-	METALLIC = mix(0.12, 0.45, gl);
-	ROUGHNESS = mix(0.50, 0.22, gl);
+	METALLIC = mix(0.12, 0.15, gl);
+	ROUGHNESS = mix(0.50, 0.42, gl);
 	CLEARCOAT = 0.35 * (1.0 - gl);
 	CLEARCOAT_ROUGHNESS = 0.15;
 	// Flachwinkel-Reflexion: Scheiben und Lack bekommen einen hellen Rand
 	float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = vec3(0.30, 0.34, 0.40) * fr * mix(0.05, 0.18, gl);
+	EMISSION = vec3(0.30, 0.34, 0.40) * fr * mix(0.05, 0.04, gl);
 }
 """
 
@@ -410,7 +410,7 @@ static func _paint_mat(color: Color) -> Material:
 	# Variante für den Geist-Modus (durchsichtig), wird von main.gd bei Bedarf eingesetzt
 	var gm := ShaderMaterial.new()
 	var gsh := Shader.new()
-	gsh.code = PAINT_SHADER.replace("shader_type spatial;", "shader_type spatial;\nrender_mode blend_mix, depth_draw_opaque;\nuniform float alpha = 1.0;").replace("ROUGHNESS = mix(0.50, 0.22, gl);", "ROUGHNESS = mix(0.50, 0.22, gl);\n\tALPHA = alpha;")
+	gsh.code = PAINT_SHADER.replace("shader_type spatial;", "shader_type spatial;\nrender_mode blend_mix, depth_draw_opaque;\nuniform float alpha = 1.0;").replace("ROUGHNESS = mix(0.50, 0.42, gl);", "ROUGHNESS = mix(0.50, 0.42, gl);\n\tALPHA = alpha;")
 	gm.shader = gsh
 	gm.set_shader_parameter("base_color", color)
 	gm.set_shader_parameter("alpha", 0.35)
@@ -471,7 +471,7 @@ static func _half_profile(st: Array, y0: float = -1.0) -> Array:
 		y0 = yb
 	var cl_top := maxf(y0 + maxf(dk - y0, 0.05) * 0.42 + 0.002, yb + hs * 0.42 + 0.002)   # Sockelband, am Radlauf als gleichmäßige dunkle Leiste um den Ausschnitt
 	var white := Color.WHITE
-	var glass := Color(0.05, 0.08, 0.13)
+	var glass := Color(0.15, 0.21, 0.29)
 	var under := Color(0.07, 0.07, 0.08)
 	var clad := Color(0.16, 0.16, 0.18)
 	var frame := Color(0.10, 0.10, 0.11)
@@ -513,9 +513,9 @@ static func _half_profile(st: Array, y0: float = -1.0) -> Array:
 		[lerpf(pa.x, pb.x, 0.78), lerpf(pa.y, pb.y, 0.78), frame_edge],
 		[pb.x, pb.y, frame_edge],
 		[pb.x, pb.y, rc],
-		[wb * lerpf(0.30, 0.52, k), lerpf(dk + 0.075, top - 0.02, k), rc],
-		[wb * lerpf(0.14, 0.28, k), lerpf(dk + 0.08, top + 0.035, k), rc],
-		[0.0, lerpf(dk + 0.082, top + 0.045, k), rc],
+		[wb * lerpf(0.30, 0.52, k), lerpf(dk + 0.075, top - 0.008, k), rc],
+		[wb * lerpf(0.14, 0.28, k), lerpf(dk + 0.08, top + 0.012, k), rc],
+		[0.0, lerpf(dk + 0.082, top + 0.016, k), rc],
 	]
 	return pts
 
