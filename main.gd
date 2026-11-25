@@ -317,7 +317,7 @@ func update_dust() -> void:
 ## Neustart mit der jeweils anderen Umgebung (Wüste → Schnee → Wald).
 func restart_run() -> void:
 	if trk.is_empty():
-		Gfx.biome = (Gfx.biome + 1) % 3
+		Gfx.biome = (Gfx.biome + 1) % 4
 	get_tree().reload_current_scene()
 
 
@@ -475,7 +475,7 @@ func _ready() -> void:
 		best = int(Tracks.load_result(trk["id"])["score"])
 	_build_gates()
 	_build_audio()
-	if Gfx.biome != 0:
+	if Gfx.biome != 0 and Gfx.biome != 3:
 		_build_dust()
 	# Explosionslicht gibt es von Anfang an (aus). Würde es erst bei der Explosion erzeugt, müssten alle
 	# Materialien neu übersetzt werden: das Bild ruckelt kurz und der Ton stockt.
@@ -509,7 +509,7 @@ func _build_environment() -> void:
 
 func _build_road() -> void:
 	# Tiefe Grundfläche, damit man in Senken nicht ins Leere schaut.
-	add_child(make_box(Vector3(900.0, 0.1, 900.0), Color(0.85, 0.88, 0.93) if Gfx.biome == 2 else Color(0.15, 0.21, 0.11), Vector3(0, -40.0, -150)))
+	add_child(make_box(Vector3(900.0, 0.1, 900.0), Color(0.85, 0.88, 0.93) if Gfx.biome == 2 else (Color(0.05, 0.08, 0.12) if Gfx.biome == 3 else Color(0.15, 0.21, 0.11)), Vector3(0, -40.0, -150)))
 	# Die Straße besteht aus Stücken, die einzeln Kurven und Hügeln folgen.
 	for i in SEG_COUNT:
 		var z := 16.0 - i * SEG_LEN
@@ -813,6 +813,17 @@ func _build_scenery() -> void:
 func _build_player() -> void:
 	player = Gfx.build_car(1, Color(0.62, 0.07, 0.06), true)
 	add_child(player)
+	if Gfx.biome == 3:   # Nacht: Scheinwerferlicht auf die Straße
+		var hl := SpotLight3D.new()
+		hl.position = Vector3(0.0, 0.85, -1.9)
+		hl.rotation_degrees = Vector3(-5.0, 0.0, 0.0)
+		hl.spot_range = 75.0
+		hl.spot_angle = 30.0
+		hl.spot_angle_attenuation = 0.8
+		hl.light_energy = 9.0
+		hl.light_color = Color(1.0, 0.95, 0.80)
+		hl.shadow_enabled = false
+		player.add_child(hl)
 	for sx in [-1.0, 1.0]:
 		var fl := make_flame()
 		var fx: float = sx * 0.45
@@ -1236,7 +1247,7 @@ func _input(event: InputEvent) -> void:
 		get_tree().reload_current_scene()
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_B:
 		if trk.is_empty():
-			restart_run()   # Umgebung wechseln (Wüste → Schnee → Wald) und neu starten
+			restart_run()   # Umgebung wechseln (Wüste → Schnee → Wald → Nacht) und neu starten
 		else:
 			show_banner("Strecke legt Umgebung fest")
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_Q:
@@ -2587,6 +2598,7 @@ func update_hud(delta: float) -> void:
 		var fade := clampf(intro_t / 1.2, 0.0, 1.0)
 		hint_label.visible = not game_over and a > 0.5
 		hint2_label.visible = hint_label.visible
+		hint2_label.text = "M TON   ·   N MUSIK AUS   ·   " + ("B UMGEBUNG   ·   " if trk.is_empty() else "") + "F11 VOLLBILD"   # B gibt es nur im Endlos-Modus
 		hint_label.modulate.a = fade * clampf((a - 0.5) / 0.4, 0.0, 1.0)
 		hint2_label.modulate.a = hint_label.modulate.a
 	else:
