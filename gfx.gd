@@ -1735,6 +1735,10 @@ static func make_road_piece(seg_len: float, road_half: float, idx: int) -> Node3
 				n.add_child(box(Vector3(0.10, 0.9, 0.10), gpost, Vector3(gx3 + sx * 0.08, 0.35, pz)))
 			n.add_child(box(Vector3(0.12, 1.0, 0.12), delin, Vector3(gx3 + sx * 0.7, 0.5, 2.0)))
 			n.add_child(box(Vector3(0.13, 0.18, 0.13), dband, Vector3(gx3 + sx * 0.7, 0.75, 2.0)))
+		var hills := make_hill_pair(l, idx)
+		for hnode in hills:
+			n.add_child(hnode)
+		n.set_meta("hills", hills)
 		return n
 	if biome == 3:   # Stadt: Gehweg statt Zaun
 		_city_roadside(n, road_half, seg_len, idx)
@@ -2165,6 +2169,97 @@ static func _rock_mesh(seed_value: int, red: bool = false, snowy: bool = false) 
 	return mb.build()
 
 
+# ---------------------------------------------------------------- Alpen: Berghang
+## Ein 8-m-Stück Berghang neben der Straße. Alle Stücke haben an den Z-Rändern dasselbe Querprofil und
+## schließen daher nahtlos aneinander. Der Hang steigt direkt aus der Wiese auf: Gras -> Geröll -> Fels -> Schnee.
+static func _hill_mesh(side: float, idx: int, l: float) -> ArrayMesh:
+	var us := [10.2, 11.4, 12.8, 14.2, 15.6, 17.2, 19.2, 21.4, 24.0, 28.0, 33.0, 40.0, 52.0]
+	var hs := [-0.1, 0.7, 1.9, 4.2, 8.2, 13.2, 18.8, 23.8, 28.0, 30.5, 29.0, 18.0, -6.0]
+	var nz := 5
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9000 + idx * 31
+	var pts: Array = []
+	var cols: Array = []
+	for i in us.size():
+		var row: Array = []
+		var crow: Array = []
+		for j in nz:
+			var z := -l * 0.5 + l * float(j) / float(nz - 1)
+			var u: float = us[i]
+			var h: float = hs[i]
+			var edge := (j == 0 or j == nz - 1)
+			if not edge and i > 0 and i < us.size() - 1:
+				var f := clampf(h / 14.0, 0.15, 1.0)
+				u += rng.randf_range(-1.1, 1.1) * f
+				h += rng.randf_range(-1.6, 1.6) * f
+				z += rng.randf_range(-0.5, 0.5)
+			row.append(Vector3(side * u, h, z))
+			# Farben (linear): Gras am Fuß, Geröll, geschichteter Fels, Schnee ganz oben
+			var c: Color
+			var hh := float(hs[i])
+			var jit := 0.88 + 0.24 * float((int(hash(Vector2i(i, j + idx * 7))) & 255)) / 255.0
+			if hh < 0.9:
+				c = Color(0.045, 0.12, 0.02)
+			elif hh < 2.6:
+				c = Color(0.07, 0.10, 0.045).lerp(Color(0.10, 0.09, 0.075), clampf((hh - 0.9) / 1.7, 0.0, 1.0))
+			else:
+				var band := 0.80 + 0.30 * float(int(hh / 2.6) % 2)
+				c = Color(0.115, 0.10, 0.085) * band
+				if i >= 9 and hh > 26.0:
+					c = Color(0.50, 0.53, 0.60).lerp(c, 0.25 if (j + i) % 2 == 0 else 0.0)
+			crow.append(Color(c.r * jit, c.g * jit, c.b * jit, 1.0))
+		pts.append(row)
+		cols.append(crow)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var up_ref := Vector3(-side * 0.5, 1.0, 0.0)
+	for i in range(us.size() - 1):
+		for j in range(nz - 1):
+			var p00: Vector3 = pts[i][j]
+			var p01: Vector3 = pts[i][j + 1]
+			var p10: Vector3 = pts[i + 1][j]
+			var p11: Vector3 = pts[i + 1][j + 1]
+			var c00: Color = cols[i][j]
+			var c01: Color = cols[i][j + 1]
+			var c10: Color = cols[i + 1][j]
+			var c11: Color = cols[i + 1][j + 1]
+			for tri in [[p00, p10, p11, c00, c10, c11], [p00, p11, p01, c00, c11, c01]]:
+				var a: Vector3 = tri[0]
+				var b: Vector3 = tri[1]
+				var c3: Vector3 = tri[2]
+				var nrm := (b - a).cross(c3 - a).normalized()
+				if nrm.dot(up_ref) < 0.0:
+					nrm = -nrm
+				# Godot: Vorderseite = im Uhrzeigersinn gesehen von außen -> (b-a)x(c-a) zeigt dann nach innen
+				if (b - a).cross(c3 - a).dot(nrm) > 0.0:
+					var tmp := b
+					b = c3
+					c3 = tmp
+					var tc: Color = tri[4]
+					tri[4] = tri[5]
+					tri[5] = tc
+				var avg: Color = ((tri[3] as Color) + (tri[4] as Color) + (tri[5] as Color)) / 3.0
+				for v in [a, b, c3]:
+					st.set_color(avg)
+					st.set_normal(nrm)
+					st.add_vertex(v)
+	return st.commit()
+
+
+static func make_hill_pair(l: float, idx: int) -> Array:
+	var m := shared("hill_mat", Color.WHITE, 0.0, 0.95)
+	(m as StandardMaterial3D).vertex_color_use_as_albedo = true
+	(m as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+	var out: Array = []
+	for sx in [-1.0, 1.0]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _hill_mesh(sx, idx, l)
+		mi.material_override = m
+		mi.visible = false
+		out.append(mi)
+	return out
+
+
 # ---------------------------------------------------------------- Alpen
 ## Hohe Felswand: geschichtetes Gestein, neigt sich oben von der Straße weg (lokales +x), Schneekappe.
 static func _cliff_mesh(seed_value: int) -> ArrayMesh:
@@ -2175,7 +2270,7 @@ static func _cliff_mesh(seed_value: int) -> ArrayMesh:
 	var rxs := [10.0, 8.5, 5.8, 4.8, 4.2, 3.5, 2.8, 2.0, 0.5]
 	var rzs := [11.5, 10.0, 8.2, 7.0, 6.5, 5.5, 4.5, 3.0, 0.8]
 	var n_pts := 10
-	var base := Color(0.62, 0.55, 0.46).lerp(Color(0.54, 0.51, 0.47), rng.randf())
+	var base := Color(0.22, 0.19, 0.16).lerp(Color(0.19, 0.19, 0.21), rng.randf())
 	var rows: Array = []
 	var cols: Array = []
 	for i in hs.size():
@@ -2192,11 +2287,11 @@ static func _cliff_mesh(seed_value: int) -> ArrayMesh:
 			if i == 0:
 				c = base.darkened(0.4)
 			elif i == 1:   # Geröllfuß: geht weich ins Gras über
-				c = Color(0.36, 0.40, 0.26).lerp(Color(base.r * 0.7, base.g * 0.7, base.b * 0.7, 1.0), rng.randf_range(0.2, 0.7))
+				c = Color(0.20, 0.26, 0.12).lerp(Color(base.r * 0.9, base.g * 0.7, base.b * 0.7, 1.0), rng.randf_range(0.2, 0.7))
 			elif i == 2:
 				c = Color(base.r * 0.6, base.g * 0.6, base.b * 0.58, 1.0)
 			if (i >= 7 and rng.randf() < 0.5 + 0.3 * float(i - 7)) or i == 8:
-				c = Color(0.93, 0.95, 1.0)
+				c = Color(0.80, 0.82, 0.88)
 			cr.append(c)
 		rows.append(ring)
 		cols.append(cr)
@@ -3320,6 +3415,13 @@ static func _alpine_item(rng: RandomNumberGenerator, force: String) -> Node3D:
 		return _chalet_node(rng)
 	if force == "cow":
 		return _cow_node(rng)
+	if force == "carpet":   # steiniger Boden unter der Felswand (folgt der Steigung der Straße)
+		var cn := Node3D.new()
+		var scree_m := shared("scree_ground", Color(0.22, 0.20, 0.17), 0.0, 0.95)
+		var edge_m := shared("scree_edge", Color(0.20, 0.27, 0.12), 0.0, 0.95)
+		cn.add_child(box(Vector3(28.4, 0.4, 8.8), scree_m, Vector3(0, 0.25, 0)))
+		cn.add_child(box(Vector3(3.6, 0.4, 8.8), edge_m, Vector3(-12.4, 0.23, 0)))   # weicher Übergang zum Gras (Straßenseite)
+		return cn
 	# Felswand: stark gestreckte Felsen, teils mit Schneekappe
 	var tree_mat := shared("tree_mat", Color.WHITE, 0.0, 0.88)
 	var v := _variants("cliff" if force == "wall" else ("rock" if force == "scree" else ("srock" if rng.randf() < 0.55 else "rock")), 4)
@@ -3366,7 +3468,7 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		return _sign_node(rng)
 	if biome == 3:
 		return _city_item(rng, force)
-	if biome == 4 and force in ["chalet", "cow", "cliff", "wall", "scree"]:
+	if biome == 4 and force in ["chalet", "cow", "cliff", "wall", "scree", "carpet"]:
 		return _alpine_item(rng, force)
 	if biome == 2:
 		return _snow_item(rng, force, tree_mat)

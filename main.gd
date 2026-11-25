@@ -773,39 +773,6 @@ func _build_city_scenery() -> void:
 ## Alpen: Fichtengruppen, Almwiesen mit Kühen und Blumen, Hütten, Felswände und Findlinge.
 func _build_alpine_scenery() -> void:
 	_place_signs()
-	# Felswände: Abschnitte, in denen eine Seite von einer hohen Felsmauer dicht an der Straße gesäumt wird
-	var walls: Array[Vector3] = []   # (z_von, z_bis, Seite)
-	var wz := -4.0
-	while wz > -186.0:
-		var wlen := rng.randf_range(40.0, 70.0)
-		if rng.randf() < 0.6:
-			var wside := -1.0 if rng.randf() < 0.5 else 1.0
-			walls.append(Vector3(wz, maxf(wz - wlen, -190.0), wside))
-			var rz := wz
-			while rz > maxf(wz - wlen, -190.0):
-				for layer in 2:
-					var wr := Gfx.scenery_item(rng, "wall")
-					var wx: float = wside * (ROAD_HALF + 12.0 + layer * 9.0 + rng.randf_range(0.0, 2.0))
-					var wzz := rz - rng.randf_range(0.0, 3.0) - layer * 5.0
-					wr.rotation.y = 0.0 if wside > 0.0 else PI
-					wr.set_meta("bx", wx)
-					wr.position = Vector3(wx, wr.position.y, fposmod(wzz, 196.0) - 196.0)
-					add_child(wr)
-					scenery.append(wr)
-				rz -= rng.randf_range(11.0, 14.0)
-			# Geröllfeld: flache Felsbrocken von der Leitplanke bis unter die Wand
-			var sz := wz
-			while sz > maxf(wz - wlen, -190.0):
-				for col in 4:
-					var sc := Gfx.scenery_item(rng, "scree")
-					var sx: float = wside * (ROAD_HALF + 7.0 + col * 6.5 + rng.randf_range(-1.0, 1.5))
-					var szz := sz - rng.randf_range(0.0, 3.0)
-					sc.set_meta("bx", sx)
-					sc.position = Vector3(sx, 0.0, fposmod(szz, 196.0) - 196.0)
-					add_child(sc)
-					scenery.append(sc)
-				sz -= rng.randf_range(5.0, 7.0)
-		wz -= wlen + rng.randf_range(15.0, 40.0)
 	for side in [-1.0, 1.0]:
 		var sd: float = side
 		var z := -rng.randf_range(2.0, 10.0)
@@ -815,13 +782,6 @@ func _build_alpine_scenery() -> void:
 			var count := 0
 			var radius := 6.0
 			var cx: float = sd * (ROAD_HALF + rng.randf_range(10.0, 26.0))
-			var blocked := false
-			for w in walls:
-				if int(w.z) == int(sd) and z < w.x + 8.0 and z > w.y - 8.0:
-					blocked = true
-			if blocked:
-				z -= 12.0
-				continue
 			if roll < 0.22:
 				kinds = ["pine", "pine", "pine", "pine", "bush", "rock"]
 				count = rng.randi_range(8, 12)
@@ -1903,6 +1863,22 @@ func spin_wheels(car: Node3D, dist: float) -> void:
 		pivot.rotation.x = fposmod(pivot.rotation.x - dist / 0.30, TAU)
 
 
+## Berghang-Abschnitte der Alpen: (Seite -1/+1/0, Höhenfaktor 0..1) an der Streckenposition s.
+func _alpine_wall(s: float) -> Vector2:
+	var blk := floorf(s / 170.0)
+	var hsh := fposmod(sin(blk * 12.9898 + 4.1) * 43758.5453, 1.0)
+	var side := 0.0
+	if hsh < 0.34:
+		side = -1.0
+	elif hsh < 0.68:
+		side = 1.0
+	if side == 0.0 or s < 250.0:
+		return Vector2.ZERO
+	var loc := s - blk * 170.0
+	var k := clampf(minf(loc, 170.0 - loc) / 45.0, 0.0, 1.0)
+	return Vector2(side, k)
+
+
 func scroll_scenery(dz: float) -> void:
 	var seg_span := SEG_COUNT * SEG_LEN
 	for i in segments.size():
@@ -1920,6 +1896,14 @@ func scroll_scenery(dz: float) -> void:
 		seg.rotation = Vector3(pitch, -atan(slope_at(d)), 0.0)
 		gr.position = Vector3(bx, h, seg.position.z)
 		gr.rotation = Vector3(pitch, 0.0, 0.0)
+		if seg.has_meta("hills"):
+			var hw := _alpine_wall(distance + d)
+			var hl: Node3D = seg.get_meta("hills")[0]
+			var hr: Node3D = seg.get_meta("hills")[1]
+			hl.visible = hw.x < 0.0 and hw.y > 0.08
+			hr.visible = hw.x > 0.0 and hw.y > 0.08
+			var hn: Node3D = hl if hw.x < 0.0 else hr
+			hn.scale = Vector3(1.0, maxf(hw.y, 0.05), 1.0)
 	for si in scenery.size():
 		var t: Node3D = scenery[si]
 		t.position.z += dz
@@ -1931,6 +1915,10 @@ func scroll_scenery(dz: float) -> void:
 		var td := -t.position.z
 		t.position.x = float(t.get_meta("bx")) + bend_at(td)
 		t.position.y = rise_at(td) - 0.3
+		if Gfx.biome == 4:   # Dinge, die im Berghang stünden, ausblenden
+			var tw := _alpine_wall(distance + td)
+			var tbx := float(t.get_meta("bx"))
+			t.visible = not (tw.y > 0.08 and signf(tbx) == tw.x and absf(tbx) > 9.9)
 
 
 # ---------------------------------------------------------------- Kurven
