@@ -1028,7 +1028,7 @@ static func _car_style(car: Node3D, kind: int, style: int, paint: Material) -> v
 			# Heckflügel auf Stützen (Sportwagen)
 			var wing_c := shared("carbon", Color(0.05, 0.05, 0.06), 0.4, 0.35)
 			for sx in [-1.0, 1.0]:
-				car.add_child(box(Vector3(0.05, 0.22, 0.07), wing_c, Vector3(sx * 0.48, 1.0, 1.55)))
+				car.add_child(box(Vector3(0.03, 0.22, 0.05), wing_c, Vector3(sx * 0.48, 1.0, 1.55)))
 				car.add_child(box(Vector3(0.04, 0.16, 0.34), paint, Vector3(sx * 0.80, 1.14, 1.60)))
 			car.add_child(box(Vector3(1.60, 0.05, 0.32), wing_c, Vector3(0, 1.12, 1.60)))
 			car.add_child(box(Vector3(1.56, 0.02, 0.05), paint, Vector3(0, 1.145, 1.50)))
@@ -1046,8 +1046,8 @@ static func _car_style(car: Node3D, kind: int, style: int, paint: Material) -> v
 			elif style == 2:   # Lieferwagen: farbiges Band um den Kasten
 				var band := shared("band", Color(0.85, 0.12, 0.10), 0.0, 0.5)
 				for sx in [-1.0, 1.0]:
-					car.add_child(box(Vector3(0.02, 0.30, 1.8), band, Vector3(sx * 0.925, 1.45, 0.90)))
-				car.add_child(box(Vector3(1.5, 0.30, 0.02), band, Vector3(0, 1.45, 1.815)))
+					car.add_child(box(Vector3(0.02, 0.30, 1.5), band, Vector3(sx * 0.922, 1.45, 0.80)))
+				car.add_child(box(Vector3(1.3, 0.30, 0.02), band, Vector3(0, 1.45, 1.812)))
 			else:   # Pannenhelfer: orange Rundumleuchte auf dem Fahrerhaus
 				var lamp := cylinder(0.08, 0.10, 0.10, mat(Color(1.0, 0.55, 0.05), 0.0, 0.3, 2.2), Vector3(0, 1.16, -0.95), 12)
 				car.add_child(lamp)
