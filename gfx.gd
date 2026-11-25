@@ -863,7 +863,11 @@ static func build_car(kind: int, color: Color, stripes: bool = false, style: int
 		glass.rotation.y = sx * 0.10
 		car.add_child(glass)
 	if kind != 2:
-		car.add_child(box(Vector3(0.64, 0.12, 0.04), shared("rear_panel", Color(0.06, 0.06, 0.07), 0.0, 0.6), Vector3(0, ry, 1.805)))   # dunkles Heckblech zwischen den Leuchten
+		# durchgehendes Leuchtenband: rote Leiste verbindet die beiden Leuchten (folgt der Rundung des Hecks), darunter dunkles Heckblech
+		var panel_mat := shared("rear_panel", Color(0.06, 0.06, 0.07), 0.0, 0.6)
+		for seg in [[0.0, 0.36, 1.862], [0.27, 0.12, 1.838], [-0.27, 0.12, 1.838]]:
+			car.add_child(box(Vector3(seg[1], 0.06, 0.03), tail_mat, Vector3(seg[0], ry + 0.045, seg[2])))
+			car.add_child(box(Vector3(seg[1], 0.06, 0.03), panel_mat, Vector3(seg[0], ry - 0.03, seg[2])))
 	if kind != 1:
 		car.add_child(box(Vector3(0.62, 0.15, 0.04), bump, Vector3(0, fy, -1.81)))   # Kühlergrill
 	car.add_child(box(Vector3(1.50, 0.10, 0.10), bump, Vector3(0, 0.40, -1.80)))   # Stoßfänger vorn
