@@ -466,6 +466,7 @@ static func _half_profile(st: Array, y0: float = -1.0) -> Array:
 	var gh := maxf(rf - dk, 0.0)
 	var k := smoothstep(0.0, 0.10, gh)
 	var kx := smoothstep(0.0, 0.012, gh)   # Breite der Scheiben sofort voll, damit der Scheibenrand unten nicht nach innen knickt
+	var kt := smoothstep(0.0, 0.45, gh)   # Scheiben unten breit (Ecken nach außen), oben schmaler wie bei einem echten Auto
 	var top := dk + gh
 	var hs := maxf(dk - yb, 0.05)
 	if y0 < 0.0:
@@ -488,8 +489,8 @@ static func _half_profile(st: Array, y0: float = -1.0) -> Array:
 		fr_side = white   # Front-/Heckscheibe und Seitenfenster: dazwischen eine lackierte A-/C-Säule
 	var sx := lerpf(0.86, 0.84, k)
 	var sy := dk + lerpf(0.015, 0.0, k)
-	var pa := Vector2(wb * lerpf(0.58, 0.70, kx), lerpf(dk + 0.055, dk + gh * 0.89, k))   # Ende des Seitenglases
-	var pb := Vector2(wb * lerpf(0.45, 0.645, kx), lerpf(dk + 0.065, dk + gh * 0.94, k))   # Anfang des Dach-/Frontglases
+	var pa := Vector2(wb * lerpf(0.76, 0.70, kt), lerpf(dk + 0.055, dk + gh * 0.89, k))   # Ende des Seitenglases
+	var pb := Vector2(wb * lerpf(0.72, 0.645, kt), lerpf(dk + 0.065, dk + gh * 0.94, k))   # Anfang des Dach-/Frontglases
 	var frame_edge := white.lerp(frame, maxf(gse, gte))   # schmale dunkle Dichtung beidseitig der lackierten Säule
 	var pts := [
 		[0.0, yb, under],
@@ -503,10 +504,10 @@ static func _half_profile(st: Array, y0: float = -1.0) -> Array:
 		[wb * 0.95, yb + hs * 0.95, white],
 		[wb * sx, sy, white],
 		[wb * sx, sy, fr],
-		[lerpf(wb * sx, wb * lerpf(0.66, 0.74, kx), 0.09), lerpf(sy, lerpf(dk + 0.045, dk + gh * 0.40, k), 0.09), fr],
-		[lerpf(wb * sx, wb * lerpf(0.66, 0.74, kx), 0.09), lerpf(sy, lerpf(dk + 0.045, dk + gh * 0.40, k), 0.09), gl],
-		[wb * lerpf(0.66, 0.74, kx), lerpf(dk + 0.045, dk + gh * 0.40, k), gl],
-		[wb * lerpf(0.58, 0.70, kx), lerpf(dk + 0.055, dk + gh * 0.89, k), gl],
+		[lerpf(wb * sx, wb * lerpf(0.80, 0.74, kt), 0.09), lerpf(sy, lerpf(dk + 0.045, dk + gh * 0.40, k), 0.09), fr],
+		[lerpf(wb * sx, wb * lerpf(0.80, 0.74, kt), 0.09), lerpf(sy, lerpf(dk + 0.045, dk + gh * 0.40, k), 0.09), gl],
+		[wb * lerpf(0.80, 0.74, kt), lerpf(dk + 0.045, dk + gh * 0.40, k), gl],
+		[wb * lerpf(0.76, 0.70, kt), lerpf(dk + 0.055, dk + gh * 0.89, k), gl],
 		[pa.x, pa.y, frame_edge],
 		[lerpf(pa.x, pb.x, 0.22), lerpf(pa.y, pb.y, 0.22), frame_edge],
 		[lerpf(pa.x, pb.x, 0.22), lerpf(pa.y, pb.y, 0.22), fr_side],
