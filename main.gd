@@ -160,6 +160,9 @@ var boom_flash: ColorRect
 var intro_t := 7.0   # so lange bleiben LOS! und der Steuerungshinweis (Sekunden)
 var intro_age := 0.0
 var intro_ui: Control
+var cockpit_on := false          # Ansicht aus dem Fahrerraum gerade aktiv
+var cockpit_node: Node3D         # Armaturenbrett, Haube, Holme, Lenkrad (hängt an der Kamera)
+var cockpit_wheel: Node3D        # dreht sich mit der Lenkung
 var intro_seen := [false, false, false]   # links, rechts, Gas schon einmal gedrückt?
 var intro_gone_t := -1.0                 # läuft, sobald alle drei benutzt wurden: Hinweis blendet aus
 
@@ -1227,6 +1230,118 @@ func _build_camera() -> void:
 	cam.look_at(Vector3(0, 1.2, -10))
 
 
+# ---------------------------------------------------------------- Cockpit-Ansicht
+func _cockpit_wanted() -> bool:
+	return Gfx.cockpit and not in_menu and not game_over and boom_t < 0.0 and not photo_mode and show_items.is_empty()
+
+
+## Schaltet bei Bedarf zwischen Cockpit und Verfolgerkamera um: das eigene Auto wird für die Kamera
+## unsichtbar (Ebene 2, wirft aber weiter Schatten), dafür erscheint der Fahrerraum vor der Linse.
+func _apply_view() -> void:
+	var want := _cockpit_wanted()
+	if want == cockpit_on:
+		return
+	cockpit_on = want
+	if cockpit_node == null:
+		_make_cockpit()
+	cockpit_node.visible = want
+	cam.cull_mask = 1048573 if want else 1048575
+	cam.near = 0.05 if want else 0.2
+	_set_layers(player, 2 if want else 1)
+	if not want:
+		cam.position = Vector3(player.position.x * 0.6, 4.6, 10.6)
+		cam.rotation.z = 0.0
+
+
+func _set_layers(n: Node, l: int) -> void:
+	for c in n.get_children():
+		if c is GeometryInstance3D:
+			(c as GeometryInstance3D).layers = l
+		_set_layers(c, l)
+
+
+## Kamera sitzt auf Fahrerhöhe im Auto und blickt in Fahrtrichtung des Autos: Schlenker, Hang und Kurven
+## sieht man direkt in der Windschutzscheibe, Schräglage kippt den Horizont.
+func _cockpit_camera() -> void:
+	var eye := Vector3(player.position.x, player.position.y + 1.42, 0.1)
+	cam.position = eye
+	var h := player.rotation.y
+	var tgt := eye + Vector3(-sin(h) * 30.0 + bend_at(26.0) * 0.6, rise_at(26.0) * 0.6 - 0.2, -cos(h) * 30.0)
+	cam.look_at(tgt)
+	cam.rotation.x += atan(grade_at(0.0)) * 0.8
+	cam.rotation.z = player.rotation.z * 0.8
+	if cockpit_wheel != null:
+		cockpit_wheel.rotation.y = lerpf(cockpit_wheel.rotation.y, yaw / maxf(MAX_YAW, 0.01) * 1.3, 0.35)
+
+
+func _cp_mat(color: Color, prio: int, rough: float = 0.6, metal: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	m.metallic = metal
+	m.no_depth_test = true    # Fahrerraum liegt immer über der Welt (nichts ragt durch die Haube)
+	m.render_priority = prio  # feste Reihenfolge: Haube, Armaturenbrett, Lenkrad, Holme
+	return m
+
+
+func _cp_box(parent: Node3D, size: Vector3, pos: Vector3, rot: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+func _make_cockpit() -> void:
+	cockpit_node = Node3D.new()
+	cam.add_child(cockpit_node)
+	var paint := _cp_mat(Color(0.62, 0.07, 0.06), 0, 0.28, 0.35)
+	var dash := _cp_mat(Color(0.05, 0.05, 0.06), 1, 0.7)
+	var trim := _cp_mat(Color(0.10, 0.10, 0.12), 1, 0.45)
+	var wheel_m := _cp_mat(Color(0.04, 0.04, 0.05), 2, 0.5)
+	var pil := _cp_mat(Color(0.05, 0.05, 0.06), 3, 0.7)
+	var glass := _cp_mat(Color(0.12, 0.16, 0.20), 3, 0.15, 0.6)
+	# Motorhaube (Lackfarbe des Autos) mit leichtem Gefälle nach vorn
+	_cp_box(cockpit_node, Vector3(2.0, 0.10, 2.0), Vector3(0, -0.36, -1.85), Vector3(-0.07, 0, 0), paint)
+	_cp_box(cockpit_node, Vector3(0.5, 0.02, 1.7), Vector3(0, -0.30, -1.85), Vector3(-0.07, 0, 0), _cp_mat(Color(0.45, 0.04, 0.04), 0, 0.3, 0.3))   # Mittelstreifen
+	# Armaturenbrett samt Hutze über den Instrumenten
+	_cp_box(cockpit_node, Vector3(2.5, 0.26, 0.55), Vector3(0, -0.50, -0.95), Vector3.ZERO, dash)
+	_cp_box(cockpit_node, Vector3(2.5, 0.05, 0.60), Vector3(0, -0.365, -0.95), Vector3(0.04, 0, 0), trim)
+	_cp_box(cockpit_node, Vector3(0.62, 0.20, 0.36), Vector3(0, -0.28, -0.60), Vector3.ZERO, dash)   # Hutze
+	# Lenkrad: Kranz aus Torus, zwei Speichen, dreht sich mit der Lenkung
+	var wheel_tilt := Node3D.new()
+	wheel_tilt.position = Vector3(0, -0.41, -0.60)
+	wheel_tilt.rotation = Vector3(1.13, 0, 0)   # Fläche zeigt zum Fahrer
+	cockpit_node.add_child(wheel_tilt)
+	cockpit_wheel = Node3D.new()
+	wheel_tilt.add_child(cockpit_wheel)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.165
+	tm.outer_radius = 0.215
+	tm.rings = 24
+	tm.ring_segments = 10
+	ring.mesh = tm
+	ring.material_override = wheel_m
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cockpit_wheel.add_child(ring)
+	_cp_box(cockpit_wheel, Vector3(0.36, 0.03, 0.045), Vector3.ZERO, Vector3.ZERO, wheel_m)
+	_cp_box(cockpit_wheel, Vector3(0.05, 0.03, 0.18), Vector3(0, 0, 0.09), Vector3.ZERO, wheel_m)
+	_cp_box(cockpit_wheel, Vector3(0.10, 0.04, 0.07), Vector3.ZERO, Vector3.ZERO, trim)   # Nabe
+	# Windschutzscheibe: Holme links und rechts, Dachkante oben, Innenspiegel
+	for sx in [-1.0, 1.0]:
+		_cp_box(cockpit_node, Vector3(0.09, 0.75, 0.10), Vector3(sx * 1.05, 0.10, -0.85), Vector3(0.45, 0, sx * 0.32), pil)
+	_cp_box(cockpit_node, Vector3(2.4, 0.10, 0.45), Vector3(0, 0.46, -0.50), Vector3(0.12, 0, 0), pil)
+	_cp_box(cockpit_node, Vector3(0.03, 0.10, 0.03), Vector3(0, 0.38, -0.55), Vector3.ZERO, trim)
+	_cp_box(cockpit_node, Vector3(0.36, 0.09, 0.04), Vector3(0, 0.31, -0.55), Vector3.ZERO, glass)
+	cockpit_node.visible = false
+
+
 const VIGNETTE_SHADER := """
 shader_type canvas_item;
 uniform float speed = 0.0;
@@ -1498,7 +1613,7 @@ func _input(event: InputEvent) -> void:
 		photo_mode = not photo_mode   # Test-Taste: Kamera kreist um das Auto
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_T and OS.is_debug_build():
 		toggle_showcase()   # Test-Taste: Bäume, Blumen usw. einzeln anschauen (Y = nächstes Objekt)
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_V and OS.is_debug_build():
+	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_F4 and OS.is_debug_build():
 		var vp := get_viewport()
 		vp.debug_draw = ((vp.debug_draw + 1) % 3) as Viewport.DebugDraw if vp.debug_draw != Viewport.DEBUG_DRAW_WIREFRAME else Viewport.DEBUG_DRAW_DISABLED   # Test-Taste: normal / unshaded / lighting
 		if vp.debug_draw == Viewport.DEBUG_DRAW_LIGHTING:
@@ -1544,6 +1659,9 @@ func _input(event: InputEvent) -> void:
 		get_tree().reload_current_scene()
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_C:
 		open_config()
+	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_V:
+		Gfx.cockpit = not Gfx.cockpit   # Fahrerraum / Verfolgerkamera
+		show_banner("COCKPIT" if Gfx.cockpit else "AUSSENKAMERA")
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_F3:
 		fps_label.visible = not fps_label.visible
 	var mb := event as InputEventMouseButton
@@ -1630,10 +1748,13 @@ func update_steering(delta: float) -> void:
 	player.rotation.y = yaw - slide_x * 0.06   # Heck bricht aus: Karosserie dreht stärker ein als die Fahrtrichtung
 	player.rotation.z = -yaw * 0.12   # Karosserie neigt sich nach außen
 
-	cam.position.x = lerpf(cam.position.x, player.position.x * 0.6, 6.0 * delta)
-	cam.position.y = lerpf(cam.position.y, 4.6 + air_y * 0.5, 6.0 * delta)
-	cam.look_at(Vector3(player.position.x * 0.8 + bend_at(20.0) * 0.5, 1.2 + rise_at(12.0) * 0.6 + air_y * 0.5, -10.0))
-	cam.rotation.x += atan(grade_at(0.0)) * 0.8   # Kamera kippt mit dem Hang: der Horizont wandert
+	if cockpit_on:
+		_cockpit_camera()
+	else:
+		cam.position.x = lerpf(cam.position.x, player.position.x * 0.6, 6.0 * delta)
+		cam.position.y = lerpf(cam.position.y, 4.6 + air_y * 0.5, 6.0 * delta)
+		cam.look_at(Vector3(player.position.x * 0.8 + bend_at(20.0) * 0.5, 1.2 + rise_at(12.0) * 0.6 + air_y * 0.5, -10.0))
+		cam.rotation.x += atan(grade_at(0.0)) * 0.8   # Kamera kippt mit dem Hang: der Horizont wandert
 	# Sichtfeld wächst mit dem Tempo (Geschwindigkeitsgefühl), beim Turbo noch mehr
 	var fov_target := 68.0 + 14.0 * clampf((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED), 0.0, 1.0)
 	if turbo_t > 0.0:
@@ -1685,6 +1806,7 @@ func _process(delta: float) -> void:
 		if cn.position.x > 600.0:
 			cn.position.x -= 1200.0
 	update_bomb_fx(delta)
+	_apply_view()
 	if in_menu:
 		return
 	if boom_t >= 0.0 and not game_over:

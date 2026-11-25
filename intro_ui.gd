@@ -99,6 +99,7 @@ func _draw() -> void:
 	var small: Array = [[["ESC"], "PAUSE"], [["M"], "TON"], [["N"], "MUSIK"]]
 	if endless:
 		small.append([["B"], "UMGEBUNG"])
+	small.append([["V"], "COCKPIT"])
 	small.append([["F11"], "VOLLBILD"])
 	_row(y, small, 32.0 * k, int(22.0 * k), GOLD, ha)
 

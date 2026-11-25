@@ -7,6 +7,7 @@ static var _cache := {}
 ## Umgebung: 0 = Wald und Berge, 1 = staubige Wüste. Wird in main.gd vor dem Aufbau gesetzt.
 static var biome := 1
 static var night := false   # Nachtvariante der jeweiligen Umgebung (Mond, Sterne, Scheinwerfer)
+static var cockpit := false  # Ansicht aus dem Fahrerraum statt Verfolgerkamera (Taste V)
 static var rain := false    # Regen in der jeweiligen Umgebung (grauer Himmel, nasse Straße, Regenstriche, Blitze)
 const Cfg := preload("res://cfg.gd")
 
