@@ -3190,6 +3190,7 @@ static func _chalet_node(rng: RandomNumberGenerator) -> Node3D:
 	var white := shared("chalet_white", Color(0.92, 0.90, 0.84), 0.0, 0.85)
 	var stone := shared("chalet_stone", Color(0.58, 0.56, 0.54), 0.0, 0.9)
 	var glassm := shared("chalet_glass", Color(0.12, 0.16, 0.22), 0.0, 0.3)
+	n.add_child(box(Vector3(6.7, 3.2, 5.3), stone, Vector3(0, -1.5, 0)))   # Sockel reicht tief, damit die Hütte am Hang nicht schwebt
 	n.add_child(box(Vector3(6.4, 1.8, 5.0), white, Vector3(0, 0.9, 0)))
 	n.add_child(box(Vector3(6.4, 1.8, 5.0), wood, Vector3(0, 2.7, 0)))
 	# Balkon vor dem Obergeschoss
@@ -3223,24 +3224,53 @@ static func _chalet_node(rng: RandomNumberGenerator) -> Node3D:
 	return n
 
 
-## Kuh: weiß mit schwarzen Flecken, rosa Maul.
+## Kuh: gerundeter Körper, Flecken, Kopf mit Hörnern und Ohren, Euter, Schwanz, Glocke.
 static func _cow_node(rng: RandomNumberGenerator) -> Node3D:
 	var n := Node3D.new()
 	var white := shared("cow_white", Color(0.94, 0.93, 0.90), 0.0, 0.9)
-	var black := shared("cow_black", Color(0.08, 0.08, 0.09), 0.0, 0.9)
+	var black := shared("cow_black", Color(0.09, 0.08, 0.08), 0.0, 0.9)
+	var brown := shared("cow_brown", Color(0.45, 0.27, 0.15), 0.0, 0.9)
 	var pink := shared("cow_pink", Color(0.90, 0.66, 0.66), 0.0, 0.9)
-	n.add_child(box(Vector3(1.9, 0.85, 0.75), white, Vector3(0, 1.05, 0)))
-	for k in 2:
-		n.add_child(box(Vector3(rng.randf_range(0.4, 0.8), 0.88, 0.78), black, Vector3(rng.randf_range(-0.6, 0.5), 1.06, 0)))
-	n.add_child(box(Vector3(0.55, 0.5, 0.5), white if rng.randf() < 0.5 else black, Vector3(1.12, 1.25, 0)))
-	n.add_child(box(Vector3(0.2, 0.3, 0.4), pink, Vector3(1.42, 1.13, 0)))
-	for lx in [-0.7, 0.7]:
-		for lz in [-0.25, 0.25]:
-			n.add_child(box(Vector3(0.16, 0.62, 0.16), white, Vector3(lx, 0.31, lz)))
-	n.add_child(box(Vector3(0.3, 0.15, 0.3), pink, Vector3(-0.3, 0.55, 0)))
-	n.add_child(box(Vector3(0.06, 0.6, 0.06), black, Vector3(-1.0, 1.0, 0)))
+	var horn := shared("cow_horn", Color(0.90, 0.86, 0.72), 0.0, 0.7)
+	var brass := shared("cow_bell", Color(0.85, 0.65, 0.18), 0.6, 0.4)
+	var patch: Material = brown if rng.randf() < 0.3 else black
+	var body := sphere(0.5, white, Vector3(0, 1.15, 0), 1.0, 14, 8)
+	body.scale = Vector3(1.9, 1.0, 0.85)
+	n.add_child(body)
+	for k in rng.randi_range(2, 3):
+		var sp := sphere(0.5, patch, Vector3(rng.randf_range(-0.55, 0.45), 1.15 + rng.randf_range(-0.03, 0.06), rng.randf_range(-0.04, 0.04)), 1.0, 10, 6)
+		sp.scale = Vector3(rng.randf_range(0.35, 0.8), 1.05, 0.9)
+		n.add_child(sp)
+	# Beine mit Hufen (reichen tief, damit sie am Hang nicht schweben)
+	for lx in [-0.65, 0.62]:
+		for lz in [-0.26, 0.26]:
+			n.add_child(cylinder(0.09, 0.065, 1.0, white, Vector3(lx, 0.4, lz), 8))
+			n.add_child(box(Vector3(0.14, 0.12, 0.14), black, Vector3(lx, -0.06, lz)))
+	# Kopf
+	var head := sphere(0.5, patch if rng.randf() < 0.5 else white, Vector3(1.12, 1.22, 0), 1.0, 12, 7)
+	head.scale = Vector3(0.62, 0.62, 0.52)
+	head.rotation.z = -0.35
+	n.add_child(head)
+	var snout := sphere(0.5, pink, Vector3(1.37, 1.05, 0), 1.0, 10, 6)
+	snout.scale = Vector3(0.3, 0.3, 0.42)
+	n.add_child(snout)
+	for ez in [-1.0, 1.0]:
+		var ear := box(Vector3(0.22, 0.07, 0.14), black, Vector3(1.0, 1.45, ez * 0.3))
+		ear.rotation.x = ez * 0.4
+		n.add_child(ear)
+		var hn := cylinder(0.01, 0.035, 0.2, horn, Vector3(1.02, 1.5, ez * 0.15), 6)
+		hn.rotation.x = ez * 0.5
+		n.add_child(hn)
+	var udder := sphere(0.5, pink, Vector3(-0.35, 0.62, 0), 1.0, 8, 5)
+	udder.scale = Vector3(0.38, 0.3, 0.4)
+	n.add_child(udder)
+	var tail := cylinder(0.025, 0.03, 0.75, black, Vector3(-0.98, 1.0, 0), 5)
+	tail.rotation.z = 0.15
+	n.add_child(tail)
+	var bell := cylinder(0.07, 0.09, 0.12, brass, Vector3(0.82, 0.88, 0), 8)
+	n.add_child(bell)
 	n.rotation.y = rng.randf() * TAU
-	n.scale = Vector3.ONE * rng.randf_range(1.0, 1.15)
+	n.scale = Vector3.ONE * rng.randf_range(1.0, 1.2)
 	return n
 
 
