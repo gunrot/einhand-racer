@@ -469,7 +469,7 @@ static func _half_profile(st: Array, y0: float = -1.0) -> Array:
 	var hs := maxf(dk - yb, 0.05)
 	if y0 < 0.0:
 		y0 = yb
-	var cl_top := y0 + maxf(dk - y0, 0.05) * 0.42 + 0.002   # Sockelband nach der ursprünglichen Höhe färben, nicht nach dem angehobenen Radlauf
+	var cl_top := maxf(y0 + maxf(dk - y0, 0.05) * 0.42 + 0.002, yb + hs * 0.42 + 0.002)   # Sockelband, am Radlauf als gleichmäßige dunkle Leiste um den Ausschnitt
 	var white := Color.WHITE
 	var glass := Color(0.05, 0.08, 0.13)
 	var under := Color(0.07, 0.07, 0.08)
@@ -869,6 +869,7 @@ static func build_car(kind: int, color: Color, stripes: bool = false, style: int
 	# Räder (drehen sich: Pivot-Knoten werden in main.gd gedreht)
 	var rubber := shared("rubber", Color(0.03, 0.03, 0.035), 0.0, 0.92)
 	var rim := shared("rim", Color(0.88, 0.89, 0.91), 0.2, 0.45)
+	var chrome_cap := shared("chrome", Color(0.80, 0.82, 0.86), 0.9, 0.22)
 	var wheels: Array = []
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
@@ -877,16 +878,20 @@ static func build_car(kind: int, color: Color, stripes: bool = false, style: int
 			var tire := cylinder(WHEEL_R, WHEEL_R, 0.25, rubber, Vector3.ZERO, 28)
 			tire.rotation.z = PI * 0.5
 			pivot.add_child(tire)
-			var hub := cylinder(0.19, 0.19, 0.26, rim, Vector3.ZERO, 20)
-			hub.rotation.z = PI * 0.5
-			pivot.add_child(hub)
-			var cap := cylinder(0.075, 0.075, 0.275, dark, Vector3.ZERO, 12)   # dunkle Radkappe
+			var lip := cylinder(0.205, 0.205, 0.256, rim, Vector3.ZERO, 24)   # Felgenhorn
+			lip.rotation.z = PI * 0.5
+			pivot.add_child(lip)
+			var dish := cylinder(0.172, 0.172, 0.262, dark, Vector3.ZERO, 24)   # dunkles Felgenbett zwischen den Speichen
+			dish.rotation.z = PI * 0.5
+			pivot.add_child(dish)
+			for sp in 5:
+				var an := float(sp) * TAU / 5.0
+				var spoke := box(Vector3(0.02, 0.04, 0.17), rim, Vector3(sx * 0.134, 0.095 * cos(an), 0.095 * sin(an)))
+				spoke.rotation.x = an - PI * 0.5   # Speiche zeigt von der Nabe nach außen
+				pivot.add_child(spoke)
+			var cap := cylinder(0.06, 0.06, 0.275, chrome_cap, Vector3.ZERO, 14)   # Nabenkappe
 			cap.rotation.z = PI * 0.5
 			pivot.add_child(cap)
-			for sp in 5:
-				var lug := box(Vector3(0.275, 0.05, 0.05), dark, Vector3.ZERO)   # Radmuttern, damit man die Drehung sieht
-				lug.position = Vector3(0, 0.12 * cos(float(sp) * TAU / 5.0), 0.12 * sin(float(sp) * TAU / 5.0))
-				pivot.add_child(lug)
 			car.add_child(pivot)
 			wheels.append(pivot)
 	car.set_meta("wheels", wheels)
