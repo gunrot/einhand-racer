@@ -1511,6 +1511,12 @@ func _menu_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	var fke := event as InputEventKey
+	if fke != null and fke.pressed and not fke.echo and fke.keycode == KEY_F11:
+		var win := get_window()   # Vollbild an/aus, auch im Menü und bei Pause/Game Over
+		win.mode = Window.MODE_WINDOWED if win.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		get_viewport().set_input_as_handled()
+		return
 	if in_menu:
 		_menu_input(event)
 		return
@@ -1576,9 +1582,6 @@ func _input(event: InputEvent) -> void:
 		open_config()
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_F3:
 		fps_label.visible = not fps_label.visible
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_F11:
-		var win := get_window()
-		win.mode = Window.MODE_WINDOWED if win.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 	var mb := event as InputEventMouseButton
 	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
 		pointer_down = mb.pressed

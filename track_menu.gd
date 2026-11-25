@@ -148,5 +148,5 @@ func _draw() -> void:
 			draw_circle(Vector2(r.position.x + 34.0 * k + 18.0 * k * float(d), r.position.y + ch - 8.0 * k), 5.0 * k, Color(1.0, 0.45, 0.15) if d < dn else Color(0.25, 0.22, 0.35))
 
 	var hy := y0 + (ch + gap) * float(items.size()) + 20.0 * k
-	_txt("↑ ↓ wählen    ← → Umgebung    T Tag/Nacht/Regen    Enter = Start    C = Einstellungen    R = Rekorde löschen", Vector2(0, hy), int(20 * k), Color(0.85, 0.9, 1.0), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+	_txt("↑ ↓ wählen    ← → Umgebung    T Tag/Nacht/Regen    Enter = Start    C = Einstellungen    R = Rekorde löschen    F11 = Vollbild", Vector2(0, hy), int(20 * k), Color(0.85, 0.9, 1.0), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	_txt("Auf der Strecke: Checkpoints geben Zeit, Stoppuhren auch. Kommst du vor Zeitablauf ins Ziel?", Vector2(0, hy + 32.0 * k), int(18 * k), Color(0.7, 0.75, 0.9), int(6 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)

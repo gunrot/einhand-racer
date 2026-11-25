@@ -109,6 +109,8 @@ func _input(event: InputEvent) -> void:
 	if not visible:
 		return
 	var ke := event as InputEventKey
+	if ke != null and ke.pressed and ke.keycode == KEY_F11:
+		return   # Vollbild-Taste darf durch
 	if ke != null and ke.pressed and not ke.echo:
 		var n := buttons.size()
 		var vp := get_viewport()
