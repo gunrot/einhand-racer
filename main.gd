@@ -33,6 +33,7 @@ var BOOM_TIME := 1.8        # so lange läuft die Explosion, bevor Game Over ers
 var CRASH_TIME := 0.9       # Dauer des Überschlags nach misslungener Landung
 var GRAVITY := 24.0         # Schwerkraft bei Sprüngen
 
+const HudLayer := preload("res://hud_layer.gd")
 const Cfg := preload("res://cfg.gd")
 const ConfigUI := preload("res://config_ui.gd")
 const Gfx := preload("res://gfx.gd")
@@ -52,12 +53,8 @@ const Records := preload("res://records.gd")
 const WeatherFx := preload("res://weather_fx.gd")
 const DebugTools := preload("res://debug_tools.gd")
 const GoodieType := Goodies.GoodieType
-const ArcadeHud := preload("res://hud.gd")
-const GameOverUI := preload("res://gameover_ui.gd")
-const IntroUI := preload("res://intro_ui.gd")
 const Cockpit := preload("res://cockpit.gd")
 const Tracks := preload("res://tracks.gd")
-const TrackMenu := preload("res://track_menu.gd")
 
 # ---------------------------------------------------------------- Zustand
 var rng := RandomNumberGenerator.new()
@@ -65,16 +62,10 @@ var player: Node3D
 var car_rig: RefCounted   # PlayerCar: hält Auto, Flammen und Schild
 var cam: Camera3D
 var shield_mesh: MeshInstance3D
-var hud: Label
-var hud_panel: PanelContainer
-var over_ui: Control   # Arcade-Anzeige für Spielende und Pause
-var arcade_hud: Control
-var vignette: ColorRect
 var clouds: Array = []
 var rain_p: AudioStreamPlayer
 var weather: RefCounted   # WeatherFx: Staub, Sandwehen/Schnee, Regen, Blitz
 var flames: Array = []
-var turbo_fx := 0.0
 var sfx: Dictionary = {}
 var sfx_pool: Array = []
 var sfx_i := 0
@@ -88,7 +79,6 @@ var eng_db := 0.0
 var cfg_ui: CanvasLayer = null
 var skid_vol := 0.0
 var turbo_vol := 0.0
-var msg: Label
 
 var world: RefCounted   # World: Straße, Umgebung, Schilder
 var course: Course   # Course: Kurven und Höhen der Strecke
@@ -112,20 +102,14 @@ var over_t := 0.0
 var boom_t := -1.0       # >= 0: Auto explodiert gerade (danach Game Over)
 var boom_light: OmniLight3D
 var fx: RefCounted   # Fx: Partikel- und Bombeneffekte
-var intro_t := 7.0   # so lange bleiben LOS! und der Steuerungshinweis (Sekunden)
-var intro_age := 0.0
-var intro_ui: Control
 var cockpit_on := false          # Ansicht aus dem Fahrerraum gerade aktiv
 var cockpit_node: Cockpit        # Fahrerraum (hängt an der Kamera, cockpit.gd)
-var intro_seen := [false, false, false]   # links, rechts, Gas schon einmal gedrückt?
-var intro_gone_t := -1.0                 # läuft, sobald alle drei benutzt wurden: Hinweis blendet aus
 
 # Strecken-Modus (vordefinierte Strecke mit Checkpoints, Zeitlimit und Ziel); trk = {} heißt Endlos
 var trk: Dictionary = {}
 var trk_starts := PackedFloat32Array()
 var trk_len := 0.0
 var in_menu := false
-var track_menu: Control
 var time_left := 0.0
 var run_time := 0.0
 var gates: Array = []
@@ -138,6 +122,7 @@ var time_pop := 0.0
 var time_pop_val := 0.0
 var last_tick := -1
 var last_half := -1
+var hud: CanvasLayer   # hud_layer.gd: alle Bildschirm-Anzeigen
 var combo_y0 := 14.0
 var cheated := false         # Debug-Sprung benutzt: Ergebnis wird nicht gespeichert
 
@@ -150,10 +135,6 @@ var hunter_t := 16.0
 var new_record_shown := false
 var debug: RefCounted   # DebugTools: Test-Tasten, Fotomodus, Objektschau (nur Debug-Build)
 var steer: Steering     # Steering: Lenkung, Schleudern, Fliehkraft
-var banner: Label
-var banner_t := 0.0
-var combo_label: Label
-var combo_bar: ColorRect
 
 var power: Powerups   # Powerups: Turbo, Schild, Doppelpunkte, Magnet, Zeitlupe, Geist, Unverletzlichkeit
 
@@ -162,8 +143,6 @@ var spawn_goodie_t := 3.0
 var spawn_ramp_t := 6.0
 
 var flight: Flight       # Flight: Höhe, Salto-Drehung und Landung
-var trick_msg := ""
-var trick_t := 0.0
 
 var pointer_down := false
 var pointer_x := 0.0
@@ -349,7 +328,13 @@ func _ready() -> void:
 	world.build_scenery()
 	_build_player()
 	_build_camera()
-	_build_hud()
+	hud = HudLayer.new()
+	add_child(hud)
+	hud.setup(self)
+	hud.over_ui.chosen.connect(_on_over_choice)
+	hud.track_menu.start_requested.connect(_start_track)
+	hud.track_menu.config_requested.connect(open_config)
+	hud.track_menu.mute_requested.connect(func(): AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0)))
 	best = Records.load_best()
 	if not trk.is_empty():
 		best = int(Tracks.load_result(trk["id"])["score"])
@@ -390,11 +375,6 @@ func _build_environment() -> void:
 ## Bei jedem Durchlauf erscheint ein Schild nur mit etwa 20 % Wahrscheinlichkeit und mit neuem Spruch:
 ## im Schnitt steht alle ~500 m eines am Rand.
 var SIGN_CHANCE := 0.20
-var fps_label: Label
-var fps_t := 0.0
-var fps_n := 0
-var fps_worst := 0.0
-var fps_hitches := 0
 
 
 func _build_player() -> void:
@@ -502,8 +482,7 @@ func _apply_view() -> void:
 	if cockpit_node == null:
 		_make_cockpit()
 	cockpit_node.visible = want
-	arcade_hud.hide_speedo = want
-	arcade_hud.cockpit = want
+	hud.set_cockpit(want)
 	weather.set_cockpit(want)
 	cam.cull_mask = 1048573 if want else 1048575
 	cam.near = 0.05 if want else 0.2
@@ -558,140 +537,6 @@ func _make_cockpit() -> void:
 	cockpit_node.build(Color(0.62, 0.07, 0.06))   # Lackfarbe des Spielerautos
 
 
-const VIGNETTE_SHADER := """
-shader_type canvas_item;
-uniform float speed = 0.0;
-uniform float turbo = 0.0;
-void fragment() {
-	vec2 uv = UV - 0.5;
-	uv.x *= 1.7;
-	float r = length(uv);
-	float vig = smoothstep(0.45, 1.05, r) * (0.12 + 0.22 * speed);
-	float a = atan(uv.y, uv.x);
-	float n = fract(sin(floor(a * 45.0) * 12.9898) * 43758.5453);
-	float streak = step(0.8, n) * smoothstep(0.30, 0.85, r) * turbo;
-	float flick = 0.65 + 0.35 * sin(TIME * 40.0 + n * 60.0);
-	float la = streak * 0.45 * flick;
-	vec3 col = mix(vec3(0.0), vec3(1.0, 0.9, 0.7), la / (la + vig + 0.0001));
-	COLOR = vec4(col, clamp(la + vig, 0.0, 1.0));
-}
-"""
-
-
-func _build_hud() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	weather.build_flash(layer)   # Blitzlicht bei Regen
-
-	# Vignette (dunkle Ränder) und Tempo-Linien beim Turbo
-	vignette = ColorRect.new()
-	vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var shader := Shader.new()
-	shader.code = VIGNETTE_SHADER
-	var shader_mat := ShaderMaterial.new()
-	shader_mat.shader = shader
-	vignette.material = shader_mat
-	layer.add_child(vignette)
-
-	var panel := PanelContainer.new()
-	panel.position = Vector2(14, 12)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.04, 0.05, 0.06, 0.62)
-	sb.set_corner_radius_all(3)
-	sb.border_color = Color(0.85, 0.22, 0.12, 0.95)
-	sb.border_width_left = 4
-	sb.content_margin_left = 16.0
-	sb.content_margin_right = 16.0
-	sb.content_margin_top = 8.0
-	sb.content_margin_bottom = 8.0
-	panel.add_theme_stylebox_override("panel", sb)
-	layer.add_child(panel)
-	hud_panel = panel
-	panel.visible = false   # nur noch am Spielende sichtbar; im Spiel zeichnet arcade_hud
-
-	arcade_hud = ArcadeHud.new()
-	layer.add_child(arcade_hud)
-	over_ui = GameOverUI.new()
-	layer.add_child(over_ui)
-	over_ui.chosen.connect(_on_over_choice)
-
-	hud = Label.new()
-	_style_label(hud, 24)
-	panel.add_child(hud)
-
-	# Bildraten-Anzeige (F3): FPS, längster Frame der letzten Sekunde und Zahl aller Ruckler (Frames über 33 ms) seit Start
-	fps_label = Label.new()
-	layer.add_child(fps_label)
-	fps_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	fps_label.offset_left = 16.0
-	fps_label.offset_top = -48.0
-	fps_label.offset_right = 700.0
-	fps_label.offset_bottom = -12.0
-	_style_label(fps_label, 20)
-	fps_label.visible = false
-
-	msg = Label.new()
-	layer.add_child(msg)
-	msg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	msg.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_style_label(msg, 36)
-
-	# Banner für Treffer/Ereignisse (oben Mitte) und Kombo-Anzeige (oben rechts)
-	banner = Label.new()
-	layer.add_child(banner)
-	banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	banner.offset_top = 150.0
-	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_label(banner, 52)
-	banner.add_theme_constant_override("outline_size", 12)
-	banner.add_theme_color_override("font_outline_color", Color(0.25, 0.05, 0.02))
-	banner.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
-	banner.visible = false
-
-	# Startanzeige im Arcade-Stil: LOS! und Steuerung als Tastenkappen (intro_ui.gd)
-	intro_ui = IntroUI.new()
-	layer.add_child(intro_ui)
-
-	combo_label = Label.new()
-	layer.add_child(combo_label)
-	combo_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	combo_label.offset_left = -330.0
-	combo_label.offset_right = -22.0
-	combo_label.offset_top = combo_y0
-	combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_style_label(combo_label, 56)
-	combo_label.add_theme_constant_override("outline_size", 11)
-	combo_label.add_theme_color_override("font_outline_color", Color(0.25, 0.05, 0.02))
-	combo_label.add_theme_color_override("font_color", Color(1.0, 0.62, 0.15))
-	combo_label.visible = false
-	combo_bar = ColorRect.new()
-	combo_bar.color = Color(1.0, 0.62, 0.15, 0.9)
-	combo_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(combo_bar)
-	combo_bar.visible = false
-
-	track_menu = TrackMenu.new()
-	layer.add_child(track_menu)
-	track_menu.setup()
-	track_menu.sel = clampi(Tracks.current + 1, 0, track_menu.items.size() - 1)
-	track_menu.set_env(Gfx.biome, Gfx.night, Gfx.rain)
-	track_menu.visible = in_menu
-	track_menu.start_requested.connect(_start_track)
-	track_menu.config_requested.connect(open_config)
-	track_menu.mute_requested.connect(func(): AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0)))
-	arcade_hud.visible = not in_menu
-
-
-func _style_label(l: Label, font_size: int) -> void:
-	l.add_theme_font_size_override("font_size", font_size)
-	l.add_theme_color_override("font_color", Color.WHITE)
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
-	l.add_theme_constant_override("outline_size", 4)
-
-
 # ---------------------------------------------------------------- Einstellungen
 func open_config() -> void:
 	if cfg_ui != null:
@@ -722,13 +567,12 @@ func _on_cfg_apply() -> void:
 func open_pause() -> void:
 	pointer_down = false
 	get_tree().paused = true
-	intro_ui.visible = false
-	over_ui.open_pause()
+	hud.open_pause()
 
 
 ## Auswahl in der Arcade-Anzeige (Pause oder Spielende).
 func _on_over_choice(id: String) -> void:
-	over_ui.close()
+	hud.over_ui.close()
 	get_tree().paused = false
 	pointer_down = false
 	match id:
@@ -750,9 +594,9 @@ func _start_track(i: int) -> void:
 		Gfx.night = bool(Tracks.LIST[Tracks.current].get("night", false))
 		Gfx.rain = bool(Tracks.LIST[Tracks.current].get("rain", false))
 	else:   # Endlos: gewählte Umgebung
-		Gfx.biome = track_menu.env_biome()
-		Gfx.night = track_menu.env_night()
-		Gfx.rain = track_menu.env_rain()
+		Gfx.biome = hud.track_menu.env_biome()
+		Gfx.night = hud.track_menu.env_night()
+		Gfx.rain = hud.track_menu.env_rain()
 	get_tree().reload_current_scene()
 
 
@@ -764,7 +608,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if in_menu:
-		track_menu.handle_input(event)
+		hud.track_menu.handle_input(event)
 		return
 	var ke := event as InputEventKey
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_M:
@@ -793,7 +637,7 @@ func _input(event: InputEvent) -> void:
 		Gfx.cockpit = not Gfx.cockpit   # Fahrerraum / Verfolgerkamera
 		show_banner("COCKPIT" if Gfx.cockpit else "AUSSENKAMERA")
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_F3:
-		fps_label.visible = not fps_label.visible
+		hud.toggle_fps()
 	var mb := event as InputEventMouseButton
 	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
 		pointer_down = mb.pressed
@@ -856,22 +700,8 @@ func update_steering(delta: float) -> void:
 	debug.update_camera(delta)
 
 # ---------------------------------------------------------------- Spiel-Schleife
-func _update_fps(delta: float) -> void:
-	fps_t += delta
-	fps_n += 1
-	fps_worst = maxf(fps_worst, delta)
-	if delta > 0.033:
-		fps_hitches += 1
-	if fps_t >= 1.0:
-		if fps_label.visible:
-			fps_label.text = "Qualität: %s   %d FPS   längster Frame %.0f ms   Ruckler gesamt: %d" % [Cfg.active["quality"], roundi(float(fps_n) / fps_t), fps_worst * 1000.0, fps_hitches]
-		fps_t = 0.0
-		fps_n = 0
-		fps_worst = 0.0
-
-
 func _process(delta: float) -> void:
-	_update_fps(delta)
+	hud.update_fps(delta)
 	delta = minf(delta, 0.03)   # bei Rucklern nicht durch Gegner hindurchspringen
 	for c in clouds:
 		var cn: Node3D = c
@@ -931,7 +761,7 @@ func _process(delta: float) -> void:
 	update_air(delta)
 	goodies.update(delta)
 	spawn(delta)
-	update_hud(delta)
+	hud.update(delta)
 	if finishing:
 		finish_t += delta
 		if finish_t > 3.4:
@@ -1065,8 +895,7 @@ func award(points: int, label: String = "") -> void:
 
 
 func show_banner(text: String) -> void:
-	banner.text = text
-	banner_t = 1.8
+	hud.show_banner(text)
 
 
 func hunter_contact(e: Traffic.Enemy, dx: float) -> void:
@@ -1252,8 +1081,7 @@ func land_flip() -> void:
 
 
 func show_msg(text: String) -> void:
-	trick_msg = text
-	trick_t = 2.0
+	hud.show_msg(text)
 
 
 ## Schwierigkeit entlang der Strecke (0 = leicht, über 1 = sehr schwer).
@@ -1311,105 +1139,6 @@ func _rr(a: String, b: String) -> float:
 
 
 # ---------------------------------------------------------------- HUD / Ende
-func update_hud(delta: float) -> void:
-	var pedal := "GAS" if throttle > 0.0 else ("BREMSE" if throttle < 0.0 else "")
-	if flight.airborne:
-		pedal = "SPRUNG!"
-	var g := course.grade_at(0.0)
-	if g > 0.05:
-		pedal += "  BERGAUF"
-	elif g < -0.05:
-		pedal += "  BERGAB"
-	if score > best and best > 0 and not new_record_shown:
-		new_record_shown = true
-		show_banner("NEUER REKORD!")
-		play_sfx("salto", -2.0)
-	var t := "PUNKTE %d    REKORD %d    LEBEN %d/%d    %d km/h    %s" % [score, maxi(best, score), maxi(health, 0), MAX_HEALTH, int(cur_speed * 1.6), pedal]
-	update_motivation(delta)
-	turbo_fx = move_toward(turbo_fx, 1.0 if power.turbo > 0.0 else 0.0, 4.0 * delta)
-	var vm := vignette.material as ShaderMaterial
-	vm.set_shader_parameter("speed", clampf((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED), 0.0, 1.0))
-	vm.set_shader_parameter("turbo", turbo_fx)
-	if trick_t > 0.0:
-		trick_t -= delta
-		t += "\n" + trick_msg
-	t += power.status_text()
-	hud.text = t
-	arcade_hud.score = score
-	arcade_hud.best = best
-	arcade_hud.record_flash = new_record_shown
-	arcade_hud.health = maxi(health, 0)
-	arcade_hud.max_health = MAX_HEALTH
-	arcade_hud.kmh = cur_speed * 1.6
-	arcade_hud.kmh_max = MAX_SPEED * 1.6
-	arcade_hud.pedal = pedal
-	arcade_hud.turbo_on = power.turbo > 0.0
-	arcade_hud.trick = trick_msg if trick_t > 0.0 else ""
-	arcade_hud.trick_a = trick_t
-	arcade_hud.safe_t = power.safe_time()
-	arcade_hud.track = not trk.is_empty()
-	if arcade_hud.track:
-		arcade_hud.time_left = time_left
-		arcade_hud.progress = clampf(distance / trk_len, 0.0, 1.0)
-		arcade_hud.marks = cp_marks
-		arcade_hud.marks_done = cp_done
-		arcade_hud.sect = cp_done + 1
-		arcade_hud.sect_n = cp_marks.size() + 1
-		arcade_hud.diff = track_diff()
-		arcade_hud.track_name = str(trk["name"])
-		arcade_hud.pop_a = time_pop
-		arcade_hud.pop_v = time_pop_val
-		if time_pop > 0.0:
-			time_pop -= delta
-	arcade_hud.powers = power.bars()
-	arcade_hud.queue_redraw()
-
-	if intro_t > 0.0:
-		intro_t -= delta
-		intro_age += delta
-		msg.text = ""
-		intro_ui.visible = not game_over
-		intro_ui.age = intro_age
-		# Steuerhinweis ausblenden, sobald links, rechts und Gas einmal benutzt wurden
-		var vw := get_viewport().get_visible_rect().size.x
-		if Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A) or Input.get_joy_axis(0, JOY_AXIS_LEFT_X) < -0.4 or (pointer_down and pointer_x < vw * 0.4):
-			intro_seen[0] = true
-		if Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D) or Input.get_joy_axis(0, JOY_AXIS_LEFT_X) > 0.4 or (pointer_down and pointer_x > vw * 0.6):
-			intro_seen[1] = true
-		if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) or pointer_down:
-			intro_seen[2] = true
-		if intro_gone_t < 0.0 and intro_seen[0] and intro_seen[1] and intro_seen[2]:
-			intro_gone_t = 0.0
-		var gone := 1.0
-		if intro_gone_t >= 0.0:
-			intro_gone_t += delta
-			gone = clampf(1.0 - intro_gone_t / 0.4, 0.0, 1.0)
-		intro_ui.fade = minf(clampf(intro_t / 1.2, 0.0, 1.0), gone)
-		intro_ui.endless = trk.is_empty()   # B (Umgebung wechseln) gibt es nur im Endlos-Modus
-	else:
-		intro_ui.visible = false
-		msg.text = ""
-
-
-func update_motivation(delta: float) -> void:
-	combo.update(delta)
-	if banner_t > 0.0:
-		banner_t -= delta
-	banner.visible = banner_t > 0.0 and not game_over
-	var pop := 1.0 + clampf(banner_t - 1.5, 0.0, 0.3) * 1.2
-	banner.pivot_offset = banner.size * 0.5
-	banner.scale = Vector2(pop, pop)
-	var show_combo := combo.active() and not game_over
-	combo_label.visible = show_combo
-	combo_bar.visible = show_combo
-	if show_combo:
-		combo_label.text = "KOMBO ×%d" % combo.multiplier()
-		var vs := get_viewport().get_visible_rect().size
-		var w := 250.0 * combo.fraction()
-		combo_bar.position = Vector2(vs.x - 22.0 - w, combo_y0 + 78.0)
-		combo_bar.size = Vector2(w, 10.0)
-
-
 ## Letztes Leben verloren: erst explodiert das Auto, dann kommt Game Over.
 func end_game() -> void:
 	weather.stop_trail()
@@ -1431,10 +1160,7 @@ func explode() -> void:
 		(f as CPUParticles3D).restart()
 		(f as CPUParticles3D).emitting = false
 	power.turbo = 0.0
-	turbo_fx = 0.0
-	var vm := vignette.material as ShaderMaterial
-	vm.set_shader_parameter("turbo", 0.0)
-	vm.set_shader_parameter("speed", 0.0)
+	hud.reset_vignette()
 	player.visible = false
 	var origin := player.position + Vector3(0.0, 0.8, 0.0)
 	fx.car_explosion(origin)
@@ -1452,7 +1178,6 @@ func show_game_over() -> void:
 	game_over = true
 	silence_loops()   # Motor, Wind, Quietschen, Turbo aus: update_audio läuft nach dem Ende nicht mehr
 	over_t = 0.0
-	hud.text = "Punkte %d" % score
 	var record := score > best
 	var title := "GAME OVER"
 	var sub := ""
@@ -1494,10 +1219,4 @@ func show_game_over() -> void:
 			Records.save_best(best)
 		rank = Records.rank_title(score)
 		rows = [["Gefahren", "%d m" % int(distance)], ["Gegner abgeschossen", str(kills)], ["Abschnitt", str(level)], ["Rekord", str(best)]]
-	banner.visible = false
-	combo_label.visible = false
-	combo_bar.visible = false
-	arcade_hud.visible = false
-	hud_panel.visible = false
-	intro_ui.visible = false
-	over_ui.open_result(title, sub, score, record, rank, rows, stars, extra, good)
+	hud.show_result(title, sub, score, record, rank, rows, stars, extra, good)

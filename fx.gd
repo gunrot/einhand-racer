@@ -193,7 +193,7 @@ func bomb_wave() -> void:
 	fl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fl.color = Color(1.0, 0.95, 0.8, 0.9)
-	host.vignette.get_parent().add_child(fl)
+	host.hud.add_child(fl)
 	var tf: Tween = host.create_tween()
 	tf.tween_property(fl, "color:a", 0.0, 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	tf.tween_callback(fl.queue_free)
@@ -348,7 +348,7 @@ func car_explosion(origin: Vector3) -> void:
 	boom_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	boom_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boom_flash.color = Color(1.0, 0.85, 0.55, 0.55)
-	host.vignette.get_parent().add_child(boom_flash)
+	host.hud.add_child(boom_flash)
 	host.boom_light.position = origin + Vector3(0.0, 1.5, 0.0)
 	host.boom_light.omni_range = 45.0
 	host.boom_light.light_energy = 30.0
