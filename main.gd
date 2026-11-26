@@ -49,6 +49,7 @@ const World := preload("res://world.gd")
 const Course := preload("res://course.gd")
 const Combo := preload("res://combo.gd")
 const Flight := preload("res://flight.gd")
+const Steering := preload("res://steering.gd")
 const GoodieType := Goodies.GoodieType
 const ArcadeHud := preload("res://hud.gd")
 const GameOverUI := preload("res://gameover_ui.gd")
@@ -165,10 +166,7 @@ var show_items: Array = []   # Test: einzelne Landschaftsobjekte zum Anschauen
 var show_idx := 0
 var show_a := 0.0
 var photo_a := 0.0
-var slide_x := 0.0      # Schleudern: zusätzliche seitliche Geschwindigkeit (m/s)
-var steer_in := 0.0     # geglätteter Lenkeingang -1..1 (Tasten/Stick)
-var lateral_v := 0.0     # seitliche Geschwindigkeit durch eigenes Lenken
-var hit_kick := 0.0      # seitlicher Stoß durch einen Rammer
+var steer: Steering     # Steering: Lenkung, Schleudern, Fliehkraft
 var banner: Label
 var banner_t := 0.0
 var combo_label: Label
@@ -195,7 +193,6 @@ var trick_t := 0.0
 var ground_y := 0.0      # Höhe der Rampe unter dem Auto (0 = normale Straße)
 var ramp_pitch := 0.0
 
-var yaw := 0.0
 var pointer_down := false
 var pointer_x := 0.0
 var pointer_y := 0.0
@@ -397,6 +394,19 @@ func _load_cfg() -> void:
 	cur_speed = BASE_SPEED
 	health = MAX_HEALTH
 	hunter_t = Cfg.f("hunter_first")
+	steer.max_yaw = MAX_YAW
+	steer.yaw_rate = YAW_RATE
+	steer.push_factor = PUSH_FACTOR
+	steer.min_speed = MIN_SPEED
+	steer.max_speed = MAX_SPEED
+	steer.steer_rise = Cfg.f("steer_rise")
+	steer.steer_return = Cfg.f("steer_return")
+	steer.steer_damp = Cfg.f("steer_damp")
+	steer.lateral_gain = Cfg.f("lateral_gain")
+	steer.slide_amount = Cfg.f("slide_amount")
+	steer.slide_kmh = Cfg.f("slide_kmh")
+	steer.pointer_gain = Cfg.f("pointer_gain")
+	steer.limit = ROAD_HALF - CAR_W * 0.5 - 0.2
 	AudioServer.set_bus_volume_db(0, Cfg.f("master_db"))
 
 
@@ -498,6 +508,7 @@ func _ready() -> void:
 	course = Course.new()
 	combo = Combo.new()
 	flight = Flight.new()
+	steer = Steering.new()
 	Engine.time_scale = 1.0   # falls ein Neustart in der Zeitlupe passiert
 	_load_cfg()
 	_setup_track()
@@ -627,8 +638,8 @@ func update_audio(delta: float) -> void:
 	if speed > 45.0 and not flight.airborne:
 		if throttle < 0.0:
 			skid_target = 0.7
-		skid_target = maxf(skid_target, clampf((absf(sin(yaw)) - 0.25) * 3.0, 0.0, 0.6))
-		skid_target = maxf(skid_target, clampf(absf(slide_x) / 5.0, 0.0, 0.9))
+		skid_target = maxf(skid_target, clampf((absf(sin(steer.yaw)) - 0.25) * 3.0, 0.0, 0.6))
+		skid_target = maxf(skid_target, clampf(absf(steer.slide_x) / 5.0, 0.0, 0.9))
 	skid_vol = move_toward(skid_vol, skid_target, 4.0 * delta)
 	skid_p.volume_db = linear_to_db(maxf(skid_vol, 0.0001)) - 8.0
 	turbo_vol = move_toward(turbo_vol, 1.0 if turbo_t > 0.0 else 0.0, 3.0 * delta)
@@ -714,7 +725,7 @@ func _cockpit_camera() -> void:
 	cam.rotation.x += cp_pitch
 	cp_roll = lerpf(cp_roll, player.rotation.z * 0.2, k)
 	cam.rotation.z = cp_roll
-	cockpit_node.update_state(cur_speed * 1.6, MAX_SPEED * 1.6, yaw / maxf(MAX_YAW, 0.01), Gfx.night or Gfx.rain)
+	cockpit_node.update_state(cur_speed * 1.6, MAX_SPEED * 1.6, steer.yaw / maxf(MAX_YAW, 0.01), Gfx.night or Gfx.rain)
 
 
 func _make_cockpit() -> void:
@@ -1065,7 +1076,8 @@ func _notification(what: int) -> void:
 		pointer_down = false
 
 
-func update_steering(delta: float) -> void:
+## Lenkeingang -1..1 aus Tasten, Gamepad-Stick und Steuerkreuz.
+func read_steer_dir() -> float:
 	var dir := 0.0
 	if Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A):
 		dir -= 1.0
@@ -1079,57 +1091,19 @@ func update_steering(delta: float) -> void:
 		dir -= 1.0
 	if Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT):
 		dir += 1.0
-	dir = clampf(dir, -1.0, 1.0)
-	# Weicher Lenkeingang: baut sich auf und geht nach dem Loslassen zügig zurück.
-	var rate := Cfg.f("steer_rise") if absf(dir) > absf(steer_in) or signf(dir) != signf(steer_in) and dir != 0.0 else Cfg.f("steer_return")
-	steer_in = move_toward(steer_in, dir, rate * delta)
-	# Bei hohem Tempo schlägt das Auto weniger scharf ein.
-	var sp := clampf((cur_speed - MIN_SPEED) / (MAX_SPEED * 1.5 - MIN_SPEED), 0.0, 1.0)
-	var yaw_max := MAX_YAW * (1.0 - Cfg.f("steer_damp") * sp)
+	return clampf(dir, -1.0, 1.0)
 
-	var limit := ROAD_HALF - CAR_W * 0.5 - 0.2
 
-	# Gewünschte Fahrtrichtung (Gierwinkel): Das Auto schlägt ein und fährt schräg,
-	# statt seitlich zu rutschen. Ohne Eingabe richtet es sich wieder gerade aus.
-	var yaw_target := 0.0
-	if dir != 0.0 or absf(steer_in) > 0.001:
-		yaw_target = -steer_in * yaw_max
-	elif pointer_down:
-		var w := get_viewport().get_visible_rect().size.x
-		var wanted_x := (pointer_x / w * 2.0 - 1.0) * limit
-		yaw_target = clampf((player.position.x - wanted_x) * Cfg.f("pointer_gain"), -yaw_max, yaw_max)
-	yaw = move_toward(yaw, yaw_target, YAW_RATE * delta)
-
-	# Seitliche Geschwindigkeit entsteht aus Tempo und Fahrtrichtung.
-	var control := 0.7 if flight.airborne else 1.0   # in der Luft eingeschränkt lenkbar
-	var lateral := -sin(yaw) * (cur_speed * 0.2 + 14.0) * control * Cfg.f("lateral_gain")
-	# Schleudern: Lenkt man bei hohem Tempo zu hart ein, bricht das Heck aus. Das Auto rutscht
-	# weiter zur Seite, auch nachdem man losgelassen hat, und verliert Tempo.
-	var spf := clampf((cur_speed * 1.6 - Cfg.f("slide_kmh")) / 50.0, 0.0, 1.0)
-	var hard := clampf((absf(yaw) / MAX_YAW - 0.6) / 0.4, 0.0, 1.0)
-	var slide_target := -signf(yaw) * hard * spf * Cfg.f("slide_amount") * 9.0
-	if flight.airborne:
-		slide_target = 0.0
-	var slide_rate := 40.0 if absf(slide_target) > absf(slide_x) else 10.0
-	slide_x = move_toward(slide_x, slide_target, slide_rate * delta)
-	lateral += slide_x * control
-	if absf(slide_x) > 0.5:
-		speed = maxf(MIN_SPEED, speed - absf(slide_x) * 1.2 * delta)
-	# Fliehkraft: in einer Rechtskurve drückt es das Auto nach links (und umgekehrt).
-	lateral += -course.curvature(distance) * cur_speed * PUSH_FACTOR
-	lateral_v = lateral
-	hit_kick = move_toward(hit_kick, 0.0, 70.0 * delta)
-	var new_x := player.position.x + (lateral + hit_kick) * delta
-	if absf(new_x) > limit:
-		var wall := signf(new_x)
-		new_x = wall * limit
-		# Nur ausrichten, wenn die Lenkung in die Wand drückt. Lenkt man davon weg
-		# (z. B. gegen die Fliehkraft), darf der Einschlag nicht gebremst werden.
-		if -sin(yaw) * wall > 0.0:
-			yaw = move_toward(yaw, 0.0, YAW_RATE * delta)
-	player.position.x = new_x
-	player.rotation.y = yaw - slide_x * 0.06   # Heck bricht aus: Karosserie dreht stärker ein als die Fahrtrichtung
-	player.rotation.z = -yaw * 0.12   # Karosserie neigt sich nach außen
+func update_steering(delta: float) -> void:
+	var pointer_norm := NAN   # Maus/Finger: gewünschte Seitenposition -1..1
+	if pointer_down:
+		pointer_norm = pointer_x / get_viewport().get_visible_rect().size.x * 2.0 - 1.0
+	steer.step(delta, read_steer_dir(), cur_speed, player.position.x, flight.airborne, course.curvature(distance), pointer_norm)
+	if steer.speed_drag > 0.0:
+		speed = maxf(MIN_SPEED, speed - steer.speed_drag)
+	player.position.x = steer.x
+	player.rotation.y = steer.body_yaw()
+	player.rotation.z = steer.body_roll()
 
 	if cockpit_on:
 		_cockpit_camera()
@@ -1443,7 +1417,7 @@ func hunter_contact(e: Traffic.Enemy, dx: float) -> void:
 	var toward := signf(e.x - player.position.x)   # Richtung vom Spieler zum Jäger
 	if toward == 0.0:
 		toward = e.side
-	var push := lateral_v * toward                  # >0: der Spieler lenkt in den Jäger hinein
+	var push := steer.lateral_v * toward                  # >0: der Spieler lenkt in den Jäger hinein
 	if push > 5.0 or turbo_t > 0.0:
 		kills += 1
 		award(150, "JÄGER ABGESCHOSSEN!")
@@ -1459,7 +1433,7 @@ func hunter_contact(e: Traffic.Enemy, dx: float) -> void:
 		health -= 1
 		combo.reset()
 		invuln = Cfg.f("invuln_time")
-		hit_kick = -toward * 17.0
+		steer.hit_kick = -toward * 17.0
 		e.phase = 2
 		play_sfx("crash", 0.0, rng.randf_range(0.9, 1.0))
 		show_banner("GERAMMT!")
