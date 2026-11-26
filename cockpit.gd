@@ -291,7 +291,6 @@ func build(paint_color: Color) -> void:
 				_box_in(vn, Vector3(0.095, 0.006, 0.010), metal_m, Vector3(0, 0.019, k))
 	# Zierleisten: Chromkante an der Armaturenbrettvorderkante, roter Akzentstrich
 	# rote Ziernaht auf dem Armaturenbrett
-	_box(Vector3(2.3, 0.004, 0.012), _surf(Color(0.85, 0.08, 0.05), 2, 0.5), Vector3(0, -0.5345, -0.95), Vector3(0.15, 0, 0))
 	# Türverkleidungen mit Griffleiste, damit an den unteren Ecken nichts durchscheint
 	for sx in [-1.0, 1.0]:
 		_box(Vector3(0.16, 0.70, 1.30), dash_m, Vector3(sx * 1.45, -0.72, -0.55), Vector3(0, 0, sx * 0.18))
@@ -346,7 +345,6 @@ func build(paint_color: Color) -> void:
 		_box(Vector3(0.20, 0.06, 1.35), dash_top, Vector3(sx * 1.30, -0.44, -0.58), Vector3(0, 0, sx * 0.10))
 		_box(Vector3(0.012, 0.012, 1.35), metal_m, Vector3(sx * 1.205, -0.405, -0.58), Vector3(0, 0, sx * 0.10))
 	# 12-Uhr-Markierung am Kranz
-	_box_in(wheel, Vector3(0.025, 0.03, 0.03), accent_m, Vector3(0, 0, -0.195))
 	# A-Holme mit Zierleiste und Dachkante
 	for sx in [-1.0, 1.0]:
 		_box(Vector3(0.04, 0.88, 0.05), pillar_m, Vector3(sx * 1.14, 0.05, -0.85), Vector3(0.45, 0, sx * 0.27))
