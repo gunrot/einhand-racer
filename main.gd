@@ -1787,12 +1787,12 @@ func _process(delta: float) -> void:
 		if time_left < 10.0 and tk != last_tick and tk > 0:
 			last_tick = tk
 			if tk > 3:
-				play_sfx("tick", -2.0, 1.0 + float(10 - tk) * 0.035)   # wird mit jeder Sekunde höher
+				play_sfx("tick", -2.0, 1.0 + float(10 - tk) * 0.05)   # wird mit jeder Sekunde höher
 		if time_left <= 3.0 and time_left > 0.0:
 			var hk := int(ceil(time_left * 2.0))   # ab 3 s alle halbe Sekunde ein Doppelpiep
 			if hk != last_half:
 				last_half = hk
-				play_sfx("alarm", 1.0, 1.0 + float(6 - hk) * 0.02)
+				play_sfx("alarm", 1.0, 1.0 + float(6 - hk) * 0.04)
 		if time_left <= 0.0:
 			time_left = 0.0
 			end_kind = "time"
@@ -3365,6 +3365,7 @@ func update_boom(delta: float) -> void:
 
 func show_game_over() -> void:
 	game_over = true
+	silence_loops()   # Motor, Wind, Quietschen, Turbo aus: update_audio läuft nach dem Ende nicht mehr
 	over_t = 0.0
 	hud.text = "Punkte %d" % score
 	var record := score > best
