@@ -49,6 +49,7 @@ const Sfx := preload("res://audio.gd")
 const ArcadeHud := preload("res://hud.gd")
 const GameOverUI := preload("res://gameover_ui.gd")
 const IntroUI := preload("res://intro_ui.gd")
+const Cockpit := preload("res://cockpit.gd")
 const Tracks := preload("res://tracks.gd")
 const TrackMenu := preload("res://track_menu.gd")
 
@@ -161,8 +162,7 @@ var intro_t := 7.0   # so lange bleiben LOS! und der Steuerungshinweis (Sekunden
 var intro_age := 0.0
 var intro_ui: Control
 var cockpit_on := false          # Ansicht aus dem Fahrerraum gerade aktiv
-var cockpit_node: Node3D         # Armaturenbrett, Haube, Holme, Lenkrad (hängt an der Kamera)
-var cockpit_wheel: Node3D        # dreht sich mit der Lenkung
+var cockpit_node: Cockpit        # Fahrerraum (hängt an der Kamera, cockpit.gd)
 var intro_seen := [false, false, false]   # links, rechts, Gas schon einmal gedrückt?
 var intro_gone_t := -1.0                 # läuft, sobald alle drei benutzt wurden: Hinweis blendet aus
 
@@ -1270,75 +1270,13 @@ func _cockpit_camera() -> void:
 	cam.look_at(tgt)
 	cam.rotation.x += atan(grade_at(0.0)) * 0.8
 	cam.rotation.z = player.rotation.z * 0.8
-	if cockpit_wheel != null:
-		cockpit_wheel.rotation.y = lerpf(cockpit_wheel.rotation.y, yaw / maxf(MAX_YAW, 0.01) * 1.3, 0.35)
-
-
-func _cp_mat(color: Color, prio: int, rough: float = 0.6, metal: float = 0.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = rough
-	m.metallic = metal
-	m.no_depth_test = true    # Fahrerraum liegt immer über der Welt (nichts ragt durch die Haube)
-	m.render_priority = prio  # feste Reihenfolge: Haube, Armaturenbrett, Lenkrad, Holme
-	return m
-
-
-func _cp_box(parent: Node3D, size: Vector3, pos: Vector3, rot: Vector3, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.position = pos
-	mi.rotation = rot
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
-	return mi
+	cockpit_node.update_state(cur_speed * 1.6, MAX_SPEED * 1.6, yaw / maxf(MAX_YAW, 0.01), Gfx.night or Gfx.rain)
 
 
 func _make_cockpit() -> void:
-	cockpit_node = Node3D.new()
+	cockpit_node = Cockpit.new()
 	cam.add_child(cockpit_node)
-	var paint := _cp_mat(Color(0.60, 0.05, 0.04), 0, 0.28, 0.15)
-	var dash := _cp_mat(Color(0.05, 0.05, 0.06), 1, 0.7)
-	var trim := _cp_mat(Color(0.10, 0.10, 0.12), 1, 0.45)
-	var wheel_m := _cp_mat(Color(0.04, 0.04, 0.05), 2, 0.5)
-	var pil := _cp_mat(Color(0.05, 0.05, 0.06), 3, 0.7)
-	var glass := _cp_mat(Color(0.12, 0.16, 0.20), 3, 0.15, 0.6)
-	# Motorhaube (Lackfarbe des Autos): massiver Block ab der Wagenspitze der Scheibe, fällt nach vorn leicht ab
-	_cp_box(cockpit_node, Vector3(1.9, 0.5, 1.9), Vector3(0, -0.75, -2.0), Vector3(-0.05, 0, 0), paint)
-	# Armaturenbrett samt Hutze über den Instrumenten
-	_cp_box(cockpit_node, Vector3(2.5, 0.22, 0.60), Vector3(0, -0.67, -0.95), Vector3.ZERO, dash)
-	_cp_box(cockpit_node, Vector3(2.5, 0.04, 0.62), Vector3(0, -0.555, -0.95), Vector3(0.04, 0, 0), trim)
-	_cp_box(cockpit_node, Vector3(0.62, 0.14, 0.32), Vector3(0, -0.48, -0.72), Vector3.ZERO, dash)   # Hutze
-	# Lenkrad: Kranz aus Torus, zwei Speichen, dreht sich mit der Lenkung
-	var wheel_tilt := Node3D.new()
-	wheel_tilt.position = Vector3(0, -0.50, -0.60)
-	wheel_tilt.rotation = Vector3(1.13, 0, 0)   # Fläche zeigt zum Fahrer
-	cockpit_node.add_child(wheel_tilt)
-	cockpit_wheel = Node3D.new()
-	wheel_tilt.add_child(cockpit_wheel)
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.165
-	tm.outer_radius = 0.215
-	tm.rings = 24
-	tm.ring_segments = 10
-	ring.mesh = tm
-	ring.material_override = wheel_m
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	cockpit_wheel.add_child(ring)
-	_cp_box(cockpit_wheel, Vector3(0.36, 0.03, 0.045), Vector3.ZERO, Vector3.ZERO, wheel_m)
-	_cp_box(cockpit_wheel, Vector3(0.05, 0.03, 0.18), Vector3(0, 0, 0.09), Vector3.ZERO, wheel_m)
-	_cp_box(cockpit_wheel, Vector3(0.10, 0.04, 0.07), Vector3.ZERO, Vector3.ZERO, trim)   # Nabe
-	# Windschutzscheibe: Holme links und rechts, Dachkante oben, Innenspiegel
-	for sx in [-1.0, 1.0]:
-		_cp_box(cockpit_node, Vector3(0.10, 0.85, 0.10), Vector3(sx * 1.06, 0.05, -0.85), Vector3(0.45, 0, sx * 0.28), pil)
-	_cp_box(cockpit_node, Vector3(2.4, 0.04, 0.40), Vector3(0, 0.31, -0.30), Vector3(0.10, 0, 0), pil)
-	_cp_box(cockpit_node, Vector3(0.02, 0.10, 0.02), Vector3(0, 0.25, -0.55), Vector3.ZERO, trim)
-	_cp_box(cockpit_node, Vector3(0.15, 0.04, 0.02), Vector3(0, 0.19, -0.55), Vector3.ZERO, glass)
-	cockpit_node.visible = false
+	cockpit_node.build(Color(0.62, 0.07, 0.06))   # Lackfarbe des Spielerautos
 
 
 const VIGNETTE_SHADER := """
