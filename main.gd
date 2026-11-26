@@ -50,6 +50,7 @@ const Powerups := preload("res://powerups.gd")
 const Ramps := preload("res://ramps.gd")
 const Records := preload("res://records.gd")
 const WeatherFx := preload("res://weather_fx.gd")
+const DebugTools := preload("res://debug_tools.gd")
 const GoodieType := Goodies.GoodieType
 const ArcadeHud := preload("res://hud.gd")
 const GameOverUI := preload("res://gameover_ui.gd")
@@ -147,11 +148,7 @@ var kills := 0
 var level := 1
 var hunter_t := 16.0
 var new_record_shown := false
-var photo_mode := false
-var show_items: Array = []   # Test: einzelne Landschaftsobjekte zum Anschauen
-var show_idx := 0
-var show_a := 0.0
-var photo_a := 0.0
+var debug: RefCounted   # DebugTools: Test-Tasten, Fotomodus, Objektschau (nur Debug-Build)
 var steer: Steering     # Steering: Lenkung, Schleudern, Fliehkraft
 var banner: Label
 var banner_t := 0.0
@@ -175,7 +172,6 @@ var throttle := 0.0     # +1 Gas, -1 Bremse, 0 Ausrollen
 
 
 # ---------------------------------------------------------------- Aufbau
-## Staub in der Wüste: Wolke hinter den Rädern und feiner Sand, der quer über die Straße weht.
 ## Neustart mit der nächsten Variante: je Umgebung Tag → Nacht → Regen → Regen + Nacht, dann die nächste (Wüste, Schnee, Stadt, Alpen, Wald).
 func restart_run() -> void:
 	if trk.is_empty():
@@ -339,6 +335,7 @@ func _ready() -> void:
 	steer = Steering.new()
 	power = Powerups.new()
 	weather = WeatherFx.new(self)
+	debug = DebugTools.new(self)
 	ramps = Ramps.new(self)
 	Engine.time_scale = 1.0   # falls ein Neustart in der Zeitlupe passiert
 	_load_cfg()
@@ -492,7 +489,7 @@ func _build_camera() -> void:
 
 # ---------------------------------------------------------------- Cockpit-Ansicht
 func _cockpit_wanted() -> bool:
-	return Gfx.cockpit and not in_menu and not game_over and boom_t < 0.0 and not photo_mode and show_items.is_empty()
+	return Gfx.cockpit and not in_menu and not game_over and boom_t < 0.0 and not debug.viewing()
 
 
 ## Schaltet bei Bedarf zwischen Cockpit und Verfolgerkamera um: das eigene Auto wird für die Kamera
@@ -682,6 +679,9 @@ func _build_hud() -> void:
 	track_menu.sel = clampi(Tracks.current + 1, 0, track_menu.items.size() - 1)
 	track_menu.set_env(Gfx.biome, Gfx.night, Gfx.rain)
 	track_menu.visible = in_menu
+	track_menu.start_requested.connect(_start_track)
+	track_menu.config_requested.connect(open_config)
+	track_menu.mute_requested.connect(func(): AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0)))
 	arcade_hud.visible = not in_menu
 
 
@@ -756,53 +756,6 @@ func _start_track(i: int) -> void:
 	get_tree().reload_current_scene()
 
 
-func _menu_input(event: InputEvent) -> void:
-	var ke := event as InputEventKey
-	var n: int = track_menu.items.size()
-	if ke != null and ke.pressed and not ke.echo:
-		match ke.keycode:
-			KEY_UP, KEY_W:
-				track_menu.sel = posmod(track_menu.sel - 1, n)
-			KEY_DOWN, KEY_S:
-				track_menu.sel = posmod(track_menu.sel + 1, n)
-			KEY_LEFT, KEY_A:
-				if track_menu.sel == 0:   # Endlos: Landschaft wählen
-					track_menu.bio = posmod(track_menu.bio - 1, track_menu.BIOMES.size())
-			KEY_RIGHT, KEY_D:
-				if track_menu.sel == 0:
-					track_menu.bio = posmod(track_menu.bio + 1, track_menu.BIOMES.size())
-			KEY_T:   # Tag / Nacht / Regen / Regen + Nacht
-				track_menu.mode = (track_menu.mode + 1) % track_menu.MODES.size()
-			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-				_start_track(track_menu.sel)
-			KEY_R:
-				if track_menu.sel > 0:
-					Tracks.reset_result(Tracks.LIST[track_menu.sel - 1]["id"])
-					track_menu.setup()
-			KEY_C:
-				open_config()
-			KEY_M:
-				AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
-	var mm := event as InputEventMouseMotion
-	if mm != null:
-		var hi: int = track_menu.entry_at(mm.position)
-		if hi >= 0:
-			track_menu.sel = hi
-	var mb := event as InputEventMouseButton
-	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-		var ci: int = track_menu.entry_at(mb.position)
-		var ez: int = track_menu.env_zone(mb.position) if ci == 0 else 0
-		if ez == 1:
-			track_menu.sel = 0
-			track_menu.bio = posmod(track_menu.bio + 1, track_menu.BIOMES.size())
-		elif ez == 2:
-			track_menu.sel = 0
-			track_menu.mode = (track_menu.mode + 1) % track_menu.MODES.size()
-		elif ci >= 0:
-			track_menu.sel = ci
-			_start_track(ci)
-
-
 func _input(event: InputEvent) -> void:
 	var fke := event as InputEventKey
 	if fke != null and fke.pressed and not fke.echo and fke.keycode == KEY_F11:
@@ -811,57 +764,18 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if in_menu:
-		_menu_input(event)
+		track_menu.handle_input(event)
 		return
 	var ke := event as InputEventKey
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_M:
 		var mute := not AudioServer.is_bus_mute(0)
 		AudioServer.set_bus_mute(0, mute)
 		show_msg("TON AUS" if mute else "TON AN")
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_K and OS.is_debug_build() and not game_over:
-		end_game()   # Test-Taste (nur im Editor-Lauf): Auto sofort explodieren lassen
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_N:
 		music_p.stream_paused = not music_p.stream_paused   # nur die Musik aus/an
 		show_banner("MUSIK AUS" if music_p.stream_paused else "MUSIK AN")
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_O and OS.is_debug_build():
-		photo_mode = not photo_mode   # Test-Taste: Kamera kreist um das Auto
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_T and OS.is_debug_build():
-		toggle_showcase()   # Test-Taste: Bäume, Blumen usw. einzeln anschauen (Y = nächstes Objekt)
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_F4 and OS.is_debug_build():
-		var vp := get_viewport()
-		vp.debug_draw = ((vp.debug_draw + 1) % 3) as Viewport.DebugDraw if vp.debug_draw != Viewport.DEBUG_DRAW_WIREFRAME else Viewport.DEBUG_DRAW_DISABLED   # Test-Taste: normal / unshaded / lighting
-		if vp.debug_draw == Viewport.DEBUG_DRAW_LIGHTING:
-			vp.debug_draw = Viewport.DEBUG_DRAW_WIREFRAME
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_I and OS.is_debug_build():
-		toggle_carshow()   # Test-Taste: alle Fahrzeugarten und Varianten einzeln umkreisen (Y = nächstes Auto)
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_Y and OS.is_debug_build() and not show_items.is_empty():
-		show_idx = (show_idx + 1) % show_items.size()
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_G and OS.is_debug_build() and not game_over:
-		goodies.debug_lineup()   # Test-Taste: alle Goodie-Arten vor dir aufreihen
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_H and OS.is_debug_build() and not game_over:
-		traffic.debug_lineup()   # Test-Taste: Bombe auslösen (mit Autos davor)
-		await get_tree().create_timer(0.4).timeout
-		_bomb()
-		Engine.time_scale = 0.15   # Zeitlupe, damit man den Effekt in Ruhe sieht
-		await get_tree().create_timer(2.5, true, false, true).timeout
-		Engine.time_scale = 1.0
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_U and OS.is_debug_build() and not game_over:
-		power.ghost = 15.0   # Test-Taste: Geist-Modus
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_L and OS.is_debug_build() and not game_over and not trk.is_empty():
-		for g in gates:   # Test-Taste: kurz vor das Ziel springen, alle Checkpoints gelten als erledigt
-			if g["kind"] == "cp" and float(g["s"]) < trk_len - 300.0:
-				g["done"] = true
-		cheated = true
-		cp_done = cp_marks.size()
-		distance = trk_len - 300.0
-		time_left = maxf(time_left, 30.0)
-		power.ghost = 15.0
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_X and OS.is_debug_build() and not game_over:
-		ramps.spawn(player.position.x, -60.0)   # Test-Taste: Rampe direkt vor dir aufstellen
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_J and OS.is_debug_build() and not game_over:
-		traffic.debug_stomp()   # Test-Taste: von oben auf ein Auto springen
-	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_P and OS.is_debug_build() and not game_over:
-		traffic.debug_lineup()   # Test-Taste (nur im Editor-Lauf): Autos zum Anschauen vor dich stellen
+	if debug.handle_key(ke):
+		return
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_ESCAPE and not game_over and cfg_ui == null and boom_t < 0.0:
 		open_pause()   # Rennen anhalten: weiter / neustart / abbrechen und ins Menü
 		return
@@ -939,27 +853,7 @@ func update_steering(delta: float) -> void:
 	if power.turbo > 0.0:
 		fov_target += 14.0
 	cam.fov = lerpf(cam.fov, fov_target, 4.0 * delta)
-	if photo_mode:   # Test-Ansicht: langsam um das Spielerauto kreisen
-		photo_a += delta * 0.45
-		power.invuln = 5.0
-		cam.fov = 55.0
-		if not show_items.is_empty():
-			var it: Node3D = show_items[show_idx]
-			if it.has_meta("dist"):
-				for oi in show_items:
-					(oi as Node3D).visible = oi == it
-				it.position = Vector3(course.bend_at(18.0), course.rise_at(18.0), -18.0)
-				it.rotation = Vector3(atan(course.grade_at(18.0)), -atan(course.slope_at(18.0)), 0.0)
-			var big: bool = bool(it.get_meta("big", false))
-			var dist: float = float(it.get_meta("dist", 13.0 if big else 1.5))
-			var hgt: float = float(it.get_meta("hgt", 5.0 if big else 0.7))
-			show_a += delta * 0.5
-			cam.position = it.position + Vector3(sin(show_a) * dist, hgt, cos(show_a) * dist)
-			cam.look_at(it.position + Vector3(0, float(it.get_meta("look", hgt * 0.8 if big else 0.25)), 0))
-		else:
-			cam.position = player.position + Vector3(sin(photo_a) * 6.5, 2.6, cos(photo_a) * 6.5)
-			cam.look_at(player.position + Vector3(0, 0.8, 0))
-
+	debug.update_camera(delta)
 
 # ---------------------------------------------------------------- Spiel-Schleife
 func _update_fps(delta: float) -> void:
@@ -1085,7 +979,7 @@ func update_powerups(delta: float) -> void:
 	if power.update(delta, Engine.time_scale):
 		Engine.time_scale = 1.0   # Zeitlupe ist vorbei
 	car_rig.set_ghost(power.ghost > 0.0)
-	car_rig.show_effects(power.shield > 0.0, power.invuln, photo_mode)
+	car_rig.show_effects(power.shield > 0.0, power.invuln, debug.photo_mode)
 
 
 func animate_cars(delta: float) -> void:
@@ -1205,56 +1099,6 @@ func hunter_contact(e: Traffic.Enemy, dx: float) -> void:
 			end_game()
 	else:
 		e.phase = 2
-
-
-func toggle_carshow() -> void:
-	if not show_items.is_empty():
-		for it in show_items:
-			(it as Node).queue_free()
-		show_items.clear()
-		photo_mode = false
-		return
-	var list := [[1, 0], [1, 1], [0, 0], [0, 1], [0, 2], [2, 0], [2, 1], [2, 2], [2, 3], [3, 0], [3, 1], [3, 2], [4, 0], [4, 1], [4, 2]]
-	var cols := [Color(0.62, 0.63, 0.66), Color(0.95, 0.85, 0.08), Color(0.88, 0.88, 0.90), Color(0.85, 0.30, 0.12), Color(0.55, 0.80, 0.62)]
-	for i in list.size():
-		var kd: int = list[i][0]
-		var st: int = list[i][1]
-		var col: Color = cols[kd]
-		if kd == 1:
-			col = Color(0.62, 0.07, 0.06)
-		if kd == 0 and st == 1:
-			col = Color(0.96, 0.74, 0.05)
-		var car := Gfx.build_car(kd, col, false, st)
-		car.position = Vector3(0.0, 0.0, -18.0)
-		car.visible = i == 0
-		car.set_meta("big", false)
-		car.set_meta("dist", 8.0)
-		car.set_meta("hgt", 2.6)
-		car.set_meta("look", 1.0)
-		add_child(car)
-		show_items.append(car)
-	show_idx = 0
-	photo_mode = true
-
-
-func toggle_showcase() -> void:
-	if not show_items.is_empty():
-		for it in show_items:
-			(it as Node).queue_free()
-		show_items.clear()
-		photo_mode = false
-		return
-	var kinds := ["pine", "pine", "leaf", "birch", "flower", "fern", "mushroom", "bush", "rock", "sign", "sign"]
-	var bigs := [true, true, true, true, false, false, false, false, false, true, true]
-	for i in kinds.size():
-		var item := Gfx.scenery_item(rng, kinds[i])
-		item.scale = Vector3.ONE
-		item.position = Vector3(-24.0 + 6.0 * float(i), 0.0, -16.0)
-		item.set_meta("big", bigs[i])
-		add_child(item)
-		show_items.append(item)
-	show_idx = 0
-	photo_mode = true
 
 
 # ---------------------------------------------------------------- Goodies

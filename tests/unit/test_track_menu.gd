@@ -1,0 +1,130 @@
+extends GutTest
+## Tests für die Menüsteuerung in track_menu.gd (Tasten und Mausklicks ohne Szene).
+
+const TrackMenu := preload("res://track_menu.gd")
+
+var menu: Control
+var started: Array = []
+var config_calls := 0
+var mute_calls := 0
+
+
+func before_each() -> void:
+	menu = autofree(TrackMenu.new())
+	menu.setup()
+	started = []
+	config_calls = 0
+	mute_calls = 0
+	menu.start_requested.connect(func(i): started.append(i))
+	menu.config_requested.connect(func(): config_calls += 1)
+	menu.mute_requested.connect(func(): mute_calls += 1)
+
+
+func _key(code: Key) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.pressed = true
+	return e
+
+
+func test_menu_has_endless_plus_all_tracks() -> void:
+	assert_eq(menu.items.size(), 1 + menu.Tracks.LIST.size())
+
+
+func test_down_and_up_change_selection() -> void:
+	menu.sel = 0
+	menu.handle_input(_key(KEY_DOWN))
+	assert_eq(menu.sel, 1)
+	menu.handle_input(_key(KEY_UP))
+	assert_eq(menu.sel, 0)
+
+
+func test_selection_wraps_around() -> void:
+	menu.sel = 0
+	menu.handle_input(_key(KEY_UP))
+	assert_eq(menu.sel, menu.items.size() - 1)
+	menu.handle_input(_key(KEY_DOWN))
+	assert_eq(menu.sel, 0)
+
+
+func test_wasd_work_like_arrows() -> void:
+	menu.sel = 0
+	menu.handle_input(_key(KEY_S))
+	assert_eq(menu.sel, 1)
+	menu.handle_input(_key(KEY_W))
+	assert_eq(menu.sel, 0)
+
+
+func test_left_right_change_scenery_only_on_endless() -> void:
+	menu.sel = 0
+	menu.bio = 0
+	menu.handle_input(_key(KEY_RIGHT))
+	assert_eq(menu.bio, 1)
+	menu.handle_input(_key(KEY_LEFT))
+	assert_eq(menu.bio, 0)
+	menu.sel = 2
+	menu.handle_input(_key(KEY_RIGHT))
+	assert_eq(menu.bio, 0, "bei Strecken legt die Strecke die Umgebung fest")
+
+
+func test_scenery_selection_wraps() -> void:
+	menu.sel = 0
+	menu.bio = 0
+	menu.handle_input(_key(KEY_LEFT))
+	assert_eq(menu.bio, menu.BIOMES.size() - 1)
+
+
+func test_t_cycles_through_weather_modes() -> void:
+	menu.mode = 0
+	for expected in [1, 2, 3, 0]:
+		menu.handle_input(_key(KEY_T))
+		assert_eq(menu.mode, expected)
+
+
+func test_enter_starts_the_selected_entry() -> void:
+	menu.sel = 3
+	menu.handle_input(_key(KEY_ENTER))
+	assert_eq(started, [3])
+
+
+func test_space_also_starts() -> void:
+	menu.sel = 0
+	menu.handle_input(_key(KEY_SPACE))
+	assert_eq(started, [0])
+
+
+func test_c_requests_config_and_m_requests_mute() -> void:
+	menu.handle_input(_key(KEY_C))
+	menu.handle_input(_key(KEY_M))
+	assert_eq(config_calls, 1)
+	assert_eq(mute_calls, 1)
+
+
+func test_key_release_and_echo_are_ignored() -> void:
+	var up := _key(KEY_DOWN)
+	up.pressed = false
+	menu.sel = 0
+	menu.handle_input(up)
+	var echo := _key(KEY_DOWN)
+	echo.echo = true
+	menu.handle_input(echo)
+	assert_eq(menu.sel, 0)
+
+
+func test_env_helpers_follow_mode() -> void:
+	menu.mode = 3
+	assert_true(menu.env_night())
+	assert_true(menu.env_rain())
+	menu.mode = 2
+	assert_false(menu.env_night())
+	assert_true(menu.env_rain())
+	menu.mode = 0
+	assert_false(menu.env_night())
+	assert_false(menu.env_rain())
+
+
+func test_set_env_roundtrip() -> void:
+	menu.set_env(2, true, false)
+	assert_eq(menu.env_biome(), 2)
+	assert_true(menu.env_night())
+	assert_false(menu.env_rain())

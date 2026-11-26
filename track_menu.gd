@@ -1,6 +1,7 @@
 extends Control
 ## Startmenü: Strecke wählen (Endlos oder eine der vordefinierten Strecken).
-## Gezeichnet wird alles im Code. main.gd reicht Tasten und Mausklicks durch.
+## Gezeichnet wird alles im Code. main.gd reicht Tasten und Mausklicks an handle_input() durch;
+## das Menü meldet seine Wünsche über Signale.
 
 const Tracks := preload("res://tracks.gd")
 const Records := preload("res://records.gd")
@@ -9,6 +10,10 @@ const Records := preload("res://records.gd")
 const BIOMES := [1, 2, 3, 4, 0]
 const BIOME_NAMES := {0: "Wald", 1: "Wüste", 2: "Schnee", 3: "Stadt", 4: "Alpen"}
 const MODES := ["Tag", "Nacht", "Regen", "Regen · Nacht"]
+
+signal start_requested(index: int)   # Eintrag 0 = Endlos, 1.. = Strecken
+signal config_requested
+signal mute_requested
 
 var bio := 0    # Index in BIOMES
 var mode := 0   # 0 Tag, 1 Nacht, 2 Regen, 3 Regen + Nacht
@@ -76,6 +81,54 @@ func entry_at(p: Vector2) -> int:
 		if _rects[i].has_point(p):
 			return i
 	return -1
+
+
+## Tasten und Mausklicks im Menü: wählen, Umgebung ändern, starten, Rekorde löschen.
+func handle_input(event: InputEvent) -> void:
+	var ke := event as InputEventKey
+	var n := items.size()
+	if ke != null and ke.pressed and not ke.echo:
+		match ke.keycode:
+			KEY_UP, KEY_W:
+				sel = posmod(sel - 1, n)
+			KEY_DOWN, KEY_S:
+				sel = posmod(sel + 1, n)
+			KEY_LEFT, KEY_A:
+				if sel == 0:   # Endlos: Landschaft wählen
+					bio = posmod(bio - 1, BIOMES.size())
+			KEY_RIGHT, KEY_D:
+				if sel == 0:
+					bio = posmod(bio + 1, BIOMES.size())
+			KEY_T:   # Tag / Nacht / Regen / Regen + Nacht
+				mode = (mode + 1) % MODES.size()
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+				start_requested.emit(sel)
+			KEY_R:
+				if sel > 0:
+					Tracks.reset_result(Tracks.LIST[sel - 1]["id"])
+					setup()
+			KEY_C:
+				config_requested.emit()
+			KEY_M:
+				mute_requested.emit()
+	var mm := event as InputEventMouseMotion
+	if mm != null:
+		var hi := entry_at(mm.position)
+		if hi >= 0:
+			sel = hi
+	var mb := event as InputEventMouseButton
+	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		var ci := entry_at(mb.position)
+		var ez := env_zone(mb.position) if ci == 0 else 0
+		if ez == 1:
+			sel = 0
+			bio = posmod(bio + 1, BIOMES.size())
+		elif ez == 2:
+			sel = 0
+			mode = (mode + 1) % MODES.size()
+		elif ci >= 0:
+			sel = ci
+			start_requested.emit(ci)
 
 
 func _process(delta: float) -> void:
