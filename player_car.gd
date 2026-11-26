@@ -90,3 +90,67 @@ static func make_flame() -> CPUParticles3D:
 	p.color_ramp = g
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return p
+
+
+# ---------------------------------------------------------------- Effekte
+var _ghost := false
+
+
+## Geist: Auto deutlich durchsichtig, danach wieder normal. Wirkt nur bei einem Wechsel.
+func set_ghost(on: bool) -> void:
+	if on == _ghost:
+		return
+	_ghost = on
+	_apply_ghost(node, on)
+
+
+## Schild-Kugel ein/aus; während der Unverletzlichkeit blinkt das Auto (außer `always_visible`).
+func show_effects(shield_on: bool, invuln: float, always_visible: bool) -> void:
+	shield_mesh.visible = shield_on
+	node.visible = always_visible or invuln <= 0.0 or int(invuln * 10.0) % 2 == 0
+
+
+## Materialkopie mit Alpha für den Geist-Look. Die Auto-Teile nutzen meist material_override,
+## das andere Materialien überdeckt, darum wird beides behandelt.
+static func _ghost_mat(base: Material) -> Material:
+	if base is ShaderMaterial and base.has_meta("ghost"):
+		return base.get_meta("ghost")
+	if base is StandardMaterial3D:
+		var gm := (base as StandardMaterial3D).duplicate() as StandardMaterial3D
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var c := gm.albedo_color
+		c.a = 0.35
+		gm.albedo_color = c
+		return gm
+	return base
+
+
+func _apply_ghost(n: Node, on: bool) -> void:
+	if n == shield_mesh:
+		return
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		if on:
+			if not mi.has_meta("ghost_ov") and not mi.has_meta("ghost_surf"):
+				if mi.material_override != null:
+					mi.set_meta("ghost_ov", mi.material_override)
+					mi.material_override = _ghost_mat(mi.material_override)
+				elif mi.mesh != null:
+					var orig: Array = []
+					for k in mi.mesh.get_surface_count():
+						orig.append(mi.get_surface_override_material(k))
+						var base := mi.get_active_material(k)
+						if base != null:
+							mi.set_surface_override_material(k, _ghost_mat(base))
+					mi.set_meta("ghost_surf", orig)
+		else:
+			if mi.has_meta("ghost_ov"):
+				mi.material_override = mi.get_meta("ghost_ov")
+				mi.remove_meta("ghost_ov")
+			if mi.has_meta("ghost_surf"):
+				var orig2: Array = mi.get_meta("ghost_surf")
+				for k in orig2.size():
+					mi.set_surface_override_material(k, orig2[k])
+				mi.remove_meta("ghost_surf")
+	for c2 in n.get_children():
+		_apply_ghost(c2, on)

@@ -3,6 +3,7 @@ extends Control
 ## Gezeichnet wird alles im Code. main.gd reicht Tasten und Mausklicks durch.
 
 const Tracks := preload("res://tracks.gd")
+const Records := preload("res://records.gd")
 
 ## Umgebung für Endlos: Landschaft (← →) und Wetter/Tageszeit (T).
 const BIOMES := [1, 2, 3, 4, 0]
@@ -34,8 +35,7 @@ func setup() -> void:
 		items.append({"name": tr["name"], "sub": tr["sub"], "biome": tr["biome"], "length": total,
 			"cps": Tracks.checkpoints(tr, total).size() + 1, "diff": 0.5 * (float(tr["d0"]) + float(tr["d1"])),
 			"best_time": res["time"], "stars": res["stars"], "best_score": res["score"]})
-	var e := Tracks.load_result("endlos")
-	items[0]["best_score"] = e["score"]
+	items[0]["best_score"] = Records.load_best()   # Endlos-Rekord (derselbe Wert wie im Spiel)
 	queue_redraw()
 
 

@@ -28,14 +28,10 @@ var YAW_RATE := 3.5         # wie schnell das Auto ein- und ausschlägt
 var FLIP_RATE := 8.0        # max. Drehgeschwindigkeit beim Salto (rad/s)
 var FLIP_TOLERANCE := 1.0   # so schief (rad, ca. 57°) darf man noch auf den Rädern landen
 var ROLLOVER_SPEED := 75.0   # ab diesem Tempo (ca. 120 km/h) überschlägt man sich beim Auffahren
-const SAVE_PATH := "user://einhand_racer.cfg"
 var LEVEL_LEN := 1500.0     # Länge eines Abschnitts
 var BOOM_TIME := 1.8        # so lange läuft die Explosion, bevor Game Over erscheint
 var CRASH_TIME := 0.9       # Dauer des Überschlags nach misslungener Landung
 var GRAVITY := 24.0         # Schwerkraft bei Sprüngen
-var RAMP_LEN := 6.0         # Rampe: Länge
-var RAMP_H := 1.6           # Rampe: Höhe am Ende
-var RAMP_HALF_W := 2.3      # Rampe: halbe Breite
 
 const Cfg := preload("res://cfg.gd")
 const ConfigUI := preload("res://config_ui.gd")
@@ -51,6 +47,8 @@ const Combo := preload("res://combo.gd")
 const Flight := preload("res://flight.gd")
 const Steering := preload("res://steering.gd")
 const Powerups := preload("res://powerups.gd")
+const Ramps := preload("res://ramps.gd")
+const Records := preload("res://records.gd")
 const GoodieType := Goodies.GoodieType
 const ArcadeHud := preload("res://hud.gd")
 const GameOverUI := preload("res://gameover_ui.gd")
@@ -58,13 +56,6 @@ const IntroUI := preload("res://intro_ui.gd")
 const Cockpit := preload("res://cockpit.gd")
 const Tracks := preload("res://tracks.gd")
 const TrackMenu := preload("res://track_menu.gd")
-
-class Ramp:
-	var node: Node3D
-	var x := 0.0
-	var z := 0.0
-	var used := false
-
 
 # ---------------------------------------------------------------- Zustand
 var rng := RandomNumberGenerator.new()
@@ -108,7 +99,7 @@ var world: RefCounted   # World: Straße, Umgebung, Schilder
 var course: Course   # Course: Kurven und Höhen der Strecke
 var traffic: RefCounted   # Traffic: Gegnerautos und Jäger
 var goodies: RefCounted   # Goodies: Liste, Spawn und Bewegung der Goodies
-var ramps: Array = []
+var ramps: RefCounted   # Ramps: Sprungrampen
 var enemy_colors: Array[Color] = [
 	Color(0.62, 0.63, 0.66), Color(0.06, 0.06, 0.07), Color(0.85, 0.85, 0.86),
 	Color(0.08, 0.12, 0.25), Color(0.25, 0.26, 0.28), Color(0.35, 0.07, 0.09),
@@ -174,19 +165,14 @@ var combo_label: Label
 var combo_bar: ColorRect
 
 var power: Powerups   # Powerups: Turbo, Schild, Doppelpunkte, Magnet, Zeitlupe, Geist, Unverletzlichkeit
-var ghost_look := false
 
 var spawn_enemy_t := 0.5
 var spawn_goodie_t := 3.0
 var spawn_ramp_t := 6.0
 
 var flight: Flight       # Flight: Höhe, Salto-Drehung und Landung
-var crash_t := 0.0       # >0: Auto überschlägt sich gerade nach schlechter Landung
-var crash_start := 0.0
 var trick_msg := ""
 var trick_t := 0.0
-var ground_y := 0.0      # Höhe der Rampe unter dem Auto (0 = normale Straße)
-var ramp_pitch := 0.0
 
 var pointer_down := false
 var pointer_x := 0.0
@@ -376,9 +362,9 @@ func _load_cfg() -> void:
 	FLIP_RATE = Cfg.f("flip_rate")
 	FLIP_TOLERANCE = Cfg.f("flip_tolerance")
 	ROLLOVER_SPEED = Cfg.f("rollover_speed")
-	RAMP_LEN = Cfg.f("ramp_len")
-	RAMP_H = Cfg.f("ramp_h")
-	RAMP_HALF_W = Cfg.f("ramp_half_w")
+	ramps.length = Cfg.f("ramp_len")
+	ramps.height = Cfg.f("ramp_h")
+	ramps.half_w = Cfg.f("ramp_half_w")
 	MAX_HEALTH = Cfg.i("max_health")
 	TURBO_TIME = Cfg.f("turbo_time")
 	SHIELD_TIME = Cfg.f("shield_time")
@@ -505,6 +491,7 @@ func _ready() -> void:
 	flight = Flight.new()
 	steer = Steering.new()
 	power = Powerups.new()
+	ramps = Ramps.new(self)
 	Engine.time_scale = 1.0   # falls ein Neustart in der Zeitlupe passiert
 	_load_cfg()
 	_setup_track()
@@ -518,7 +505,7 @@ func _ready() -> void:
 	_build_player()
 	_build_camera()
 	_build_hud()
-	load_best()
+	best = Records.load_best()
 	if not trk.is_empty():
 		best = int(Tracks.load_result(trk["id"])["score"])
 	_build_gates()
@@ -1031,7 +1018,7 @@ func _input(event: InputEvent) -> void:
 		time_left = maxf(time_left, 30.0)
 		power.ghost = 15.0
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_X and OS.is_debug_build() and not game_over:
-		spawn_ramp(player.position.x, -60.0)   # Test-Taste: Rampe direkt vor dir aufstellen
+		ramps.spawn(player.position.x, -60.0)   # Test-Taste: Rampe direkt vor dir aufstellen
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_J and OS.is_debug_build() and not game_over:
 		traffic.debug_stomp()   # Test-Taste: von oben auf ein Auto springen
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_P and OS.is_debug_build() and not game_over:
@@ -1258,57 +1245,8 @@ func update_speed(delta: float) -> void:
 func update_powerups(delta: float) -> void:
 	if power.update(delta, Engine.time_scale):
 		Engine.time_scale = 1.0   # Zeitlupe ist vorbei
-	if (power.ghost > 0.0) != ghost_look:
-		ghost_look = power.ghost > 0.0
-		_set_ghost_look(player, ghost_look)
-	shield_mesh.visible = power.shield > 0.0
-	player.visible = photo_mode or power.invuln <= 0.0 or int(power.invuln * 10.0) % 2 == 0
-
-
-## Geist: Auto deutlich durchsichtig (Materialkopien mit Alpha), danach wieder normal.
-## Die Auto-Teile nutzen meist material_override, das andere Materialien überdeckt, darum wird beides behandelt.
-func _ghost_mat(base: Material) -> Material:
-	if base is ShaderMaterial and base.has_meta("ghost"):
-		return base.get_meta("ghost")
-	if base is StandardMaterial3D:
-		var gm := (base as StandardMaterial3D).duplicate() as StandardMaterial3D
-		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		var c := gm.albedo_color
-		c.a = 0.35
-		gm.albedo_color = c
-		return gm
-	return base
-
-
-func _set_ghost_look(n: Node, on: bool) -> void:
-	if n == shield_mesh:
-		return
-	if n is MeshInstance3D:
-		var mi := n as MeshInstance3D
-		if on:
-			if not mi.has_meta("ghost_ov") and not mi.has_meta("ghost_surf"):
-				if mi.material_override != null:
-					mi.set_meta("ghost_ov", mi.material_override)
-					mi.material_override = _ghost_mat(mi.material_override)
-				elif mi.mesh != null:
-					var orig: Array = []
-					for k in mi.mesh.get_surface_count():
-						orig.append(mi.get_surface_override_material(k))
-						var base := mi.get_active_material(k)
-						if base != null:
-							mi.set_surface_override_material(k, _ghost_mat(base))
-					mi.set_meta("ghost_surf", orig)
-		else:
-			if mi.has_meta("ghost_ov"):
-				mi.material_override = mi.get_meta("ghost_ov")
-				mi.remove_meta("ghost_ov")
-			if mi.has_meta("ghost_surf"):
-				var orig2: Array = mi.get_meta("ghost_surf")
-				for k in orig2.size():
-					mi.set_surface_override_material(k, orig2[k])
-				mi.remove_meta("ghost_surf")
-	for c2 in n.get_children():
-		_set_ghost_look(c2, on)
+	car_rig.set_ghost(power.ghost > 0.0)
+	car_rig.show_effects(power.shield > 0.0, power.invuln, photo_mode)
 
 
 func animate_cars(delta: float) -> void:
@@ -1375,8 +1313,7 @@ func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
 		power.invuln = Cfg.f("invuln_time")
 		if cur_speed >= ROLLOVER_SPEED:
 			# harter Aufprall bei hohem Tempo: das Auto überschlägt sich nach vorn
-			crash_t = CRASH_TIME
-			crash_start = -1.3
+			flight.start_crash(CRASH_TIME, -1.3)
 			speed = maxf(MIN_SPEED, speed * 0.4)
 			show_msg("ÜBERSCHLAG!")
 		else:
@@ -1552,56 +1489,14 @@ func _bomb() -> void:
 
 
 # ---------------------------------------------------------------- Rampen und Sprünge
-func spawn_ramp(x: float = INF, z: float = SPAWN_Z) -> void:
-	var r := Ramp.new()
-	r.x = LANES[rng.randi() % LANES.size()] if x == INF else x
-	r.z = z
-	r.node = Gfx.build_ramp(RAMP_HALF_W, RAMP_LEN, RAMP_H)
-	r.node.position = Vector3(r.x, 0.0, z)
-	add_child(r.node)
-	ramps.append(r)
-
-
-## Höhe der Rampenoberfläche an der Stelle (x, z); 0 wenn dort keine Rampe liegt.
-func ramp_height_at(x: float, z: float) -> float:
-	var best := 0.0
-	for o in ramps:
-		var r: Ramp = o
-		if absf(x - r.x) < RAMP_HALF_W:
-			var t := (r.z + RAMP_LEN * 0.5 - z) / RAMP_LEN
-			if t >= 0.0 and t <= 1.0:
-				best = maxf(best, t * RAMP_H)
-	return best
-
-
 func update_ramps(delta: float) -> void:
-	ground_y = 0.0
-	ramp_pitch = 0.0
-	for i in range(ramps.size() - 1, -1, -1):
-		var r: Ramp = ramps[i]
-		r.z += cur_speed * delta
-		var d := -r.z
-		r.node.position = Vector3(r.x + course.bend_at(d), course.rise_at(d), r.z)
-		r.node.rotation = Vector3(atan(course.grade_at(d)), -atan(course.slope_at(d)), 0.0)
-
-		if not r.used and not flight.airborne and absf(r.x - player.position.x) < RAMP_HALF_W + 0.3:
-			var t := (r.z + RAMP_LEN * 0.5) / RAMP_LEN   # 0 = Rampenanfang beim Auto, 1 = Rampenende
-			if t >= 0.0 and t < 1.0:
-				ground_y = maxf(ground_y, t * RAMP_H)
-				ramp_pitch = atan(RAMP_H / RAMP_LEN)
-			elif t >= 1.0 and t < 1.6:
-				r.used = true
-				flight.height = RAMP_H
-				launch(6.0 + cur_speed * 0.1)   # schneller = weiter und höher
-
-		if r.z > RAMP_LEN + 14.0:
-			r.node.queue_free()
-			ramps.remove_at(i)
+	if ramps.update(delta, cur_speed, player.position.x, flight.airborne):
+		flight.height = ramps.height
+		launch(6.0 + cur_speed * 0.1)   # schneller = weiter und höher
 
 
 func launch(vy: float) -> void:
 	flight.launch(vy)
-	crash_t = 0.0
 	play_sfx("launch", -5.0)
 
 
@@ -1623,7 +1518,7 @@ func flip_input() -> float:
 
 
 func update_air(delta: float) -> void:
-	crash_t = maxf(0.0, crash_t - delta)
+	flight.tick_crash(delta)
 	var extra_rot := 0.0
 	var hop := 0.0
 	if flight.airborne:
@@ -1634,13 +1529,12 @@ func update_air(delta: float) -> void:
 		else:
 			extra_rot = flight.flip_ang
 	else:
-		flight.follow_ground(ground_y)
-	if crash_t > 0.0:
-		var p := 1.0 - crash_t / CRASH_TIME
-		extra_rot = lerpf(crash_start, signf(crash_start) * TAU, p)
-		hop = sin(p * PI) * 1.2
+		flight.follow_ground(ramps.ground_y)
+	if flight.crashing():
+		extra_rot = flight.crash_rotation(CRASH_TIME)
+		hop = flight.crash_hop(CRASH_TIME)
 	player.position.y = flight.height + hop
-	var pitch := atan(course.grade_at(0.0)) + ramp_pitch
+	var pitch: float = atan(course.grade_at(0.0)) + ramps.pitch
 	if flight.airborne:
 		pitch += clampf(flight.vy * 0.03, -0.35, 0.35)   # Nase hoch beim Steigen, runter beim Fallen
 	player.rotation.x = pitch + extra_rot
@@ -1660,8 +1554,7 @@ func land_flip() -> void:
 				show_msg("SALTO  +%d" % pts)
 	else:
 		# schief gelandet: das Auto überschlägt sich
-		crash_t = CRASH_TIME
-		crash_start = res["offset"]
+		flight.start_crash(CRASH_TIME, res["offset"])
 		play_sfx("crash", 0.0, 0.9)
 		if power.shield > 0.0:
 			power.shield = 0.0
@@ -1720,7 +1613,7 @@ func spawn(delta: float) -> void:
 	if spawn_ramp_t <= 0.0:
 		spawn_ramp_t = _rr("ramp_min", "ramp_max")
 		if not near_end:
-			spawn_ramp()
+			ramps.spawn(LANES[rng.randi() % LANES.size()], SPAWN_Z)
 	spawn_goodie_t -= delta
 	if spawn_goodie_t <= 0.0:
 		spawn_goodie_t = _rr("goodie_min", "goodie_max")
@@ -1834,30 +1727,6 @@ func update_motivation(delta: float) -> void:
 		combo_bar.size = Vector2(w, 10.0)
 
 
-func load_best() -> void:
-	var cf := ConfigFile.new()
-	if cf.load(SAVE_PATH) == OK:
-		best = int(cf.get_value("rekord", "punkte", 0))
-
-
-func save_best() -> void:
-	var cf := ConfigFile.new()
-	cf.set_value("rekord", "punkte", best)
-	cf.save(SAVE_PATH)
-
-
-func rank_title(pts: int) -> String:
-	if pts < 500:
-		return "Fahrschüler"
-	if pts < 1500:
-		return "Sonntagsfahrer"
-	if pts < 3000:
-		return "Raser"
-	if pts < 6000:
-		return "Straßenkönig"
-	return "Legende"
-
-
 ## Letztes Leben verloren: erst explodiert das Auto, dann kommt Game Over.
 func end_game() -> void:
 	if dust_trail != null:
@@ -1941,8 +1810,8 @@ func show_game_over() -> void:
 	else:
 		if record:
 			best = score
-			save_best()
-		rank = rank_title(score)
+			Records.save_best(best)
+		rank = Records.rank_title(score)
 		rows = [["Gefahren", "%d m" % int(distance)], ["Gegner abgeschossen", str(kills)], ["Abschnitt", str(level)], ["Rekord", str(best)]]
 	banner.visible = false
 	combo_label.visible = false

@@ -160,3 +160,46 @@ func test_salto_points_grow_quadratically() -> void:
 	assert_eq(Flight.salto_points(1), 100)
 	assert_eq(Flight.salto_points(2), 400)
 	assert_eq(Flight.salto_points(3), 900)
+
+
+# ---------------------------------------------------------------- Überschlag
+func test_no_crash_at_start() -> void:
+	assert_false(f.crashing())
+
+
+func test_crash_starts_and_ticks_down() -> void:
+	f.start_crash(0.9, -1.3)
+	assert_true(f.crashing())
+	assert_almost_eq(f.crash_progress(0.9), 0.0, 0.0001)
+	f.tick_crash(0.45)
+	assert_almost_eq(f.crash_progress(0.9), 0.5, 0.0001)
+	f.tick_crash(1.0)
+	assert_false(f.crashing())
+	assert_eq(f.crash_t, 0.0)
+
+
+func test_crash_rotation_goes_from_start_angle_to_full_turn() -> void:
+	f.start_crash(1.0, -1.3)
+	assert_almost_eq(f.crash_rotation(1.0), -1.3, 0.0001)
+	f.tick_crash(1.0)   # Ende des Überschlags
+	f.crash_t = 0.0001
+	assert_almost_eq(f.crash_rotation(1.0), -TAU, 0.01)
+
+
+func test_crash_direction_follows_start_angle_sign() -> void:
+	f.start_crash(1.0, 0.8)
+	f.tick_crash(0.5)
+	assert_gt(f.crash_rotation(1.0), 0.8, "positiver Start dreht weiter ins Positive")
+
+
+func test_crash_hop_peaks_in_the_middle() -> void:
+	f.start_crash(1.0, 1.0)
+	assert_almost_eq(f.crash_hop(1.0), 0.0, 0.0001)
+	f.tick_crash(0.5)
+	assert_almost_eq(f.crash_hop(1.0), 1.2, 0.0001)
+
+
+func test_launch_cancels_a_running_crash() -> void:
+	f.start_crash(0.9, 1.0)
+	f.launch(8.0)
+	assert_false(f.crashing())

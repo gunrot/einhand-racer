@@ -52,7 +52,7 @@ func update(delta: float) -> void:
 		if e.flung:
 			ey += 0.8
 		else:
-			ey += host.ramp_height_at(e.x, e.z)
+			ey += host.ramps.height_at(e.x, e.z)
 		e.node.position = Vector3(e.x + host.course.bend_at(d), ey, e.z)
 		if not e.flung:
 			e.node.rotation = Vector3(atan(host.course.grade_at(d)), -atan(host.course.slope_at(d)), 0.0)

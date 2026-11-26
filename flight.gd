@@ -8,6 +8,8 @@ var vy := 0.0           # vertikale Geschwindigkeit (+ = steigt)
 var time := 0.0         # Flugzeit seit dem Absprung
 var flip_ang := 0.0     # Drehung um die Querachse (+ = rückwärts, - = vorwärts)
 var flip_vel := 0.0
+var crash_t := 0.0      # >0: Auto überschlägt sich gerade (harter Aufprall oder schiefe Landung)
+var crash_start := 0.0  # Startwinkel des Überschlags
 
 
 ## Absprung mit der vertikalen Startgeschwindigkeit `vy0`.
@@ -17,6 +19,7 @@ func launch(vy0: float) -> void:
 	time = 0.0
 	flip_ang = 0.0
 	flip_vel = 0.0
+	crash_t = 0.0
 
 
 ## Wird das Auto in der Luft hochgeschleudert (z. B. Sprung auf ein Gegnerauto).
@@ -73,3 +76,33 @@ func landing(tolerance: float) -> Dictionary:
 ## Punkte für einen sauber gelandeten Salto (quadratisch in der Anzahl).
 static func salto_points(flips: int) -> int:
 	return 100 * flips * flips
+
+
+# ---------------------------------------------------------------- Überschlag
+## Startet den Überschlag-Effekt über `duration` Sekunden, beginnend beim Winkel `start_angle`.
+func start_crash(duration: float, start_angle: float) -> void:
+	crash_t = duration
+	crash_start = start_angle
+
+
+func tick_crash(delta: float) -> void:
+	crash_t = maxf(0.0, crash_t - delta)
+
+
+func crashing() -> bool:
+	return crash_t > 0.0
+
+
+## Fortschritt des Überschlags 0..1.
+func crash_progress(duration: float) -> float:
+	return 1.0 - crash_t / duration
+
+
+## Drehwinkel um die Querachse während des Überschlags: von `crash_start` bis zur vollen Drehung.
+func crash_rotation(duration: float) -> float:
+	return lerpf(crash_start, signf(crash_start) * TAU, crash_progress(duration))
+
+
+## Kleiner Hüpfer während des Überschlags.
+func crash_hop(duration: float) -> float:
+	return sin(crash_progress(duration) * PI) * 1.2
