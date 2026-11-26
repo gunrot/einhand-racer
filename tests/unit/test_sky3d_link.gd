@@ -39,3 +39,12 @@ func test_golden_hour_only_when_sun_is_low_but_up() -> void:
 	assert_eq(Link.golden_hour(-0.5), 0.0)    # Nacht
 	assert_gt(Link.golden_hour(0.15), 0.0)    # tiefe Sonne
 	assert_true(Link.golden_hour(0.05) <= 1.0)
+
+
+func test_elevation_from_sky3d_zenith_angle() -> void:
+	assert_almost_eq(Link.elevation(0.0), PI * 0.5, 0.0001)          # Zenit
+	assert_almost_eq(Link.elevation(PI * 0.5), 0.0, 0.0001)          # Horizont
+	assert_almost_eq(Link.elevation(-PI * 0.5), 0.0, 0.0001)         # Horizont (andere Seite)
+	assert_true(Link.elevation(2.5) < 0.0)                           # unter dem Horizont
+	assert_eq(Link.darkness(Link.elevation(0.3)), 0.0)               # Sonne hoch = Tag
+	assert_eq(Link.darkness(Link.elevation(2.6)), 1.0)               # Sonne weit darunter = Nacht

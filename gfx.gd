@@ -1344,12 +1344,12 @@ static func _build_sky3d(parent: Node3D) -> bool:
 	s.name = "Sky3D"
 	parent.add_child(s)
 	s.current_time = sky3d_time
-	s.minutes_per_day = 3.0   # ein ganzer Tag in 3 Minuten, damit man den Wechsel sieht
+	s.minutes_per_day = 6.0   # ein ganzer Tag in 6 Minuten, damit man den Wechsel sieht
 	s.sun.shadow_enabled = Cfg.b("shadows")
 	s.sun.directional_shadow_max_distance = Cfg.f("shadow_dist")
 	s.sun.directional_shadow_pancake_size = 160.0
 	s.sky.ground_color = sky3d_ground()   # sonst scheint unter dem Horizont ein dunkles Blau durch
-	s.sky.horizon_offset = -0.09   # Himmelshorizont etwas tiefer: der Streifen zwischen Bodenkante und Horizont zeigt hellen Dunst statt dunklem Himmelsboden
+	s.sky.horizon_offset = 0.0
 	# gleiche Nachbearbeitung wie in der eigenen Umgebung: leichter Kontrast, etwas weniger Sättigung
 	s.environment.adjustment_enabled = true
 	s.environment.adjustment_contrast = 1.12

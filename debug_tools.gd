@@ -72,6 +72,13 @@ func handle_key(ke: InputEventKey) -> bool:
 			var s = host.get_node_or_null("Sky3D")   # Sky3D: Uhrzeit um 3 Stunden vorstellen
 			if s != null:
 				s.current_time = fposmod(s.current_time + 3.0, 24.0)
+		KEY_COMMA:
+			var s2 = host.get_node_or_null("Sky3D")   # Sky3D: Uhrzeit anhalten / weiterlaufen lassen
+			if s2 != null:
+				if not s2.tod._update_timer.is_stopped():
+					s2.pause()
+				else:
+					s2.resume()
 		KEY_L:
 			if not running or host.trk.is_empty():
 				return false

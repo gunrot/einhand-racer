@@ -29,6 +29,12 @@ static func haze_color(day: Vector3, night: Vector3, dark: float) -> Vector3:
 	return day.lerp(night, dark) + Vector3(0.35, 0.12, -0.05) * dusk * 0.6
 
 
+## Sky3D liefert `sun_altitude` als Winkel von der Senkrechten (0 = Sonne im Zenit, ±PI/2 = Horizont,
+## darüber hinaus unter dem Horizont). Hier wird daraus die Höhe über dem Horizont (Bogenmaß, negativ = unter dem Horizont).
+static func elevation(sun_altitude: float) -> float:
+	return PI * 0.5 - absf(sun_altitude)
+
+
 ## Dunkelheit 0 (Tag) bis 1 (Nacht) aus der Sonnenhöhe (Bogenmaß; 0 = Horizont).
 static func darkness(sun_altitude: float) -> float:
 	return clampf((0.05 - sun_altitude) / 0.30, 0.0, 1.0)
@@ -42,19 +48,21 @@ static func golden_hour(sun_altitude: float) -> float:
 func update(_delta: float) -> void:
 	if sky == null or sky.sky == null:
 		return
-	var d := darkness(sky.sky.sun_altitude)
-	var golden := golden_hour(sky.sky.sun_altitude)
+	var elev := elevation(sky.sky.sun_altitude)
+	var d := darkness(elev)
+	var golden := golden_hour(elev)
 	if Gfx.rain:   # Regen: dichte Wolkendecke, gedämpftes Sonnenlicht
 		sky.sky.cumulus_coverage = 1.0
 		sky.sky.cumulus_intensity = 0.3
 		sky.sun_energy = 0.3
 	else:
-		sky.sun_energy = 0.85 * (1.0 - 0.5 * golden)
+		sky.sun_energy = 1.0 - 0.4 * golden
 	# tiefe Sonne: Farben und Nebel abschwächen, sonst wird die ganze Szene orange und wirkt überbelichtet
 	sky.environment.adjustment_saturation = 0.95 - 0.25 * golden
 	sky.sky.fog_density = lerpf(0.0007, 0.0002, golden)
-	sky.tonemap_exposure = lerpf(0.55, 2.2, d)   # tagsüber etwas abdunkeln: die Materialien sind auf die eigene Umgebung abgestimmt
-	sky.ambient_energy = lerpf(0.9, 2.6, d)   # tagsüber kräftiger, sonst sind Schattenseiten fast schwarz
+	var low := clampf((0.9 - elev) / 0.7, 0.0, 1.0)   # 0 = Sonne hoch, 1 = Sonne tief (aber noch am Himmel)
+	sky.tonemap_exposure = lerpf(lerpf(1.0, 1.5, low), 2.2, d)
+	sky.ambient_energy = lerpf(1.0, 2.4, d)
 	sky.moon_energy = lerpf(0.3, 1.2, d)
 	if _headlight != null:
 		_headlight.visible = d > 0.05
