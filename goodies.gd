@@ -1,0 +1,100 @@
+extends RefCounted
+## Goodies: Arten, Zufallswahl, Spawn, Bewegung und Einsammeln.
+## Die Wirkung beim Einsammeln (collect) bleibt in main.gd, weil sie viel Spielzustand ändert.
+## `host` ist der Main-Node.
+
+const Gfx := preload("res://gfx.gd")
+
+enum GoodieType { TURBO, SHIELD, REPAIR, STAR, DOUBLE, BOMB, MAGNET, SLOWMO, SPRING, GHOST, TIME }
+
+
+class Goodie:
+	var node: Node3D
+	var x := 0.0
+	var z := 0.0
+	var type := 0
+	var t := 0.0
+
+
+var host   # Main-Node (untypisiert: Konstanten und Zustand werden dynamisch gelesen)
+var rng: RandomNumberGenerator
+var list: Array = []
+
+
+func _init(h) -> void:
+	host = h
+	rng = h.rng
+
+
+func spawn() -> void:
+	var x: float = host.LANES[rng.randi() % host.LANES.size()]
+	for o in host.enemies:
+		var other = o   # Enemy aus main.gd
+		if not other.flung and absf(other.z - host.SPAWN_Z) < 12.0 and absf(other.x - x) < 2.5:
+			return
+	var type := pick()
+
+	var g := Goodie.new()
+	g.x = x
+	g.z = host.SPAWN_Z
+	g.type = type
+	g.node = Gfx.build_goodie(type)
+	g.node.position = Vector3(x, 1.0, host.SPAWN_Z)
+	host.add_child(g.node)
+	list.append(g)
+
+
+## Zufällige Goodie-Art. Reparatur gibt es nur, wenn Leben fehlen.
+func pick() -> int:
+	var table := [
+		[GoodieType.TURBO, 24.0], [GoodieType.SHIELD, 20.0], [GoodieType.REPAIR, 14.0], [GoodieType.STAR, 20.0],
+		[GoodieType.DOUBLE, 9.0], [GoodieType.BOMB, 7.0], [GoodieType.MAGNET, 8.0],
+		[GoodieType.SLOWMO, 9.0], [GoodieType.SPRING, 9.0], [GoodieType.GHOST, 9.0],
+	]
+	if not host.trk.is_empty():
+		table.append([GoodieType.TIME, 16.0])   # Stoppuhr gibt es nur auf den Strecken
+	var full: bool = host.health >= host.MAX_HEALTH
+	var total := 0.0
+	for t in table:
+		if t[0] == GoodieType.REPAIR and full:
+			continue
+		total += t[1]
+	var r := rng.randf() * total
+	for t in table:
+		if t[0] == GoodieType.REPAIR and full:
+			continue
+		r -= t[1]
+		if r <= 0.0:
+			return t[0]
+	return GoodieType.TURBO
+
+
+func update(delta: float) -> void:
+	for i in range(list.size() - 1, -1, -1):
+		var g: Goodie = list[i]
+		g.t += delta
+		g.z += host.cur_speed * delta
+		if host.magnet_t > 0.0 and g.z > host.SPAWN_Z * 0.95:
+			g.x = move_toward(g.x, host.player.position.x - host.bend_at(-g.z), 22.0 * delta)   # Magnet zieht zur Spur des Spielers
+		g.node.position = Vector3(g.x + host.bend_at(-g.z), host.rise_at(-g.z) + 1.0 + sin(g.t * 4.0) * 0.2, g.z)
+		g.node.rotation.y += 3.0 * delta
+
+		if absf(g.x - host.player.position.x) < 1.5 and absf(g.z - host.player.position.z) < 2.4 and host.air_y < 1.8:
+			host.collect(g.type)
+			g.node.queue_free()
+			list.remove_at(i)
+		elif g.z > 12.0:
+			g.node.queue_free()
+			list.remove_at(i)
+
+
+## Test-Taste G: alle Goodie-Arten vor dem Spieler aufreihen.
+func debug_lineup() -> void:
+	for k in 11:
+		var g := Goodie.new()
+		g.x = host.LANES[k % 3]
+		g.z = -14.0 - 9.0 * float(k)
+		g.type = k
+		g.node = Gfx.build_goodie(k)
+		host.add_child(g.node)
+		list.append(g)

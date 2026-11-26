@@ -48,15 +48,14 @@ const Gfx := preload("res://gfx.gd")
 const Sfx := preload("res://audio.gd")
 const PlayerCar := preload("res://player_car.gd")
 const Fx := preload("res://fx.gd")
+const Goodies := preload("res://goodies.gd")
+const GoodieType := Goodies.GoodieType
 const ArcadeHud := preload("res://hud.gd")
 const GameOverUI := preload("res://gameover_ui.gd")
 const IntroUI := preload("res://intro_ui.gd")
 const Cockpit := preload("res://cockpit.gd")
 const Tracks := preload("res://tracks.gd")
 const TrackMenu := preload("res://track_menu.gd")
-
-enum GoodieType { TURBO, SHIELD, REPAIR, STAR, DOUBLE, BOMB, MAGNET, SLOWMO, SPRING, GHOST, TIME }
-
 
 class Enemy:
 	var node: Node3D
@@ -75,14 +74,6 @@ class Enemy:
 	var blink_t := 0.0
 	var bar_mat: StandardMaterial3D = null
 	var bar_mat2: StandardMaterial3D = null
-
-
-class Goodie:
-	var node: Node3D
-	var x := 0.0
-	var z := 0.0
-	var type := 0
-	var t := 0.0
 
 
 class Ramp:
@@ -138,7 +129,7 @@ var slopes := PackedFloat32Array()   # Steigung (Richtung) der Straße dort
 var rise := PackedFloat32Array()     # Höhe der Straße relativ zum Auto in Abstand i * BEND_STEP
 var grade := PackedFloat32Array()    # Neigung (bergauf/bergab) dort
 var enemies: Array = []
-var goodies: Array = []
+var goodies: RefCounted   # Goodies: Liste, Spawn und Bewegung der Goodies
 var ramps: Array = []
 var enemy_colors: Array[Color] = [
 	Color(0.62, 0.63, 0.66), Color(0.06, 0.06, 0.07), Color(0.85, 0.85, 0.86),
@@ -542,6 +533,7 @@ func _finish() -> void:
 func _ready() -> void:
 	rng.randomize()
 	fx = Fx.new(self)
+	goodies = Goodies.new(self)
 	Engine.time_scale = 1.0   # falls ein Neustart in der Zeitlupe passiert
 	_load_cfg()
 	_setup_track()
@@ -1518,7 +1510,7 @@ func _input(event: InputEvent) -> void:
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_Y and OS.is_debug_build() and not show_items.is_empty():
 		show_idx = (show_idx + 1) % show_items.size()
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_G and OS.is_debug_build() and not game_over:
-		debug_goodies()   # Test-Taste: alle Goodie-Arten vor dir aufreihen
+		goodies.debug_lineup()   # Test-Taste: alle Goodie-Arten vor dir aufreihen
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_H and OS.is_debug_build() and not game_over:
 		debug_lineup()   # Test-Taste: Bombe auslösen (mit Autos davor)
 		await get_tree().create_timer(0.4).timeout
@@ -1751,7 +1743,7 @@ func _process(delta: float) -> void:
 	update_audio(delta)
 	update_ramps(delta)
 	update_air(delta)
-	update_goodies(delta)
+	goodies.update(delta)
 	spawn(delta)
 	update_hud(delta)
 	if finishing:
@@ -2214,17 +2206,6 @@ func fling(e: Enemy, dir: float) -> void:
 	e.spin = dir * rng.randf_range(4.0, 8.0)
 
 
-func debug_goodies() -> void:
-	for k in 11:
-		var g := Goodie.new()
-		g.x = LANES[k % 3]
-		g.z = -14.0 - 9.0 * float(k)
-		g.type = k
-		g.node = Gfx.build_goodie(k)
-		add_child(g.node)
-		goodies.append(g)
-
-
 func debug_stomp() -> void:
 	var e := Enemy.new()
 	e.x = player.position.x
@@ -2395,67 +2376,6 @@ func spawn_enemy() -> void:
 
 
 # ---------------------------------------------------------------- Goodies
-func spawn_goodie() -> void:
-	var x: float = LANES[rng.randi() % LANES.size()]
-	for o in enemies:
-		var other: Enemy = o
-		if not other.flung and absf(other.z - SPAWN_Z) < 12.0 and absf(other.x - x) < 2.5:
-			return
-	var type := _pick_goodie()
-
-	var g := Goodie.new()
-	g.x = x
-	g.z = SPAWN_Z
-	g.type = type
-	g.node = Gfx.build_goodie(type)
-	g.node.position = Vector3(x, 1.0, SPAWN_Z)
-	add_child(g.node)
-	goodies.append(g)
-
-
-## Zufällige Goodie-Art. Reparatur gibt es nur, wenn Leben fehlen.
-func _pick_goodie() -> int:
-	var table := [
-		[GoodieType.TURBO, 24.0], [GoodieType.SHIELD, 20.0], [GoodieType.REPAIR, 14.0], [GoodieType.STAR, 20.0],
-		[GoodieType.DOUBLE, 9.0], [GoodieType.BOMB, 7.0], [GoodieType.MAGNET, 8.0],
-		[GoodieType.SLOWMO, 9.0], [GoodieType.SPRING, 9.0], [GoodieType.GHOST, 9.0],
-	]
-	if not trk.is_empty():
-		table.append([GoodieType.TIME, 16.0])   # Stoppuhr gibt es nur auf den Strecken
-	var total := 0.0
-	for t in table:
-		if t[0] == GoodieType.REPAIR and health >= MAX_HEALTH:
-			continue
-		total += t[1]
-	var r := rng.randf() * total
-	for t in table:
-		if t[0] == GoodieType.REPAIR and health >= MAX_HEALTH:
-			continue
-		r -= t[1]
-		if r <= 0.0:
-			return t[0]
-	return GoodieType.TURBO
-
-
-func update_goodies(delta: float) -> void:
-	for i in range(goodies.size() - 1, -1, -1):
-		var g: Goodie = goodies[i]
-		g.t += delta
-		g.z += cur_speed * delta
-		if magnet_t > 0.0 and g.z > SPAWN_Z * 0.95:
-			g.x = move_toward(g.x, player.position.x - bend_at(-g.z), 22.0 * delta)   # Magnet zieht zur Spur des Spielers
-		g.node.position = Vector3(g.x + bend_at(-g.z), rise_at(-g.z) + 1.0 + sin(g.t * 4.0) * 0.2, g.z)
-		g.node.rotation.y += 3.0 * delta
-
-		if absf(g.x - player.position.x) < 1.5 and absf(g.z - player.position.z) < 2.4 and air_y < 1.8:
-			collect(g.type)
-			g.node.queue_free()
-			goodies.remove_at(i)
-		elif g.z > 12.0:
-			g.node.queue_free()
-			goodies.remove_at(i)
-
-
 func collect(type: int) -> void:
 	match type:
 		GoodieType.TURBO:
@@ -2716,7 +2636,7 @@ func spawn(delta: float) -> void:
 	spawn_goodie_t -= delta
 	if spawn_goodie_t <= 0.0:
 		spawn_goodie_t = _rr("goodie_min", "goodie_max")
-		spawn_goodie()
+		goodies.spawn()
 
 
 ## Zufallszahl zwischen zwei Einstellungswerten (auch wenn der Nutzer sie vertauscht hat).
