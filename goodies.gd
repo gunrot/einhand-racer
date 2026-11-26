@@ -28,7 +28,7 @@ func _init(h) -> void:
 
 func spawn() -> void:
 	var x: float = host.LANES[rng.randi() % host.LANES.size()]
-	for o in host.enemies:
+	for o in host.traffic.list:
 		var other = o   # Enemy aus main.gd
 		if not other.flung and absf(other.z - host.SPAWN_Z) < 12.0 and absf(other.x - x) < 2.5:
 			return

@@ -1,0 +1,261 @@
+extends RefCounted
+## Verkehr: Gegnerautos und Jäger (Aufbau, Spawn, Bewegung, Tempo, Jäger-Verhalten, Wegschleudern).
+## Die Folgen eines Kontakts für den Spieler (Leben, Punkte, Tempo) bleiben in main.gd:
+## stomp(), on_enemy_contact() und hunter_contact(). `host` ist der Main-Node.
+
+const Gfx := preload("res://gfx.gd")
+const Cfg := preload("res://cfg.gd")
+
+
+class Enemy:
+	var node: Node3D
+	var x := 0.0
+	var z := 0.0
+	var speed := 0.0
+	var want := 0.0       # Wunschtempo dieses Autos
+	var flung := false
+	var vx := 0.0
+	var spin := 0.0
+	var near_done := false   # Beinahe-Treffer schon gewertet
+	var hunter := false      # Jäger: kommt von hinten und rammt dich seitlich
+	var phase := 0           # 0 = Anfahrt, 1 = Angriff, 2 = vorbei
+	var side := 1.0          # auf welcher Seite des Spielers er auftaucht
+	var attack_t := 0.0
+	var blink_t := 0.0
+	var bar_mat: StandardMaterial3D = null
+	var bar_mat2: StandardMaterial3D = null
+
+
+var host   # Main-Node (untypisiert: Konstanten und Zustand werden dynamisch gelesen)
+var rng: RandomNumberGenerator
+var list: Array = []   # alle Gegnerautos (Enemy)
+
+
+func _init(h) -> void:
+	host = h
+	rng = h.rng
+
+
+func update(delta: float) -> void:
+	for i in range(list.size() - 1, -1, -1):
+		var e: Enemy = list[i]
+		update_speed(e, delta)
+		e.z += (host.cur_speed - e.speed) * delta
+		if e.hunter and not e.flung:
+			update_hunter(e, delta)
+		if e.flung:
+			e.x += e.vx * delta
+			e.node.rotation.y += e.spin * delta
+			e.node.rotation.z += e.spin * 0.5 * delta
+		var d := -e.z
+		var ey: float = host.rise_at(d)
+		if e.flung:
+			ey += 0.8
+		else:
+			ey += host.ramp_height_at(e.x, e.z)
+		e.node.position = Vector3(e.x + host.bend_at(d), ey, e.z)
+		if not e.flung:
+			e.node.rotation = Vector3(atan(host.grade_at(d)), -atan(host.slope_at(d)), 0.0)
+
+		if e.z > (45.0 if e.hunter else 14.0) or e.z < host.SPAWN_Z - 40.0 or absf(e.x) > host.ROAD_HALF + 14.0:
+			e.node.queue_free()
+			list.remove_at(i)
+			continue
+
+		if not e.flung and host.air_y < 1.3:   # in der Luft fliegt man über Gegner hinweg
+			var dx: float = e.x - host.player.position.x
+			var dz: float = e.z - host.player.position.z
+			var pen_x: float = host.CAR_W - absf(dx)
+			var pen_z: float = host.CAR_L - absf(dz)
+			if pen_x > 0.0 and pen_z > 0.0:
+				e.near_done = true
+				if host.in_air and host.air_y > 0.25:
+					host.stomp(e, dx)   # von oben gelandet: Bonuspunkte statt Schaden
+				elif e.hunter and e.phase < 2:
+					host.hunter_contact(e, dx)
+				else:
+					# Seitlicher Kontakt (pen_x < pen_z) = wegschubsen, sonst Auffahren
+					host.on_enemy_contact(e, dx, pen_x < pen_z)
+			elif not e.near_done and absf(dz) < 2.4 and absf(dx) < host.CAR_W + 1.0 and not host.in_air:
+				# Beinahe-Treffer: dicht vorbeigefahren, ohne zu berühren
+				e.near_done = true
+				host.award(15, "KNAPP!")
+				host.play_sfx("bump", -16.0, 1.9)
+
+
+## Tempo eines Gegners: Wunschtempo, am Hang angepasst, hinter einem langsameren
+## Vordermann in derselben Spur wird abgebremst (kein Durchfahren).
+func update_speed(e: Enemy, delta: float) -> void:
+	if e.flung:
+		return
+	if e.hunter:
+		var rel := 12.0
+		if e.phase < 2:
+			rel = 17.0 if e.z > host.player.position.z + 9.0 else 3.0
+		e.speed = host.cur_speed + rel
+		return
+	var target: float = e.want - host.grade_at(-e.z) * 40.0   # bergauf langsamer, bergab schneller
+	for o in list:
+		var other: Enemy = o
+		if other == e or other.flung or absf(other.x - e.x) > 2.5:
+			continue
+		if other.z < e.z:   # liegt weiter vorn
+			var gap: float = e.z - other.z - host.CAR_L
+			if gap < 16.0:
+				target = minf(target, other.speed * (0.8 if gap < 6.0 else 1.0))
+	target = maxf(target, 8.0)
+	var rate := 14.0 if target > e.speed else 30.0
+	e.speed = move_toward(e.speed, target, rate * delta)
+
+
+## Jäger: taucht von hinten auf, fährt neben dich und steuert dann seitlich in dich hinein.
+## Lenkst du im richtigen Moment selbst in ihn hinein, schießt du ihn ab.
+func update_hunter(e: Enemy, delta: float) -> void:
+	e.blink_t += delta
+	if e.bar_mat != null:
+		var red := int(e.blink_t * 8.0) % 2 == 0
+		var c := Color(1.0, 0.1, 0.1) if red else Color(0.15, 0.35, 1.0)
+		var c2 := Color(0.15, 0.35, 1.0) if red else Color(1.0, 0.1, 0.1)
+		e.bar_mat.albedo_color = c
+		e.bar_mat.emission = c
+		e.bar_mat2.albedo_color = c2
+		e.bar_mat2.emission = c2
+	var lim: float = host.ROAD_HALF - 1.3
+	if e.phase == 0:
+		var target := clampf(host.player.position.x + e.side * 3.0, -lim, lim)
+		e.x = move_toward(e.x, target, 8.0 * delta)
+		if absf(e.z - host.player.position.z) < 6.5:
+			e.phase = 1
+			e.attack_t = 0.0
+	elif e.phase == 1:
+		e.attack_t += delta
+		var dir := signf(host.player.position.x - e.x)
+		e.x = clampf(e.x + dir * 11.0 * delta, -lim, lim)
+		if e.z < host.player.position.z - 8.0 or e.attack_t > 1.6:
+			e.phase = 2
+
+
+func fling(e: Enemy, dir: float) -> void:
+	e.flung = true
+	e.vx = dir * rng.randf_range(14.0, 20.0)
+	e.spin = dir * rng.randf_range(4.0, 8.0)
+
+
+func spawn_hunter() -> void:
+	var e := Enemy.new()
+	e.hunter = true
+	e.side = -1.0 if rng.randf() < 0.5 else 1.0
+	var lim: float = host.ROAD_HALF - 1.3
+	if absf(host.player.position.x + e.side * 3.0) > lim:
+		e.side = -e.side
+	e.x = clampf(host.player.position.x + e.side * 3.0, -lim, lim)
+	e.z = host.player.position.z + 26.0
+	e.speed = host.cur_speed + 17.0
+	e.want = e.speed
+	e.node = Gfx.build_car(1, Color(0.95, 0.38, 0.04), true)
+	# Warnlicht auf dem Dach
+	var bar: MeshInstance3D = host.make_box(Vector3(0.26, 0.07, 0.14), Color(1.0, 0.1, 0.1), Vector3(-0.17, 1.26, 0.35), true)
+	var bar2: MeshInstance3D = host.make_box(Vector3(0.26, 0.07, 0.14), Color(0.15, 0.35, 1.0), Vector3(0.17, 1.26, 0.35), true)
+	e.bar_mat = bar.material_override as StandardMaterial3D
+	e.bar_mat2 = bar2.material_override as StandardMaterial3D
+	e.node.add_child(bar)
+	e.node.add_child(bar2)
+	e.node.position = Vector3(e.x, 0.0, e.z)
+	host.add_child(e.node)
+	list.append(e)
+	host.show_banner("ACHTUNG: JÄGER VON %s HINTEN!" % ("LINKS" if e.side < 0.0 else "RECHTS"))
+	host.play_sfx("siren", Cfg.f("siren_db"))
+
+
+func spawn_enemy() -> void:
+	var lane: int = rng.randi() % host.LANES.size()
+	var x: float = host.LANES[lane]
+	for o in list:
+		var other: Enemy = o
+		if not other.flung and absf(other.z - host.SPAWN_Z) < 20.0 and absf(other.x - x) < 2.5:
+			return
+	var e := Enemy.new()
+	e.x = x
+	e.z = host.SPAWN_Z
+	e.want = host.BASE_SPEED * rng.randf_range(0.3, 0.85)   # jedes Auto fährt anders schnell
+	e.speed = e.want
+	var kr := rng.randf()
+	var kind := 0 if kr < 0.26 else (1 if kr < 0.44 else (2 if kr < 0.56 else (3 if kr < 0.80 else 4)))
+	# Jede Fahrzeugart hat eigene Farben, Zubehör-Varianten und ein eigenes Tempo
+	var pal: Array = host.enemy_colors
+	var style := 0
+	match kind:
+		0:
+			pal = [Color(0.06, 0.06, 0.07), Color(0.62, 0.63, 0.66), Color(0.08, 0.12, 0.25), Color(0.35, 0.07, 0.09), Color(0.25, 0.26, 0.28)]
+			var sr := rng.randf()
+			style = 1 if sr < 0.22 else (2 if sr < 0.45 else 0)
+			if style == 1:
+				pal = [Color(0.96, 0.74, 0.05)]   # Taxi
+		1:
+			pal = [Color(0.95, 0.85, 0.08), Color(0.10, 0.45, 0.85), Color(0.35, 0.75, 0.12), Color(0.85, 0.85, 0.86), Color(0.45, 0.10, 0.55)]
+			style = 1 if rng.randf() < 0.55 else 0
+			e.want = host.BASE_SPEED * rng.randf_range(0.6, 0.95)   # Sportwagen fahren schneller
+		2:
+			pal = [Color(0.88, 0.88, 0.90), Color(0.92, 0.90, 0.80), Color(0.25, 0.45, 0.70), Color(0.20, 0.50, 0.30)]
+			style = rng.randi() % 4   # 0 schlicht, 1 Dachträger, 2 Lieferwagen, 3 Pannenhelfer
+			e.want = host.BASE_SPEED * rng.randf_range(0.25, 0.55)   # Transporter sind träge
+		3:
+			pal = [Color(0.85, 0.30, 0.12), Color(0.15, 0.55, 0.60), Color(0.85, 0.85, 0.86), Color(0.30, 0.32, 0.55), Color(0.60, 0.52, 0.38)]
+			style = rng.randi() % 3   # 0 schlicht, 1 Dachbox, 2 Surfbrett
+		4:
+			pal = [Color(0.55, 0.80, 0.62), Color(0.92, 0.62, 0.72), Color(0.55, 0.75, 0.92), Color(0.95, 0.88, 0.45)]
+			style = rng.randi() % 3   # 0 schlicht, 1 Koffer, 2 Wimpel
+	e.speed = e.want
+	e.node = Gfx.build_car(kind, pal[rng.randi() % pal.size()], false, style)
+	e.node.position = Vector3(x, 0.0, host.SPAWN_Z)
+	host.add_child(e.node)
+	list.append(e)
+
+
+## Test-Taste: ein Auto knapp vor dir, du springst darauf.
+func debug_stomp() -> void:
+	var e := Enemy.new()
+	e.x = host.player.position.x
+	e.z = -3.0
+	e.want = host.cur_speed
+	e.speed = host.cur_speed
+	e.near_done = true
+	e.node = Gfx.build_car(0, Color(0.2, 0.45, 0.55))
+	e.node.position = Vector3(e.x, 0.0, e.z)
+	host.add_child(e.node)
+	list.append(e)
+	host.launch(2.0)
+	host.air_y = 2.2
+
+
+## Test-Taste P: alle Fahrzeugarten mit ihren Varianten (je Reihe 3 Autos).
+func debug_lineup() -> void:
+	var cols := [Color(0.62, 0.63, 0.66), Color(0.95, 0.85, 0.08), Color(0.88, 0.88, 0.90), Color(0.85, 0.30, 0.12), Color(0.55, 0.80, 0.62)]
+	var kinds := []
+	for k in 5:
+		kinds.append([k, 0])
+	kinds.append([0, 1])
+	kinds.append([0, 2])
+	kinds.append([1, 1])
+	kinds.append([2, 1])
+	kinds.append([2, 2])
+	kinds.append([2, 3])
+	kinds.append([3, 1])
+	kinds.append([3, 2])
+	kinds.append([4, 1])
+	kinds.append([4, 2])
+	for i in kinds.size():
+		var e := Enemy.new()
+		e.x = host.LANES[i % 3]
+		e.z = -13.0 - 8.0 * float(i / 3)
+		e.want = host.cur_speed
+		e.speed = host.cur_speed
+		e.near_done = true
+		var kd: int = kinds[i][0]
+		var col: Color = cols[kd]
+		if kd == 0 and kinds[i][1] == 1:
+			col = Color(0.96, 0.74, 0.05)
+		e.node = Gfx.build_car(kd, col, false, kinds[i][1])
+		e.node.position = Vector3(e.x, 0.0, e.z)
+		host.add_child(e.node)
+		list.append(e)
