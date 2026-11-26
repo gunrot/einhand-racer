@@ -13,8 +13,11 @@ var shield_mesh: MeshInstance3D     # Schutzschild-Kugel
 func build(parent: Node3D) -> void:
 	node = Gfx.build_car(1, Color(0.62, 0.07, 0.06), true)
 	parent.add_child(node)
-	if Gfx.night or Gfx.rain:   # Nacht und Regen: Scheinwerferlicht auf die Straße
-		node.add_child(_make_headlight())
+	if Gfx.night or Gfx.rain or Gfx.sky3d:   # Nacht und Regen: Scheinwerferlicht auf die Straße
+		var hl := _make_headlight()
+		hl.name = "Headlight"
+		hl.visible = not Gfx.sky3d   # bei Sky3D schaltet sky3d_link.gd je nach Tageszeit
+		node.add_child(hl)
 	for sx in [-1.0, 1.0]:
 		var fl := make_flame()
 		fl.position = Vector3(sx * 0.45, 0.45, 1.85)
@@ -31,7 +34,7 @@ func _make_headlight() -> SpotLight3D:
 	hl.spot_range = 110.0
 	hl.spot_angle = 38.0
 	hl.spot_angle_attenuation = 0.6
-	hl.light_energy = 30.0 if Gfx.night else 12.0
+	hl.light_energy = 30.0 if (Gfx.night or Gfx.sky3d) else 12.0
 	hl.light_color = Color(1.0, 0.95, 0.80)
 	hl.shadow_enabled = false
 	return hl

@@ -9,6 +9,8 @@ static var biome := 1
 static var night := false   # Nachtvariante der jeweiligen Umgebung (Mond, Sterne, Scheinwerfer)
 static var cockpit := false  # Ansicht aus dem Fahrerraum statt Verfolgerkamera (Taste V)
 static var rain := false    # Regen in der jeweiligen Umgebung (grauer Himmel, nasse Straße, Regenstriche, Blitze)
+static var sky3d := false    # Test: Himmel und Licht vom Addon Sky3D statt der eigenen Umgebung (Debug-Taste F7)
+static var sky3d_time := 14.0   # Startuhrzeit bei Sky3D (Punkt-Taste stellt um 3 Stunden vor)
 const Cfg := preload("res://cfg.gd")
 
 
@@ -1178,6 +1180,8 @@ static func _car_style(car: Node3D, kind: int, style: int, paint: Material) -> v
 
 # ---------------------------------------------------------------- Himmel, Licht, Hintergrund
 static func build_sky_and_light(parent: Node3D) -> void:
+	if sky3d and _build_sky3d(parent):
+		return
 	var desert := biome == 1
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color(0.36, 0.56, 0.60) if desert else Color(0.30, 0.48, 0.56)
@@ -1330,6 +1334,41 @@ static func build_sky_and_light(parent: Node3D) -> void:
 	parent.add_child(sun)
 
 
+## Himmel, Sonne, Mond und Tageszeit vom Addon Sky3D (nur Test). Ohne das Addon bleibt es bei der eigenen Umgebung.
+static func _build_sky3d(parent: Node3D) -> bool:
+	var path := "res://addons/sky_3d/src/Sky3D.gd"
+	if not ResourceLoader.exists(path):
+		push_warning("Sky3D-Addon fehlt: eigene Umgebung wird benutzt")
+		return false
+	var s: WorldEnvironment = (load(path) as GDScript).new()
+	s.name = "Sky3D"
+	parent.add_child(s)
+	s.current_time = sky3d_time
+	s.minutes_per_day = 3.0   # ein ganzer Tag in 3 Minuten, damit man den Wechsel sieht
+	s.sun.shadow_enabled = Cfg.b("shadows")
+	s.sun.directional_shadow_max_distance = Cfg.f("shadow_dist")
+	s.sun.directional_shadow_pancake_size = 160.0
+	s.sky.ground_color = sky3d_ground()   # sonst scheint unter dem Horizont ein dunkles Blau durch
+	s.sky.horizon_offset = -0.09   # Himmelshorizont etwas tiefer: der Streifen zwischen Bodenkante und Horizont zeigt hellen Dunst statt dunklem Himmelsboden
+	# gleiche Nachbearbeitung wie in der eigenen Umgebung: leichter Kontrast, etwas weniger Sättigung
+	s.environment.adjustment_enabled = true
+	s.environment.adjustment_contrast = 1.12
+	s.environment.adjustment_saturation = 0.95
+	return true
+
+
+## Bodenfarbe am Horizont (unterhalb des Himmels) passend zur Umgebung. Sky3D multipliziert sie mit dem
+## (sehr dunklen) Streulicht am Horizont, deshalb der hohe Faktor; sie folgt so automatisch der Tageszeit.
+static func sky3d_ground() -> Color:
+	var c := Color(0.20, 0.28, 0.18)          # Wald
+	match biome:
+		1: c = Color(0.72, 0.56, 0.38)   # Wüste
+		2: c = Color(0.82, 0.86, 0.92)   # Schnee
+		3: c = Color(0.42, 0.44, 0.48)   # Stadt
+		4: c = Color(0.32, 0.44, 0.22)   # Alpen
+	return Color(c.r * 16.0, c.g * 16.0, c.b * 16.0)
+
+
 ## Gebirge am Horizont: ein Shader rechnet pro Pixel ein echtes 3D-Gelände aus (Raymarching).
 ## Dadurch gibt es Grate, Täler, Schattenwurf, Wald, Fels, Schnee und Dunst, ohne ein einziges Dreieck.
 const MOUNTAIN_SHADER := """
@@ -1341,6 +1380,7 @@ uniform float snowy = 0.0;
 uniform float alpine = 0.0;
 uniform float night = 0.0;
 uniform float rain = 0.0;
+uniform float live = 0.0;   // 1 = Farben folgen Sky3D (night stufenlos, Dunst immer aus haze_c)
 uniform int max_steps = 80;
 uniform int sh_steps = 14;
 uniform float step_k = 1.0;
@@ -1476,18 +1516,21 @@ void fragment() {
 	vec3 sun = desert > 0.5 ? vec3(1.0, 0.80, 0.58) : vec3(1.0, 0.92, 0.78);
 	vec3 amb = (desert > 0.5 ? srgb(vec3(0.78, 0.62, 0.50)) : srgb(vec3(0.50, 0.58, 0.72))) * (0.55 + 0.45 * n.y);
 	vec3 col = alb * (amb * 0.9 + sun * diff * sh * 1.25);
-	if (night > 0.5) {
-		col = alb * (srgb(vec3(0.07, 0.10, 0.22)) + srgb(vec3(0.30, 0.40, 0.70)) * diff * sh * 0.30);
-	}
+	vec3 ncol = alb * (srgb(vec3(0.07, 0.10, 0.22)) + srgb(vec3(0.30, 0.40, 0.70)) * diff * sh * 0.30);
+	col = mix(col, ncol, clamp(night, 0.0, 1.0));
 
 	// Dunst: je weiter weg und je tiefer, desto dichter (Talnebel)
 	col = mix(col, vec3(dot(col, vec3(0.333))) * 0.8, rain * 0.6);
 	float fogamt = 1.0 - exp(-tt * (0.00035 + 0.0022 * exp(-max(alt, 0.0) * 0.012)) * (desert > 0.5 ? 1.5 : 1.0) * (1.0 + rain * 2.5));
-	vec3 haze = night > 0.5 ? srgb(haze_c) : (desert > 0.5 ? srgb(vec3(0.90, 0.70, 0.50)) : srgb(haze_c));
+	vec3 haze = (night > 0.5 || live > 0.5) ? srgb(haze_c) : (desert > 0.5 ? srgb(vec3(0.90, 0.70, 0.50)) : srgb(haze_c));
 	col = mix(col, haze, clamp(fogamt, 0.0, 1.0));
 
 	ALBEDO = col;
 	ALPHA = hit ? 1.0 : (1.0 - smoothstep(0.0, 0.0016, mind));
+	if (live > 0.5) {
+		// Sky3D: die flache Ebene am Bergfuß ausblenden, dort steht der Sky3D-Dunst (sonst dunkler Streifen)
+		ALPHA *= smoothstep(-5.0, 45.0, alt);
+	}
 }
 """
 
@@ -1505,6 +1548,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 	mtn_mat.set_shader_parameter("alpine", 1.0 if biome == 4 else 0.0)
 	mtn_mat.set_shader_parameter("night", 1.0 if night else 0.0)
 	mtn_mat.set_shader_parameter("rain", 1.0 if rain else 0.0)
+	mtn_mat.set_shader_parameter("live", 1.0 if sky3d else 0.0)
 	mtn_mat.set_shader_parameter("max_steps", Cfg.i("mtn_steps"))
 	mtn_mat.set_shader_parameter("sh_steps", Cfg.i("mtn_sh_steps"))
 	mtn_mat.set_shader_parameter("step_k", Cfg.f("mtn_step_k"))
@@ -1513,6 +1557,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 	var quad := QuadMesh.new()
 	quad.size = Vector2(3600.0, 1800.0)
 	mtn.mesh = quad
+	mtn.name = "Mountains"
 	mtn.material_override = mtn_mat
 	mtn.position = Vector3(0.0, 150.0, -760.0)
 	mtn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1521,7 +1566,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 	else:
 		_build_skyline(root)
 
-	if biome == 1 and not night and not rain:
+	if biome == 1 and not night and not rain and not sky3d:
 		# große, tiefstehende Sonne am Horizont mit weichem Hof
 		var simg := Image.create(128, 128, false, Image.FORMAT_RGBA8)
 		for sy in 128:
@@ -1545,7 +1590,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 		sun_q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(sun_q)
 
-	if night and not rain:
+	if night and not rain and not sky3d:
 		# Sternenhimmel: zufällige Punkte in einer Textur, dahinter die Berge; davor der Mond mit Hof
 		var stimg := Image.create(2048, 1024, false, Image.FORMAT_RGBA8)
 		var srng := RandomNumberGenerator.new()
@@ -1611,7 +1656,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 			_blob(mb, Vector3(cx, rng.randf_range(-3.0, 6.0), rng.randf_range(-8.0, 8.0)), rr, 0.42, 0.28,
 					Color(0.97, 0.97, 0.99), Color(0.58, 0.62, 0.70), nz, 8, 14)
 		cloud_meshes.append(mb.build())
-	for i in (14 if rain else (5 if night else (4 if biome == 1 else (12 if biome == 2 else 9)))):
+	for i in (0 if sky3d else 14 if rain else (5 if night else (4 if biome == 1 else (12 if biome == 2 else 9)))):
 		var cm := MeshInstance3D.new()
 		cm.mesh = cloud_meshes[rng.randi() % cloud_meshes.size()]
 		cm.material_override = cloud_mat

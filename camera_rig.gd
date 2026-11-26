@@ -33,7 +33,7 @@ func build() -> void:
 	cam.position = Vector3(0, 4.6, 10.6)
 	cam.fov = 70.0
 	cam.near = 0.2
-	cam.far = 800.0
+	cam.far = 3000.0 if Gfx.sky3d else 800.0   # Sky3D: Boden bis zum Horizont, sonst scheint dunkler Himmel durch
 	host.add_child(cam)
 	cam.current = true
 	cam.look_at(Vector3(0, 1.2, -10))

@@ -58,6 +58,7 @@ const Collisions := preload("res://collisions.gd")
 const Pickups := preload("res://pickups.gd")
 const Jumps := preload("res://jumps.gd")
 const Gates := preload("res://gates.gd")
+const Sky3DLink := preload("res://sky3d_link.gd")
 const Spawner := preload("res://spawner.gd")
 const Results := preload("res://results.gd")
 const Tracks := preload("res://tracks.gd")
@@ -119,6 +120,7 @@ var pickups: RefCounted      # Pickups: Goodies einsammeln, Bombe
 var jumps: RefCounted        # Jumps: Rampen, Flug, Salto, Landung
 var gates: RefCounted        # Gates: Checkpoint- und Zielbögen
 var spawner: RefCounted      # Spawner: Gegner, Jäger, Rampen, Goodies
+var sky3d_link: RefCounted   # nur im Sky3D-Test: Helligkeit und Scheinwerfer nach Tageszeit
 var hud: CanvasLayer   # hud_layer.gd: alle Bildschirm-Anzeigen
 var combo_y0 := 14.0
 var cheated := false         # Debug-Sprung benutzt: Ergebnis wird nicht gespeichert
@@ -146,7 +148,15 @@ var throttle := 0.0     # +1 Gas, -1 Bremse, 0 Ausrollen
 # ---------------------------------------------------------------- Aufbau
 ## Neustart mit der nächsten Variante: je Umgebung Tag → Nacht → Regen → Regen + Nacht, dann die nächste (Wüste, Schnee, Stadt, Alpen, Wald).
 func restart_run() -> void:
-	if trk.is_empty():
+	if trk.is_empty() and Gfx.sky3d:
+		# Sky3D-Test: die Nacht kommt von der Tageszeit; B wechselt nur zwischen trocken, Regen und dem nächsten Biom
+		Gfx.night = false
+		if Gfx.rain:
+			Gfx.rain = false
+			Gfx.biome = (Gfx.biome + 1) % 5
+		else:
+			Gfx.rain = true
+	elif trk.is_empty():
 		var md := (1 if Gfx.night else 0) + (2 if Gfx.rain else 0)   # Tag, Nacht, Regen, Regen + Nacht
 		if md < 3:
 			md += 1
@@ -278,6 +288,8 @@ func _ready() -> void:
 	if not trk.is_empty():
 		best = int(Tracks.load_result(trk["id"])["score"])
 	gates.build()
+	if Gfx.sky3d:
+		sky3d_link = Sky3DLink.new(self)
 	audio = AudioMixer.new()
 	add_child(audio)
 	audio.setup(self)
@@ -487,6 +499,8 @@ func _process(delta: float) -> void:
 			cn.position.x -= 1200.0
 	fx.update_bomb_fx(delta)
 	camrig.apply_view()
+	if sky3d_link != null:
+		sky3d_link.update(delta)
 	if in_menu:
 		return
 	if boom_t >= 0.0 and not game_over:

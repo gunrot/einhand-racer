@@ -63,6 +63,15 @@ func handle_key(ke: InputEventKey) -> bool:
 			if not running:
 				return false
 			host.power.ghost = 15.0   # Geist-Modus
+		KEY_F7:
+			Gfx.sky3d = not Gfx.sky3d   # Himmel von Sky3D an/aus (lädt die Szene neu)
+			if Gfx.sky3d:
+				Gfx.night = false   # die Nacht kommt dann von Sky3D
+			host.get_tree().reload_current_scene()
+		KEY_PERIOD:
+			var s = host.get_node_or_null("Sky3D")   # Sky3D: Uhrzeit um 3 Stunden vorstellen
+			if s != null:
+				s.current_time = fposmod(s.current_time + 3.0, 24.0)
 		KEY_L:
 			if not running or host.trk.is_empty():
 				return false
