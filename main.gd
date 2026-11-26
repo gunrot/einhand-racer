@@ -46,6 +46,8 @@ const Cfg := preload("res://cfg.gd")
 const ConfigUI := preload("res://config_ui.gd")
 const Gfx := preload("res://gfx.gd")
 const Sfx := preload("res://audio.gd")
+const PlayerCar := preload("res://player_car.gd")
+const Fx := preload("res://fx.gd")
 const ArcadeHud := preload("res://hud.gd")
 const GameOverUI := preload("res://gameover_ui.gd")
 const IntroUI := preload("res://intro_ui.gd")
@@ -93,6 +95,7 @@ class Ramp:
 # ---------------------------------------------------------------- Zustand
 var rng := RandomNumberGenerator.new()
 var player: Node3D
+var car_rig: RefCounted   # PlayerCar: hält Auto, Flammen und Schild
 var cam: Camera3D
 var shield_mesh: MeshInstance3D
 var hud: Label
@@ -155,8 +158,7 @@ var boom_t := -1.0       # >= 0: Auto explodiert gerade (danach Game Over)
 var boom_fire: Array = []
 var boom_debris: Array = []
 var boom_light: OmniLight3D
-var bomb_fx: Array = []
-var bomb_t := -1.0
+var fx: RefCounted   # Fx: Partikel- und Bombeneffekte
 var boom_flash: ColorRect
 var intro_t := 7.0   # so lange bleiben LOS! und der Steuerungshinweis (Sekunden)
 var intro_age := 0.0
@@ -537,11 +539,12 @@ func _finish() -> void:
 	for k in 7:   # Feuerwerk über dem Ziel
 		var p := Vector3(bend_at(45.0) + rng.randf_range(-14.0, 14.0), rng.randf_range(7.0, 15.0) + rise_at(45.0), -rng.randf_range(35.0, 70.0))
 		var c: Color = cols[k % 4]
-		make_burst(p, 90, 1.7, Vector2(6.0, 16.0), 180.0, Vector3(0, -6.0, 0), Vector2(0.3, 0.7), c, Color(c.r, c.g, c.b, 0.0), true, true)
+		fx.make_burst(p, 90, 1.7, Vector2(6.0, 16.0), 180.0, Vector3(0, -6.0, 0), Vector2(0.3, 0.7), c, Color(c.r, c.g, c.b, 0.0), true, true)
 
 
 func _ready() -> void:
 	rng.randomize()
+	fx = Fx.new(self)
 	Engine.time_scale = 1.0   # falls ein Neustart in der Zeitlupe passiert
 	_load_cfg()
 	_setup_track()
@@ -1076,78 +1079,11 @@ func _build_scenery() -> void:
 
 
 func _build_player() -> void:
-	player = Gfx.build_car(1, Color(0.62, 0.07, 0.06), true)
-	add_child(player)
-	if Gfx.night or Gfx.rain:   # Nacht und Regen: Scheinwerferlicht auf die Straße
-		var hl := SpotLight3D.new()
-		hl.position = Vector3(0.0, 0.85, -1.9)
-		hl.rotation_degrees = Vector3(-5.0, 0.0, 0.0)
-		hl.spot_range = 110.0
-		hl.spot_angle = 38.0
-		hl.spot_angle_attenuation = 0.6
-		hl.light_energy = 30.0 if Gfx.night else 12.0
-		hl.light_color = Color(1.0, 0.95, 0.80)
-		hl.shadow_enabled = false
-		player.add_child(hl)
-	for sx in [-1.0, 1.0]:
-		var fl := make_flame()
-		var fx: float = sx * 0.45
-		fl.position = Vector3(fx, 0.45, 1.85)
-		player.add_child(fl)
-		flames.append(fl)
-
-	shield_mesh = MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 1.9   # Kind des Autos (1,45-fach skaliert): wirkt wie 2,75 m
-	sm.height = 3.8
-	shield_mesh.mesh = sm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.5, 0.8, 1.0, 0.05)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.emission_enabled = true
-	mat.emission = Color(0.3, 0.8, 1.0)
-	mat.emission_energy_multiplier = 0.15
-	mat.rim_enabled = true
-	mat.rim = 1.0
-	mat.rim_tint = 0.6
-	shield_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	shield_mesh.material_override = mat
-	shield_mesh.position = Vector3(0, 1.0, 0)
-	shield_mesh.visible = false
-	player.add_child(shield_mesh)
-
-
-func make_flame() -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	p.emitting = false
-	p.amount = 40
-	p.lifetime = 0.35
-	p.local_coords = true
-	p.direction = Vector3(0, 0.05, 1)
-	p.spread = 9.0
-	p.initial_velocity_min = 8.0
-	p.initial_velocity_max = 12.0
-	p.gravity = Vector3.ZERO
-	p.scale_amount_min = 0.6
-	p.scale_amount_max = 1.3
-	var sm := SphereMesh.new()
-	sm.radius = 0.15
-	sm.height = 0.3
-	sm.radial_segments = 6
-	sm.rings = 3
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	sm.material = m
-	p.mesh = sm
-	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
-	g.colors = PackedColorArray([Color(1.0, 0.95, 0.6, 1.0), Color(1.0, 0.5, 0.1, 0.9), Color(1.0, 0.15, 0.0, 0.0)])
-	p.color_ramp = g
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return p
+	car_rig = PlayerCar.new()
+	car_rig.build(self)
+	player = car_rig.node
+	flames = car_rig.flames
+	shield_mesh = car_rig.shield_mesh
 
 
 # ---------------------------------------------------------------- Ton
@@ -1767,7 +1703,7 @@ func _process(delta: float) -> void:
 		cn.position.x += 2.0 * delta
 		if cn.position.x > 600.0:
 			cn.position.x -= 1200.0
-	update_bomb_fx(delta)
+	fx.update_bomb_fx(delta)
 	_apply_view()
 	if in_menu:
 		return
@@ -2586,128 +2522,10 @@ func _bomb() -> void:
 		fling(e, dir)
 		n += 1
 		kills += 1
-		_bomb_blast(e.node.position + Vector3(0.0, 0.9, 0.0), 0.05 + 0.04 * float(n))
-	_bomb_wave()
+		fx.bomb_blast(e.node.position + Vector3(0.0, 0.9, 0.0), 0.05 + 0.04 * float(n))
+	fx.bomb_wave()
 	play_sfx("explosion", -2.0, 1.2)
 	award(30 * n, "BOMBE! %d AUTOS" % n if n > 0 else "BOMBE!")
-
-
-## Leuchtender (HDR, additiver) Feuerball oder Ring für die Bombe; update_bomb_fx() lässt ihn wachsen und verglühen.
-func _bomb_orb(pos: Vector3, col: Color, size: float, life: float, delay: float, rise: float, ring: bool = false) -> void:
-	var mi := MeshInstance3D.new()
-	if ring:
-		var cm := CylinderMesh.new()
-		cm.top_radius = 1.0
-		cm.bottom_radius = 1.0
-		cm.height = 0.5
-		cm.radial_segments = 48
-		mi.mesh = cm
-	else:
-		var sm := SphereMesh.new()
-		sm.radius = 1.0
-		sm.height = 2.0
-		sm.radial_segments = 32
-		sm.rings = 16
-		mi.mesh = sm
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.albedo_color = col
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = pos
-	mi.scale = Vector3.ZERO
-	mi.visible = false
-	add_child(mi)
-	bomb_fx.append({"node": mi, "mat": mat, "color": col, "delay": delay, "size": size, "life": life, "rise": rise, "ring": ring})
-
-
-## Feuerball, Funken und Rauch über einem weggeschleuderten Auto.
-func _bomb_blast(pos: Vector3, delay: float) -> void:
-	for k in 3:
-		_bomb_orb(pos + Vector3(rng.randf_range(-0.8, 0.8), rng.randf_range(-0.2, 0.9), rng.randf_range(-0.8, 0.8)),
-			[Color(1.8, 1.1, 0.4), Color(1.5, 0.6, 0.12), Color(1.2, 0.35, 0.05)][k],
-			rng.randf_range(1.8, 2.8), rng.randf_range(0.5, 0.8), delay + 0.05 * float(k), rng.randf_range(1.5, 3.5))
-	make_burst(pos, 70, 1.2, Vector2(8.0, 24.0), 90.0, Vector3(0, -22.0, 0), Vector2(0.4, 0.9),
-		Color(3.0, 2.0, 0.8, 1.0), Color(1.6, 0.35, 0.05, 0.0), true, true)
-	make_burst(pos, 14, 1.8, Vector2(2.0, 6.0), 40.0, Vector3(0, 3.0, 0), Vector2(1.6, 3.0),
-		Color(0.10, 0.09, 0.09, 0.85), Color(0.18, 0.17, 0.17, 0.0), false, false, 0.6)
-
-
-## Bombe: gleißender Blitz, riesiger Feuerball, Druckwelle, Funkenregen, Licht und Kamerawackeln.
-func _bomb_wave() -> void:
-	var o := player.position + Vector3(0.0, 0.8, 0.0)
-	_bomb_orb(o, Color(2.2, 2.0, 1.6), 4.0, 0.22, 0.0, 0.0)   # weißglühender Kern
-	for k in 4:
-		_bomb_orb(o + Vector3(rng.randf_range(-1.5, 1.5), rng.randf_range(0.0, 1.5), rng.randf_range(-1.5, 1.5)),
-			[Color(1.6, 0.9, 0.3), Color(1.5, 0.6, 0.12), Color(1.2, 0.4, 0.06), Color(1.0, 0.28, 0.04)][k],
-			rng.randf_range(4.0, 6.0), rng.randf_range(0.7, 1.0), 0.04 * float(k), rng.randf_range(2.0, 4.0))
-	var ro := Vector3(o.x, o.y - 0.7, o.z)
-	_bomb_orb(ro, Color(1.6, 1.2, 0.8), 60.0, 0.75, 0.0, 0.0, true)   # schnelle Druckwelle
-	_bomb_orb(ro, Color(1.2, 0.55, 0.15), 38.0, 1.0, 0.1, 0.0, true)   # zweite, langsamere Welle
-	make_burst(o, 260, 1.8, Vector2(14.0, 42.0), 100.0, Vector3(0, -24.0, 0), Vector2(0.4, 1.0),
-		Color(3.0, 2.2, 0.9, 1.0), Color(1.6, 0.35, 0.05, 0.0), true, true)
-	make_burst(o, 60, 1.2, Vector2(5.0, 14.0), 60.0, Vector3(0, 1.0, 0), Vector2(1.5, 3.2),
-		Color(2.0, 1.0, 0.25, 0.9), Color(0.9, 0.2, 0.04, 0.0), true, false, 0.7)
-	make_smoke(o + Vector3(0.0, 0.3, 0.0))
-	bomb_t = 0.0
-	boom_light.position = o + Vector3(0.0, 1.5, 0.0)
-	boom_light.omni_range = 50.0
-	boom_light.light_energy = 35.0
-	# Blitz im Bild
-	var fl := ColorRect.new()
-	fl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fl.color = Color(1.0, 0.95, 0.8, 0.9)
-	vignette.get_parent().add_child(fl)
-	var tf := create_tween()
-	tf.tween_property(fl, "color:a", 0.0, 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-	tf.tween_callback(fl.queue_free)
-
-
-## Lässt die Bombeneffekte wachsen und verglühen, wackelt kurz mit der Kamera.
-func update_bomb_fx(delta: float) -> void:
-	if bomb_t < 0.0:
-		return
-	bomb_t += delta
-	var alive := false
-	for f in bomb_fx:
-		var n: MeshInstance3D = f["node"]
-		if not is_instance_valid(n):
-			continue
-		var t: float = bomb_t - (f["delay"] as float)
-		if t < 0.0:
-			alive = true
-			continue
-		var k := clampf(t / (f["life"] as float), 0.0, 1.0)
-		if k >= 1.0:
-			n.visible = false
-			continue
-		alive = true
-		n.visible = true
-		var c: Color = f["color"]
-		if f["ring"]:
-			var rs := (f["size"] as float) * (1.0 - (1.0 - k) * (1.0 - k))
-			n.scale = Vector3(rs, 1.0, rs)
-		else:
-			var g := clampf(t / 0.12, 0.0, 1.0)
-			n.scale = Vector3.ONE * (f["size"] as float) * (0.4 + 0.6 * (1.0 - (1.0 - g) * (1.0 - g)))
-			n.position.y += (f["rise"] as float) * delta
-		var fade := (1.0 - k) * (1.0 - k) if f["ring"] else (1.0 - k)
-		(f["mat"] as StandardMaterial3D).albedo_color = Color(c.r * fade, c.g * fade, c.b * fade, 1.0)
-	boom_light.light_energy = maxf(0.0, 35.0 * (1.0 - bomb_t / 0.7))
-	var shake := maxf(0.0, 1.0 - bomb_t / 0.7)
-	cam.h_offset = rng.randf_range(-1.0, 1.0) * 0.5 * shake
-	cam.v_offset = rng.randf_range(-1.0, 1.0) * 0.5 * shake
-	if not alive and bomb_t > 0.9:
-		for f in bomb_fx:
-			if is_instance_valid(f["node"]):
-				(f["node"] as Node).queue_free()
-		bomb_fx.clear()
-		bomb_t = -1.0
-		cam.h_offset = 0.0
-		cam.v_offset = 0.0
-		boom_light.light_energy = 0.0
 
 
 # ---------------------------------------------------------------- Rampen und Sprünge
@@ -3074,114 +2892,6 @@ func end_game() -> void:
 		explode()
 
 
-func make_burst(pos: Vector3, amount: int, life: float, vel: Vector2, spread: float, grav: Vector3,
-		size: Vector2, c0: Color, c1: Color, add: bool, spark: bool = false, explo: float = 1.0) -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	p.amount = amount
-	p.lifetime = life
-	p.one_shot = true
-	p.explosiveness = explo
-	p.direction = Vector3.UP
-	p.spread = spread
-	p.initial_velocity_min = vel.x
-	p.initial_velocity_max = vel.y
-	p.gravity = grav
-	p.scale_amount_min = size.x
-	p.scale_amount_max = size.y
-	p.local_coords = false
-	var g := Gradient.new()
-	g.set_color(0, c0)
-	g.set_color(1, c1)
-	p.color_ramp = g
-	if spark:
-		var spm := SphereMesh.new()   # runde Glutpunkte statt eckiger Balken
-		spm.radius = 0.09
-		spm.height = 0.18
-		spm.radial_segments = 10
-		spm.rings = 5
-		p.mesh = spm
-	else:
-		var sm := SphereMesh.new()
-		sm.radius = 0.5
-		sm.height = 1.0
-		sm.radial_segments = 16
-		sm.rings = 8
-		p.mesh = sm
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	if add:
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	p.material_override = m
-	p.position = pos
-	add_child(p)
-	p.emitting = true
-	return p
-
-
-## Weiche, wirbelnde Rauchwolke aus vielen Billboard-Schwaden mit fleckiger Textur.
-func make_smoke(pos: Vector3) -> void:
-	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
-	var nz := FastNoiseLite.new()
-	nz.seed = 7
-	nz.frequency = 0.07
-	nz.fractal_octaves = 3
-	for y in 64:
-		for x in 64:
-			var d := Vector2(float(x) - 31.5, float(y) - 31.5).length() / 32.0
-			var a := clampf(1.0 - d, 0.0, 1.0)
-			a = a * a * (3.0 - 2.0 * a)
-			a *= clampf(0.45 + 0.9 * (nz.get_noise_2d(float(x), float(y)) * 0.5 + 0.5), 0.0, 1.0)
-			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
-	var tex := ImageTexture.create_from_image(img)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = tex
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.billboard_keep_scale = true
-	for layer in 2:
-		var p := CPUParticles3D.new()
-		p.amount = 70 if layer == 0 else 40
-		p.lifetime = 4.0 if layer == 0 else 2.6
-		p.one_shot = true
-		p.explosiveness = 0.55
-		p.direction = Vector3.UP
-		p.spread = 50.0 if layer == 0 else 85.0
-		p.initial_velocity_min = 3.0
-		p.initial_velocity_max = 12.0 if layer == 0 else 8.0
-		p.damping_min = 2.0
-		p.damping_max = 3.5
-		p.gravity = Vector3(0, 2.2, 0)
-		p.angle_min = -180.0
-		p.angle_max = 180.0
-		p.angular_velocity_min = -40.0
-		p.angular_velocity_max = 40.0
-		p.scale_amount_min = 3.0
-		p.scale_amount_max = 7.0
-		var sc := Curve.new()
-		sc.add_point(Vector2(0.0, 0.35))
-		sc.add_point(Vector2(0.3, 0.9))
-		sc.add_point(Vector2(1.0, 1.4))
-		p.scale_amount_curve = sc
-		var g := Gradient.new()
-		g.set_color(0, Color(1.0, 0.55, 0.15, 0.9))   # glühend am Anfang
-		g.set_color(1, Color(0.22, 0.22, 0.24, 0.0))
-		g.add_point(0.15, Color(0.10, 0.09, 0.09, 0.9))
-		g.add_point(0.6, Color(0.12, 0.12, 0.13, 0.7))
-		p.color_ramp = g
-		var q := QuadMesh.new()
-		q.size = Vector2(1.0, 1.0)
-		p.mesh = q
-		p.material_override = m
-		p.local_coords = false
-		p.position = pos
-		add_child(p)
-		p.emitting = true
-
-
 func explode() -> void:
 	boom_t = 0.0
 	slow_t = 0.0
@@ -3264,11 +2974,11 @@ func explode() -> void:
 	scorch.position = Vector3(origin.x, origin.y - 0.75, origin.z)
 	add_child(scorch)
 	# Funkenregen, Feuersäule und aufsteigender schwarzer Rauch
-	make_burst(origin, 240, 1.7, Vector2(10.0, 34.0), 85.0, Vector3(0, -24, 0), Vector2(0.45, 1.1),
+	fx.make_burst(origin, 240, 1.7, Vector2(10.0, 34.0), 85.0, Vector3(0, -24, 0), Vector2(0.45, 1.1),
 			Color(3.0, 2.2, 0.9, 1.0), Color(1.6, 0.35, 0.05, 0.0), true, true)
-	make_burst(origin, 70, 1.2, Vector2(5.0, 14.0), 30.0, Vector3(0, 2, 0), Vector2(1.5, 3.2),
+	fx.make_burst(origin, 70, 1.2, Vector2(5.0, 14.0), 30.0, Vector3(0, 2, 0), Vector2(1.5, 3.2),
 			Color(2.0, 1.0, 0.25, 0.9), Color(0.9, 0.2, 0.04, 0.0), true, false, 0.7)
-	make_smoke(origin + Vector3(0, 0.3, 0))
+	fx.make_smoke(origin + Vector3(0, 0.3, 0))
 	# Trümmerteile fliegen weg: Blechteile (flache Platten), Räder und glühende Funken statt Klötzen
 	var paints := [Color(0.8, 0.1, 0.1), Color(0.1, 0.1, 0.12), Color(0.85, 0.85, 0.88), Color(0.9, 0.5, 0.1)]
 	for i in 12:

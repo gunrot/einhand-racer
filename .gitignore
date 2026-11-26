@@ -9,7 +9,14 @@ export/
 *.exe
 *.apk
 *.ipa
+*.pck
+*.x86_64
+*.so
+web/
 
 # Lokales
 _to_delete/
 *.tmp
+
+# Addon-Demos nur lokal als Vorlage
+road_demos/
