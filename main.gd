@@ -1265,14 +1265,33 @@ func _set_layers(n: Node, l: int) -> void:
 
 ## Kamera sitzt auf Fahrerhöhe im Auto und blickt in Fahrtrichtung des Autos: Schlenker, Hang und Kurven
 ## sieht man direkt in der Windschutzscheibe, Schräglage kippt den Horizont.
+var cp_x := 0.0
+var cp_dx := 0.0
+var cp_dy := 0.0
+var cp_pitch := 0.0
+var cp_roll := 0.0
+
+
+## Fahrerkamera: bewusst träge. Das Auto schwenkt beim Lenken stark ein; würde die Kamera das 1:1 mitmachen
+## (Gieren, Rollen, seitliches Springen), wird einem schlecht. Deshalb: Blick zum Großteil geradeaus entlang der
+## Straße, Gier nur zu 40 %, kaum Rollen, alles tiefpassgefiltert.
 func _cockpit_camera() -> void:
-	var eye := Vector3(player.position.x, player.position.y + 1.42, 0.1)
+	var dt := get_process_delta_time()
+	var k := 1.0 - exp(-3.0 * dt)
+	if absf(cp_x - player.position.x) > 3.0:
+		cp_x = player.position.x
+	cp_x = lerpf(cp_x, player.position.x, 1.0 - exp(-4.5 * dt))
+	var eye := Vector3(cp_x, player.position.y + 1.42, 0.1)
 	cam.position = eye
-	var h := player.rotation.y
-	var tgt := eye + Vector3(-sin(h) * 30.0 + bend_at(26.0) * 0.6, rise_at(26.0) * 0.6 - 0.2, -cos(h) * 30.0)
-	cam.look_at(tgt)
-	cam.rotation.x += atan(grade_at(0.0)) * 0.8
-	cam.rotation.z = player.rotation.z * 0.8
+	var dx := -sin(player.rotation.y) * 30.0 * 0.25 + bend_at(26.0) * 0.6
+	var dy := rise_at(26.0) * 0.6 - 0.2
+	cp_dx = lerpf(cp_dx, dx, k)
+	cp_dy = lerpf(cp_dy, dy, k)
+	cam.look_at(eye + Vector3(cp_dx, cp_dy, -30.0))
+	cp_pitch = lerpf(cp_pitch, atan(grade_at(0.0)) * 0.8, k)
+	cam.rotation.x += cp_pitch
+	cp_roll = lerpf(cp_roll, player.rotation.z * 0.2, k)
+	cam.rotation.z = cp_roll
 	cockpit_node.update_state(cur_speed * 1.6, MAX_SPEED * 1.6, yaw / maxf(MAX_YAW, 0.01), Gfx.night or Gfx.rain)
 
 
