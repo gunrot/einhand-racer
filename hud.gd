@@ -12,6 +12,7 @@ var kmh := 0.0
 var kmh_max := 200.0
 var pedal := ""
 var turbo_on := false
+var cockpit := false       # Cockpit-Ansicht: Streckenleiste oben statt unten, damit sie das Armaturenbrett nicht verdeckt
 var hide_speedo := false   # im Cockpit zeigt das Kombiinstrument das Tempo
 var trick := ""
 var trick_a := 0.0
@@ -196,10 +197,14 @@ func _draw_track(vs: Vector2, k: float, m: float) -> void:
 		var up := (2.0 - pop_a) * 18.0 * k
 		_txt("+%d s" % int(round(pop_v)), Vector2(vs.x - m - 260.0 * k, m + 118.0 * k - up), int(40 * k), Color(0.4, 1.0, 0.5, a), int(10 * k), HORIZONTAL_ALIGNMENT_RIGHT, 260.0 * k)
 
+	_draw_countdown(vs, k)
 	var bw := minf(vs.x * 0.34, 480.0 * k)
 	var bh := 16.0 * k
 	var bx := vs.x * 0.5 - bw * 0.5
 	var by := vs.y - m - 30.0 * k
+	if cockpit:
+		bh = 9.0 * k
+		by = 6.0 * k
 	draw_rect(Rect2(bx - 4, by - 4, bw + 8, bh + 8), Color(0.05, 0.03, 0.10, 0.85))
 	draw_rect(Rect2(bx, by, bw, bh), Color(0.16, 0.13, 0.26))
 	draw_rect(Rect2(bx, by, bw * progress, bh), Color(1.0, 0.8, 0.2))
@@ -217,6 +222,10 @@ func _draw_track(vs: Vector2, k: float, m: float) -> void:
 			draw_rect(Rect2(fx + 10.0 * k + 6.0 * k * float(cx), by - 10.0 * k + 6.0 * k * float(ry), 6.0 * k, 6.0 * k), cc)
 	# Wagenmarke
 	var px := bx + bw * progress
+	if cockpit:
+		draw_rect(Rect2(px - 3.0 * k, by - 4.0 * k, 6.0 * k, bh + 8.0 * k), Color(1.0, 0.3, 0.25))
+		_txt("ETAPPE %d/%d" % [sect, sect_n], Vector2(bx - 190.0 * k, by + bh + 2.0 * k), int(18 * k), Color(0.85, 0.92, 1.0), int(6 * k), HORIZONTAL_ALIGNMENT_RIGHT, 180.0 * k)
+		return
 	draw_colored_polygon(PackedVector2Array([Vector2(px, by - 4.0 * k), Vector2(px - 9.0 * k, by - 18.0 * k), Vector2(px + 9.0 * k, by - 18.0 * k)]), Color(1.0, 0.3, 0.25))
 	_txt("%s   ETAPPE %d/%d" % [track_name, sect, sect_n], Vector2(bx, by - 26.0 * k), int(20 * k), Color(0.85, 0.92, 1.0), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, bw)
 	# Schwierigkeit
@@ -224,3 +233,19 @@ func _draw_track(vs: Vector2, k: float, m: float) -> void:
 	var dx := bx + bw * 0.5 - 2.0 * 14.0 * k
 	for d in 5:
 		draw_circle(Vector2(dx + 14.0 * k * float(d), by + bh + 16.0 * k), 4.5 * k, Color(1.0, 0.45, 0.15) if d < dn else Color(0.25, 0.22, 0.35))
+
+
+## Letzte 10 Sekunden: riesige Zahl in der Bildmitte, pocht bei jedem Sekundenwechsel.
+func _draw_countdown(vs: Vector2, k: float) -> void:
+	if time_left <= 0.0 or time_left > 10.0:
+		return
+	var n := int(ceil(time_left))
+	var frac := time_left - floorf(time_left)          # 0.99 direkt nach dem Wechsel, fällt auf 0
+	var base := 230.0 * k
+	var sz := int(base * (1.0 + 0.40 * pow(frac, 6.0)))
+	var col := Color(1.0, 0.25, 0.2) if n > 3 else Color(1.0, 0.12, 0.1)
+	col.a = 0.55 + 0.45 * smoothstep(0.0, 0.5, frac) if n > 3 else 0.95
+	var w := 420.0 * k
+	var cy := vs.y * 0.36 + float(sz) * 0.36
+	_txt("%d" % n, Vector2(vs.x * 0.5 - w * 0.5, cy), sz, col, int(26.0 * k), HORIZONTAL_ALIGNMENT_CENTER, w)
+	_txt("ZEIT!" if n > 3 else "ZEIT!!!", Vector2(vs.x * 0.5 - w * 0.5, cy + 52.0 * k), int(40 * k), Color(1.0, 0.9, 0.5, 0.95), int(10 * k), HORIZONTAL_ALIGNMENT_CENTER, w)
