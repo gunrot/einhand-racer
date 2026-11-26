@@ -62,21 +62,21 @@ func update(delta: float) -> void:
 			list.remove_at(i)
 			continue
 
-		if not e.flung and host.air_y < 1.3:   # in der Luft fliegt man über Gegner hinweg
+		if not e.flung and host.flight.height < 1.3:   # in der Luft fliegt man über Gegner hinweg
 			var dx: float = e.x - host.player.position.x
 			var dz: float = e.z - host.player.position.z
 			var pen_x: float = host.CAR_W - absf(dx)
 			var pen_z: float = host.CAR_L - absf(dz)
 			if pen_x > 0.0 and pen_z > 0.0:
 				e.near_done = true
-				if host.in_air and host.air_y > 0.25:
+				if host.flight.airborne and host.flight.height > 0.25:
 					host.stomp(e, dx)   # von oben gelandet: Bonuspunkte statt Schaden
 				elif e.hunter and e.phase < 2:
 					host.hunter_contact(e, dx)
 				else:
 					# Seitlicher Kontakt (pen_x < pen_z) = wegschubsen, sonst Auffahren
 					host.on_enemy_contact(e, dx, pen_x < pen_z)
-			elif not e.near_done and absf(dz) < 2.4 and absf(dx) < host.CAR_W + 1.0 and not host.in_air:
+			elif not e.near_done and absf(dz) < 2.4 and absf(dx) < host.CAR_W + 1.0 and not host.flight.airborne:
 				# Beinahe-Treffer: dicht vorbeigefahren, ohne zu berühren
 				e.near_done = true
 				host.award(15, "KNAPP!")
@@ -225,7 +225,7 @@ func debug_stomp() -> void:
 	host.add_child(e.node)
 	list.append(e)
 	host.launch(2.0)
-	host.air_y = 2.2
+	host.flight.height = 2.2
 
 
 ## Test-Taste P: alle Fahrzeugarten mit ihren Varianten (je Reihe 3 Autos).

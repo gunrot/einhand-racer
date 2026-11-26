@@ -89,7 +89,7 @@ func update(delta: float) -> void:
 		g.node.position = Vector3(g.x + host.course.bend_at(-g.z), host.course.rise_at(-g.z) + 1.0 + sin(g.t * 4.0) * 0.2, g.z)
 		g.node.rotation.y += 3.0 * delta
 
-		if absf(g.x - host.player.position.x) < 1.5 and absf(g.z - host.player.position.z) < 2.4 and host.air_y < 1.8:
+		if absf(g.x - host.player.position.x) < 1.5 and absf(g.z - host.player.position.z) < 2.4 and host.flight.height < 1.8:
 			host.collect(g.type)
 			g.node.queue_free()
 			list.remove_at(i)

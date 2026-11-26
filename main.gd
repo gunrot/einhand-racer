@@ -48,6 +48,7 @@ const Traffic := preload("res://traffic.gd")
 const World := preload("res://world.gd")
 const Course := preload("res://course.gd")
 const Combo := preload("res://combo.gd")
+const Flight := preload("res://flight.gd")
 const GoodieType := Goodies.GoodieType
 const ArcadeHud := preload("res://hud.gd")
 const GameOverUI := preload("res://gameover_ui.gd")
@@ -186,16 +187,11 @@ var spawn_enemy_t := 0.5
 var spawn_goodie_t := 3.0
 var spawn_ramp_t := 6.0
 
-var in_air := false
-var air_y := 0.0         # Höhe des Autos über der Straße
-var air_vy := 0.0
-var flip_ang := 0.0      # Drehung um die Querachse in der Luft (+ = rückwärts, - = vorwärts)
-var flip_vel := 0.0
+var flight: Flight       # Flight: Höhe, Salto-Drehung und Landung
 var crash_t := 0.0       # >0: Auto überschlägt sich gerade nach schlechter Landung
 var crash_start := 0.0
 var trick_msg := ""
 var trick_t := 0.0
-var air_t := 0.0
 var ground_y := 0.0      # Höhe der Rampe unter dem Auto (0 = normale Straße)
 var ramp_pitch := 0.0
 
@@ -344,7 +340,7 @@ func update_rain(delta: float) -> void:
 func update_dust() -> void:
 	if dust_trail == null:
 		return
-	var grounded := air_y < 0.25 and speed > 14.0 and not game_over
+	var grounded := flight.height < 0.25 and speed > 14.0 and not game_over
 	dust_trail.emitting = grounded
 	dust_trail.position = Vector3(player.position.x, 0.25, player.position.z + 2.3)
 	var v := cur_speed * 0.45
@@ -501,6 +497,7 @@ func _ready() -> void:
 	traffic = Traffic.new(self)
 	course = Course.new()
 	combo = Combo.new()
+	flight = Flight.new()
 	Engine.time_scale = 1.0   # falls ein Neustart in der Zeitlupe passiert
 	_load_cfg()
 	_setup_track()
@@ -627,7 +624,7 @@ func update_audio(delta: float) -> void:
 	eng_hi.volume_db = linear_to_db(maxf(lerpf(0.02, 1.0, n), 0.001)) - 13.0 + eng_db + 2.0 * gas
 	wind_p.volume_db = linear_to_db(maxf(n * n, 0.001)) - 10.0
 	var skid_target := 0.0
-	if speed > 45.0 and not in_air:
+	if speed > 45.0 and not flight.airborne:
 		if throttle < 0.0:
 			skid_target = 0.7
 		skid_target = maxf(skid_target, clampf((absf(sin(yaw)) - 0.25) * 3.0, 0.0, 0.6))
@@ -1026,6 +1023,8 @@ func _input(event: InputEvent) -> void:
 		distance = trk_len - 300.0
 		time_left = maxf(time_left, 30.0)
 		ghost_t = 15.0
+	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_X and OS.is_debug_build() and not game_over:
+		spawn_ramp(player.position.x, -60.0)   # Test-Taste: Rampe direkt vor dir aufstellen
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_J and OS.is_debug_build() and not game_over:
 		traffic.debug_stomp()   # Test-Taste: von oben auf ein Auto springen
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_P and OS.is_debug_build() and not game_over:
@@ -1102,14 +1101,14 @@ func update_steering(delta: float) -> void:
 	yaw = move_toward(yaw, yaw_target, YAW_RATE * delta)
 
 	# Seitliche Geschwindigkeit entsteht aus Tempo und Fahrtrichtung.
-	var control := 0.7 if in_air else 1.0   # in der Luft eingeschränkt lenkbar
+	var control := 0.7 if flight.airborne else 1.0   # in der Luft eingeschränkt lenkbar
 	var lateral := -sin(yaw) * (cur_speed * 0.2 + 14.0) * control * Cfg.f("lateral_gain")
 	# Schleudern: Lenkt man bei hohem Tempo zu hart ein, bricht das Heck aus. Das Auto rutscht
 	# weiter zur Seite, auch nachdem man losgelassen hat, und verliert Tempo.
 	var spf := clampf((cur_speed * 1.6 - Cfg.f("slide_kmh")) / 50.0, 0.0, 1.0)
 	var hard := clampf((absf(yaw) / MAX_YAW - 0.6) / 0.4, 0.0, 1.0)
 	var slide_target := -signf(yaw) * hard * spf * Cfg.f("slide_amount") * 9.0
-	if in_air:
+	if flight.airborne:
 		slide_target = 0.0
 	var slide_rate := 40.0 if absf(slide_target) > absf(slide_x) else 10.0
 	slide_x = move_toward(slide_x, slide_target, slide_rate * delta)
@@ -1136,8 +1135,8 @@ func update_steering(delta: float) -> void:
 		_cockpit_camera()
 	else:
 		cam.position.x = lerpf(cam.position.x, player.position.x * 0.6, 6.0 * delta)
-		cam.position.y = lerpf(cam.position.y, 4.6 + air_y * 0.5, 6.0 * delta)
-		cam.look_at(Vector3(player.position.x * 0.8 + course.bend_at(20.0) * 0.5, 1.2 + course.rise_at(12.0) * 0.6 + air_y * 0.5, -10.0))
+		cam.position.y = lerpf(cam.position.y, 4.6 + flight.height * 0.5, 6.0 * delta)
+		cam.look_at(Vector3(player.position.x * 0.8 + course.bend_at(20.0) * 0.5, 1.2 + course.rise_at(12.0) * 0.6 + flight.height * 0.5, -10.0))
 		cam.rotation.x += atan(course.grade_at(0.0)) * 0.8   # Kamera kippt mit dem Hang: der Horizont wandert
 	# Sichtfeld wächst mit dem Tempo (Geschwindigkeitsgefühl), beim Turbo noch mehr
 	var fov_target := 68.0 + 14.0 * clampf((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED), 0.0, 1.0)
@@ -1378,8 +1377,7 @@ func stomp(e: Traffic.Enemy, dx: float) -> void:
 	traffic.fling(e, dir)
 	kills += 1
 	award(250 if e.hunter else 150, "AUF DAS AUTO GESPRUNGEN!")
-	air_y = maxf(air_y, 1.35)
-	air_vy = 11.0
+	flight.bounce(1.35, 11.0)
 	play_sfx("crash", -4.0, rng.randf_range(1.2, 1.4))
 
 
@@ -1592,12 +1590,12 @@ func _bomb() -> void:
 
 
 # ---------------------------------------------------------------- Rampen und Sprünge
-func spawn_ramp() -> void:
+func spawn_ramp(x: float = INF, z: float = SPAWN_Z) -> void:
 	var r := Ramp.new()
-	r.x = LANES[rng.randi() % LANES.size()]
-	r.z = SPAWN_Z
+	r.x = LANES[rng.randi() % LANES.size()] if x == INF else x
+	r.z = z
 	r.node = Gfx.build_ramp(RAMP_HALF_W, RAMP_LEN, RAMP_H)
-	r.node.position = Vector3(r.x, 0.0, SPAWN_Z)
+	r.node.position = Vector3(r.x, 0.0, z)
 	add_child(r.node)
 	ramps.append(r)
 
@@ -1624,14 +1622,14 @@ func update_ramps(delta: float) -> void:
 		r.node.position = Vector3(r.x + course.bend_at(d), course.rise_at(d), r.z)
 		r.node.rotation = Vector3(atan(course.grade_at(d)), -atan(course.slope_at(d)), 0.0)
 
-		if not r.used and not in_air and absf(r.x - player.position.x) < RAMP_HALF_W + 0.3:
+		if not r.used and not flight.airborne and absf(r.x - player.position.x) < RAMP_HALF_W + 0.3:
 			var t := (r.z + RAMP_LEN * 0.5) / RAMP_LEN   # 0 = Rampenanfang beim Auto, 1 = Rampenende
 			if t >= 0.0 and t < 1.0:
 				ground_y = maxf(ground_y, t * RAMP_H)
 				ramp_pitch = atan(RAMP_H / RAMP_LEN)
 			elif t >= 1.0 and t < 1.6:
 				r.used = true
-				air_y = RAMP_H
+				flight.height = RAMP_H
 				launch(6.0 + cur_speed * 0.1)   # schneller = weiter und höher
 
 		if r.z > RAMP_LEN + 14.0:
@@ -1640,11 +1638,7 @@ func update_ramps(delta: float) -> void:
 
 
 func launch(vy: float) -> void:
-	in_air = true
-	air_vy = vy
-	air_t = 0.0
-	flip_ang = 0.0
-	flip_vel = 0.0
+	flight.launch(vy)
 	crash_t = 0.0
 	play_sfx("launch", -5.0)
 
@@ -1670,44 +1664,32 @@ func update_air(delta: float) -> void:
 	crash_t = maxf(0.0, crash_t - delta)
 	var extra_rot := 0.0
 	var hop := 0.0
-	if in_air:
-		air_vy -= GRAVITY * delta
-		air_y += air_vy * delta
-		air_t += delta
-		var f := flip_input()
-		flip_vel = move_toward(flip_vel, f * FLIP_RATE, 45.0 * delta)
-		flip_ang += flip_vel * delta
-		if f == 0.0:
-			# ohne Eingabe dreht sich das Auto von selbst wieder auf die Räder
-			flip_ang = move_toward(flip_ang, roundf(flip_ang / TAU) * TAU, 2.5 * delta)
-		if air_y <= 0.0:
-			air_y = 0.0
-			air_vy = 0.0
-			in_air = false
-			award(int(air_t * 40.0))   # Bonus für die Flugzeit
-			play_sfx("land", linear_to_db(clampf(air_t, 0.25, 1.0)) - 2.0)
+	if flight.airborne:
+		if flight.step(delta, GRAVITY, flip_input(), FLIP_RATE):
+			award(flight.flight_bonus())   # Bonus für die Flugzeit
+			play_sfx("land", linear_to_db(clampf(flight.time, 0.25, 1.0)) - 2.0)
 			land_flip()
 		else:
-			extra_rot = flip_ang
+			extra_rot = flight.flip_ang
 	else:
-		air_y = ground_y
+		flight.follow_ground(ground_y)
 	if crash_t > 0.0:
 		var p := 1.0 - crash_t / CRASH_TIME
 		extra_rot = lerpf(crash_start, signf(crash_start) * TAU, p)
 		hop = sin(p * PI) * 1.2
-	player.position.y = air_y + hop
+	player.position.y = flight.height + hop
 	var pitch := atan(course.grade_at(0.0)) + ramp_pitch
-	if in_air:
-		pitch += clampf(air_vy * 0.03, -0.35, 0.35)   # Nase hoch beim Steigen, runter beim Fallen
+	if flight.airborne:
+		pitch += clampf(flight.vy * 0.03, -0.35, 0.35)   # Nase hoch beim Steigen, runter beim Fallen
 	player.rotation.x = pitch + extra_rot
 
 
 func land_flip() -> void:
-	var off := wrapf(flip_ang, -PI, PI)
-	var flips := int(roundf(absf(flip_ang) / TAU))
-	if absf(off) <= FLIP_TOLERANCE:
+	var res := flight.landing(FLIP_TOLERANCE)
+	var flips: int = res["flips"]
+	if res["clean"]:
 		if flips > 0:
-			var pts := 100 * flips * flips
+			var pts := Flight.salto_points(flips)
 			award(pts)
 			play_sfx("salto", -3.0)
 			if flips > 1:
@@ -1717,7 +1699,7 @@ func land_flip() -> void:
 	else:
 		# schief gelandet: das Auto überschlägt sich
 		crash_t = CRASH_TIME
-		crash_start = off
+		crash_start = res["offset"]
 		play_sfx("crash", 0.0, 0.9)
 		if shield_t > 0.0:
 			shield_t = 0.0
@@ -1729,8 +1711,6 @@ func land_flip() -> void:
 			show_msg("ÜBERSCHLAG!")
 			if health <= 0:
 				end_game()
-	flip_ang = 0.0
-	flip_vel = 0.0
 
 
 func show_msg(text: String) -> void:
@@ -1771,7 +1751,7 @@ func spawn(delta: float) -> void:
 			hunter_t = _rr("hunter_min", "hunter_max") / (1.0 + 1.5 * track_diff())
 		else:
 			hunter_t = _rr("hunter_min", "hunter_max") / (1.0 + 0.2 * float(level - 1))
-		if not in_air and distance > (300.0 if not in_track else 700.0) and not near_end:
+		if not flight.airborne and distance > (300.0 if not in_track else 700.0) and not near_end:
 			if not in_track or track_diff() > 0.2:
 				traffic.spawn_hunter()
 	spawn_ramp_t -= delta
@@ -1795,7 +1775,7 @@ func _rr(a: String, b: String) -> float:
 # ---------------------------------------------------------------- HUD / Ende
 func update_hud(delta: float) -> void:
 	var pedal := "GAS" if throttle > 0.0 else ("BREMSE" if throttle < 0.0 else "")
-	if in_air:
+	if flight.airborne:
 		pedal = "SPRUNG!"
 	var g := course.grade_at(0.0)
 	if g > 0.05:
