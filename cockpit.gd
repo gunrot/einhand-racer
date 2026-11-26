@@ -217,6 +217,7 @@ func build(paint_color: Color) -> void:
 	var metal_m := _surf(Color(0.70, 0.72, 0.76), 4, 0.22, 0.95, 0.0)
 	var accent_m := _surf(Color(0.85, 0.08, 0.05), 4, 0.4, 0.0, 0.3)
 	var pillar_m := _surf(Color(0.075, 0.075, 0.085), 5, 0.55, 0.0, 0.30)
+	var vent_m := _surf(Color(0.015, 0.015, 0.02), 4, 0.5, 0.0, 0.3)
 	var black_m := _surf(Color(0.02, 0.02, 0.024), 1, 0.8)
 
 	# Motorhaube
@@ -266,17 +267,28 @@ func build(paint_color: Color) -> void:
 	# Lüftungsdüsen
 	for sx in [-1.0, 1.0]:
 		for off in [0.62, 1.00]:
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.065
-			cm.bottom_radius = 0.065
-			cm.height = 0.03
 			var vx: float = sx * off
-			_mi(cm, metal_m, Vector3(vx, -0.575, -0.62), Vector3(PI * 0.5 - 0.55, 0, 0))
-			var cm2 := CylinderMesh.new()
-			cm2.top_radius = 0.048
-			cm2.bottom_radius = 0.048
-			cm2.height = 0.034
-			_mi(cm2, _surf(Color(0.10, 0.10, 0.12), 4, 0.5), Vector3(vx, -0.572, -0.625), Vector3(PI * 0.5 - 0.55, 0, 0))
+			var vn := Node3D.new()
+			vn.position = Vector3(vx, -0.575, -0.62)
+			vn.rotation = Vector3(PI * 0.5 - 0.55, 0, 0)
+			add_child(vn)
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.066
+			cm.bottom_radius = 0.066
+			cm.height = 0.03
+			var housing := MeshInstance3D.new()
+			housing.mesh = cm
+			housing.material_override = vent_m
+			housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			vn.add_child(housing)
+			var vring := MeshInstance3D.new()
+			vring.mesh = _torus(0.056, 0.070, 24, 8)
+			vring.material_override = metal_m
+			vring.position = Vector3(0, 0.016, 0)
+			vring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			vn.add_child(vring)
+			for k in [-0.026, 0.0, 0.026]:
+				_box_in(vn, Vector3(0.095, 0.006, 0.010), metal_m, Vector3(0, 0.019, k))
 	# Zierleisten: Chromkante an der Armaturenbrettvorderkante, roter Akzentstrich
 	# rote Ziernaht auf dem Armaturenbrett
 	_box(Vector3(2.3, 0.004, 0.012), _surf(Color(0.85, 0.08, 0.05), 2, 0.5), Vector3(0, -0.5345, -0.95), Vector3(0.15, 0, 0))
@@ -329,6 +341,10 @@ func build(paint_color: Color) -> void:
 	ring.position = Vector3(0, 0.03, 0)
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	wheel.add_child(ring)
+	# Brüstung: gepolsterte Fensterkante mit Chromleiste
+	for sx in [-1.0, 1.0]:
+		_box(Vector3(0.20, 0.06, 1.35), dash_top, Vector3(sx * 1.30, -0.44, -0.58), Vector3(0, 0, sx * 0.10))
+		_box(Vector3(0.012, 0.012, 1.35), metal_m, Vector3(sx * 1.205, -0.405, -0.58), Vector3(0, 0, sx * 0.10))
 	# 12-Uhr-Markierung am Kranz
 	_box_in(wheel, Vector3(0.025, 0.03, 0.03), accent_m, Vector3(0, 0, -0.195))
 	# A-Holme mit Zierleiste und Dachkante
@@ -340,8 +356,21 @@ func build(paint_color: Color) -> void:
 		var sm := SphereMesh.new()
 		sm.radius = 0.5
 		sm.height = 1.0
-		_mi(sm, paint, Vector3(sx * 1.30, -0.16, -1.06)).scale = Vector3(0.15, 0.09, 0.10)
-		_box(Vector3(0.10, 0.02, 0.025), black_m, Vector3(sx * 1.26, -0.20, -1.00), Vector3(0, 0, sx * -0.25))
+		var mx: float = sx * 1.27
+		var mh := _mi(sm, paint, Vector3(mx, -0.10, -0.98))
+		mh.scale = Vector3(0.20, 0.12, 0.10)
+				# Spiegelglas: dunkler Verlauf (Himmel/Straße), zum Fahrer gedreht
+		var smq := QuadMesh.new()
+		smq.size = Vector2(0.12, 0.066)
+		var smm := ShaderMaterial.new()
+		var sms := Shader.new()
+		sms.code = MIRROR_SHADER
+		smm.shader = sms
+		smm.render_priority = 2 + PRIO_BASE
+		_mi(smq, smm, Vector3(mx, -0.10, -0.925))
+		# Fuß am Türblech, Spiegelarm
+		_box(Vector3(0.14, 0.022, 0.03), black_m, Vector3(sx * 1.16, -0.185, -0.99), Vector3(0, 0, sx * -0.45))
+		_box(Vector3(0.07, 0.05, 0.05), black_m, Vector3(sx * 1.10, -0.23, -0.97))
 	# Innenspiegel: Gehäuse, Stiel, Glas mit Himmels-Verlauf
 	var cap := CapsuleMesh.new()
 	cap.radius = 0.022
