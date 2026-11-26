@@ -1245,6 +1245,7 @@ func _apply_view() -> void:
 	if cockpit_node == null:
 		_make_cockpit()
 	cockpit_node.visible = want
+	arcade_hud.hide_speedo = want
 	cam.cull_mask = 1048573 if want else 1048575
 	cam.near = 0.05 if want else 0.2
 	_set_layers(player, 2 if want else 1)

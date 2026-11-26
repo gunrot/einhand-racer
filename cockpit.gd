@@ -8,20 +8,37 @@ const GAUGES := preload("res://cockpit_gauges.gd")
 
 const SURF_SHADER := """
 shader_type spatial;
-render_mode depth_test_disabled, cull_disabled, diffuse_burley;
+render_mode unshaded, depth_test_disabled, cull_disabled;
 uniform vec4 col : source_color = vec4(0.05, 0.05, 0.06, 1.0);
 uniform float rough = 0.6;
 uniform float metal = 0.0;
-uniform vec4 rim_col : source_color = vec4(0.5, 0.6, 0.8, 1.0);
-uniform float rim = 0.0;
-uniform float grain = 0.06;
+uniform float coat = 0.0;
+uniform float grain = 0.05;
+uniform float lum = 1.0;
+uniform vec3 sky = vec3(0.85, 0.80, 0.72);
+uniform vec3 horizon = vec3(1.0, 0.82, 0.55);
+uniform vec3 ground = vec3(0.18, 0.15, 0.12);
 void fragment() {
+	vec3 N = normalize(NORMAL);
+	vec3 V = normalize(VIEW);
+	vec3 L = normalize(vec3(-0.35, 0.80, 0.45));
+	float up = N.y * 0.5 + 0.5;
+	vec3 amb = mix(ground, sky, up);
+	float dif = max(dot(N, L), 0.0);
+	vec3 R = reflect(-V, N);
+	float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+	// Umgebungsspiegelung: Himmel oben, warmer Horizont, dunkler Boden
+	vec3 env = mix(ground * 0.6, horizon, smoothstep(-0.25, 0.05, R.y));
+	env = mix(env, sky * 1.25, smoothstep(0.05, 0.65, R.y));
 	float n = fract(sin(dot(FRAGCOORD.xy, vec2(12.9898, 78.233))) * 43758.5453);
-	ALBEDO = col.rgb * (1.0 - grain + grain * n);
-	ROUGHNESS = rough;
-	METALLIC = metal;
-	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = rim_col.rgb * f * rim;
+	vec3 c = col.rgb * (1.0 - grain + grain * n);
+	vec3 diff = c * (amb * 0.75 + vec3(1.0, 0.92, 0.80) * dif * 0.75);
+	vec3 mtl = c * env * 1.15;
+	vec3 o = mix(diff, mtl, metal);
+	float gl = (1.0 - rough);
+	o += env * (0.03 + 0.85 * fres) * coat;
+	o += vec3(1.0, 0.95, 0.85) * pow(max(dot(R, L), 0.0), mix(10.0, 140.0, gl)) * gl * (0.25 + 0.9 * coat);
+	ALBEDO = o * lum;
 }
 """
 
@@ -50,17 +67,19 @@ var wheel: Node3D
 var gauges: Control
 var vp: SubViewport
 var _shader: Shader
+var _mats: Array = []
+var _night := false
 
 
-func _surf(color: Color, prio: int, rough: float = 0.6, metal: float = 0.0, rim: float = 0.0, rim_col: Color = Color(0.5, 0.6, 0.8)) -> ShaderMaterial:
+func _surf(color: Color, prio: int, rough: float = 0.6, metal: float = 0.0, coat: float = 0.0, _unused: Color = Color.WHITE) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = _shader
 	m.set_shader_parameter("col", color)
 	m.set_shader_parameter("rough", rough)
 	m.set_shader_parameter("metal", metal)
-	m.set_shader_parameter("rim", rim)
-	m.set_shader_parameter("rim_col", rim_col)
+	m.set_shader_parameter("coat", coat)
 	m.render_priority = prio
+	_mats.append(m)
 	return m
 
 
@@ -188,15 +207,15 @@ func _torus(inner: float, outer: float, rings: int, segs: int) -> TorusMesh:
 func build(paint_color: Color) -> void:
 	_shader = Shader.new()
 	_shader.code = SURF_SHADER
-	var paint := _surf(paint_color, 0, 0.30, 0.25, 0.22, Color(0.95, 0.80, 0.60))
-	var dash_m := _surf(Color(0.04, 0.04, 0.05), 1, 0.75, 0.0, 0.08, Color(0.45, 0.50, 0.65))
-	var dash_top := _surf(Color(0.035, 0.035, 0.04), 1, 0.55, 0.0, 0.05, Color(0.55, 0.60, 0.75))
-	var visor_m := _surf(Color(0.03, 0.03, 0.04), 2, 0.6, 0.0, 0.10, Color(0.5, 0.55, 0.7))
-	var wheel_m := _surf(Color(0.03, 0.03, 0.035), 4, 0.45, 0.0, 0.30, Color(0.55, 0.60, 0.75))
-	var metal_m := _surf(Color(0.62, 0.64, 0.68), 4, 0.30, 0.9, 0.2, Color(0.8, 0.85, 1.0))
-	var accent_m := _surf(Color(0.85, 0.08, 0.05), 4, 0.4, 0.2)
-	var pillar_m := _surf(Color(0.04, 0.04, 0.05), 5, 0.65, 0.0, 0.10, Color(0.5, 0.55, 0.7))
-	var black_m := _surf(Color(0.01, 0.01, 0.012), 1, 0.8)
+	var paint := _surf(paint_color, 0, 0.22, 0.0, 0.28)
+	var dash_m := _surf(Color(0.065, 0.065, 0.075), 1, 0.7, 0.0, 0.06)
+	var dash_top := _surf(Color(0.07, 0.07, 0.08), 1, 0.5, 0.0, 0.10)
+	var visor_m := _surf(Color(0.055, 0.055, 0.065), 2, 0.55, 0.0, 0.20)
+	var wheel_m := _surf(Color(0.075, 0.07, 0.065), 4, 0.40, 0.0, 0.55)
+	var metal_m := _surf(Color(0.70, 0.72, 0.76), 4, 0.22, 0.95, 0.0)
+	var accent_m := _surf(Color(0.85, 0.08, 0.05), 4, 0.4, 0.0, 0.3)
+	var pillar_m := _surf(Color(0.075, 0.075, 0.085), 5, 0.55, 0.0, 0.30)
+	var black_m := _surf(Color(0.02, 0.02, 0.024), 1, 0.8)
 
 	# Motorhaube
 	_mi(_hood_mesh(), paint, Vector3.ZERO)
@@ -227,6 +246,15 @@ func build(paint_color: Color) -> void:
 	gm.render_priority = 3
 	gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_mi(qm, gm, Vector3(0, -0.43, -0.74), Vector3(-0.62, 0, 0))
+	# Chromrahmen um das Kombiinstrument
+	var bez := Node3D.new()
+	bez.position = Vector3(0, -0.43, -0.74)
+	bez.rotation = Vector3(-0.62, 0, 0)
+	add_child(bez)
+	for yy in [-0.1075, 0.1075]:
+		_box_in(bez, Vector3(0.65, 0.011, 0.012), metal_m, Vector3(0, yy, 0.004))
+	for xx in [-0.3185, 0.3185]:
+		_box_in(bez, Vector3(0.011, 0.226, 0.012), metal_m, Vector3(xx, 0, 0.004))
 	# Lüftungsdüsen
 	for sx in [-1.0, 1.0]:
 		for off in [0.62, 1.00]:
@@ -242,11 +270,13 @@ func build(paint_color: Color) -> void:
 			cm2.height = 0.034
 			_mi(cm2, _surf(Color(0.10, 0.10, 0.12), 4, 0.5), Vector3(vx, -0.572, -0.625), Vector3(PI * 0.5 - 0.55, 0, 0))
 	# Zierleisten: Chromkante an der Armaturenbrettvorderkante, roter Akzentstrich
-	_box(Vector3(2.2, 0.008, 0.012), accent_m, Vector3(0, -0.585, -0.50), Vector3(0.06, 0, 0))
+	# rote Ziernaht auf dem Armaturenbrett
+	_box(Vector3(2.3, 0.004, 0.012), _surf(Color(0.85, 0.08, 0.05), 2, 0.5), Vector3(0, -0.5345, -0.95), Vector3(0.15, 0, 0))
 	# Türverkleidungen mit Griffleiste, damit an den unteren Ecken nichts durchscheint
 	for sx in [-1.0, 1.0]:
-		_box(Vector3(0.16, 0.70, 1.30), dash_m, Vector3(sx * 1.45, -0.72, -0.55), Vector3(0, 0, sx * 0.30))
-		_box(Vector3(0.03, 0.04, 0.9), metal_m, Vector3(sx * 1.37, -0.50, -0.55), Vector3(0, 0, sx * 0.30))
+		_box(Vector3(0.16, 0.70, 1.30), dash_m, Vector3(sx * 1.45, -0.72, -0.55), Vector3(0, 0, sx * 0.18))
+		_box(Vector3(0.03, 0.04, 0.9), metal_m, Vector3(sx * 1.38, -0.50, -0.55), Vector3(0, 0, sx * 0.18))
+		_box(Vector3(0.02, 0.05, 1.0), accent_m, Vector3(sx * 1.385, -0.66, -0.55), Vector3(0, 0, sx * 0.18))
 	# Lenkrad: Kranz, drei Speichen, Nabe mit rotem Ring
 	var tilt := Node3D.new()
 	tilt.position = Vector3(0, -0.52, -0.56)
@@ -255,7 +285,7 @@ func build(paint_color: Color) -> void:
 	wheel = Node3D.new()
 	tilt.add_child(wheel)
 	var rim := MeshInstance3D.new()
-	rim.mesh = _torus(0.168, 0.222, 48, 14)
+	rim.mesh = _torus(0.168, 0.222, 64, 28)
 	rim.material_override = wheel_m
 	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	wheel.add_child(rim)
@@ -343,8 +373,23 @@ func _box_in(parent: Node3D, size: Vector3, mat: Material, pos: Vector3) -> void
 
 ## Jeden Frame: Tempo für die Instrumente, Lenkeinschlag (-1..1, rechts negativ) fürs Lenkrad.
 func update_state(kmh: float, kmh_max: float, steer: float, is_night: bool) -> void:
+	if is_night != _night:
+		_night = is_night
+		_set_light(is_night)
 	if gauges != null:
 		gauges.night = is_night
 		gauges.set_values(kmh, kmh_max)
 	if wheel != null:
 		wheel.rotation.y = lerpf(wheel.rotation.y, steer * 1.3, 0.35)
+
+
+## Tageslicht: warmer Himmel und Horizont; nachts/Regen dunkler und kühl.
+func _set_light(dark: bool) -> void:
+	var sk := Vector3(0.30, 0.36, 0.50) if dark else Vector3(0.85, 0.80, 0.72)
+	var hz := Vector3(0.22, 0.26, 0.36) if dark else Vector3(1.0, 0.82, 0.55)
+	var gr := Vector3(0.05, 0.05, 0.07) if dark else Vector3(0.18, 0.15, 0.12)
+	for m in _mats:
+		m.set_shader_parameter("sky", sk)
+		m.set_shader_parameter("horizon", hz)
+		m.set_shader_parameter("ground", gr)
+		m.set_shader_parameter("lum", 0.55 if dark else 1.0)

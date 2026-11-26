@@ -12,6 +12,7 @@ var kmh := 0.0
 var kmh_max := 200.0
 var pedal := ""
 var turbo_on := false
+var hide_speedo := false   # im Cockpit zeigt das Kombiinstrument das Tempo
 var trick := ""
 var trick_a := 0.0
 var safe_t := 0.0
@@ -128,25 +129,26 @@ func _draw() -> void:
 		_safe_max = 1.0
 
 	# ---- Tempo (unten rechts): Bogen-Tacho
-	var r := 92.0 * k
-	var cc := Vector2(vs.x - m - r - 8.0 * k, vs.y - m - r * 0.78)
-	var a0 := deg_to_rad(135.0)
-	var a1 := deg_to_rad(405.0)
-	var fr := clampf(kmh / maxf(kmh_max, 1.0), 0.0, 1.0)
-	draw_arc(cc, r, a0, a1, 48, Color(0.05, 0.03, 0.10, 0.75), 20.0 * k, true)
-	var gcol := Color(0.35, 1.0, 0.45).lerp(Color(1.0, 0.85, 0.2), clampf(fr * 2.0, 0.0, 1.0)).lerp(Color(1.0, 0.25, 0.15), clampf(fr * 2.0 - 1.0, 0.0, 1.0))
-	if turbo_on:
-		gcol = Color(1.0, 0.55 + 0.25 * sin(_t * 30.0), 0.1)
-	if fr > 0.01:
-		draw_arc(cc, r, a0, a0 + (a1 - a0) * fr, 48, gcol, 14.0 * k, true)
-	for i in 11:   # Skalenstriche
-		var an := a0 + (a1 - a0) * float(i) / 10.0
-		var d := Vector2(cos(an), sin(an))
-		draw_line(cc + d * (r + 14.0 * k), cc + d * (r + (24.0 if i % 5 == 0 else 19.0) * k), Color(1, 1, 1, 0.55), 2.0 * k)
-	_txt("%d" % int(round(kmh)), cc + Vector2(-r, 14.0 * k), int(60 * k), Color(1, 1, 1), int(11 * k), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
-	_txt("KM/H", cc + Vector2(-r, 44.0 * k), int(20 * k), Color(0.65, 0.85, 1.0), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
-	if pedal != "":
-		_txt(pedal, cc + Vector2(-r * 1.6, -r - 30.0 * k), int(20 * k), Color(1.0, 0.9, 0.5), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, r * 3.2)
+	if not hide_speedo:
+		var r := 92.0 * k
+		var cc := Vector2(vs.x - m - r - 8.0 * k, vs.y - m - r * 0.78)
+		var a0 := deg_to_rad(135.0)
+		var a1 := deg_to_rad(405.0)
+		var fr := clampf(kmh / maxf(kmh_max, 1.0), 0.0, 1.0)
+		draw_arc(cc, r, a0, a1, 48, Color(0.05, 0.03, 0.10, 0.75), 20.0 * k, true)
+		var gcol := Color(0.35, 1.0, 0.45).lerp(Color(1.0, 0.85, 0.2), clampf(fr * 2.0, 0.0, 1.0)).lerp(Color(1.0, 0.25, 0.15), clampf(fr * 2.0 - 1.0, 0.0, 1.0))
+		if turbo_on:
+			gcol = Color(1.0, 0.55 + 0.25 * sin(_t * 30.0), 0.1)
+		if fr > 0.01:
+			draw_arc(cc, r, a0, a0 + (a1 - a0) * fr, 48, gcol, 14.0 * k, true)
+		for i in 11:   # Skalenstriche
+			var an := a0 + (a1 - a0) * float(i) / 10.0
+			var d := Vector2(cos(an), sin(an))
+			draw_line(cc + d * (r + 14.0 * k), cc + d * (r + (24.0 if i % 5 == 0 else 19.0) * k), Color(1, 1, 1, 0.55), 2.0 * k)
+		_txt("%d" % int(round(kmh)), cc + Vector2(-r, 14.0 * k), int(60 * k), Color(1, 1, 1), int(11 * k), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
+		_txt("KM/H", cc + Vector2(-r, 44.0 * k), int(20 * k), Color(0.65, 0.85, 1.0), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
+		if pedal != "":
+			_txt(pedal, cc + Vector2(-r * 1.6, -r - 30.0 * k), int(20 * k), Color(1.0, 0.9, 0.5), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, r * 3.2)
 
 	if track:
 		_draw_track(vs, k, m)
