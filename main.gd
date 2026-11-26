@@ -29,7 +29,6 @@ var FLIP_RATE := 8.0        # max. Drehgeschwindigkeit beim Salto (rad/s)
 var FLIP_TOLERANCE := 1.0   # so schief (rad, ca. 57°) darf man noch auf den Rädern landen
 var ROLLOVER_SPEED := 75.0   # ab diesem Tempo (ca. 120 km/h) überschlägt man sich beim Auffahren
 const SAVE_PATH := "user://einhand_racer.cfg"
-var COMBO_TIME := 5.0       # so lange bleibt ein Kombo bestehen
 var LEVEL_LEN := 1500.0     # Länge eines Abschnitts
 var BOOM_TIME := 1.8        # so lange läuft die Explosion, bevor Game Over erscheint
 var CRASH_TIME := 0.9       # Dauer des Überschlags nach misslungener Landung
@@ -48,6 +47,7 @@ const Goodies := preload("res://goodies.gd")
 const Traffic := preload("res://traffic.gd")
 const World := preload("res://world.gd")
 const Course := preload("res://course.gd")
+const Combo := preload("res://combo.gd")
 const GoodieType := Goodies.GoodieType
 const ArcadeHud := preload("res://hud.gd")
 const GameOverUI := preload("res://gameover_ui.gd")
@@ -154,8 +154,7 @@ var cheated := false         # Debug-Sprung benutzt: Ergebnis wird nicht gespeic
 
 # Motivation: Kombo, Rekord, Abschnitte, Jäger
 var best := 0
-var combo := 0
-var combo_t := 0.0
+var combo: Combo   # Combo: Kombo-Faktor und -Timer
 var kills := 0
 var level := 1
 var hunter_t := 16.0
@@ -395,7 +394,7 @@ func _load_cfg() -> void:
 	MAX_HEALTH = Cfg.i("max_health")
 	TURBO_TIME = Cfg.f("turbo_time")
 	SHIELD_TIME = Cfg.f("shield_time")
-	COMBO_TIME = Cfg.f("combo_time")
+	combo.window = Cfg.f("combo_time")
 	BOOM_TIME = Cfg.f("boom_time")
 	CRASH_TIME = Cfg.f("crash_time")
 	speed = BASE_SPEED
@@ -501,6 +500,7 @@ func _ready() -> void:
 	goodies = Goodies.new(self)
 	traffic = Traffic.new(self)
 	course = Course.new()
+	combo = Combo.new()
 	Engine.time_scale = 1.0   # falls ein Neustart in der Zeitlupe passiert
 	_load_cfg()
 	_setup_track()
@@ -1411,8 +1411,7 @@ func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
 	elif invuln <= 0.0:
 		play_sfx("crash", 0.0, rng.randf_range(0.9, 1.05))
 		health -= 1
-		combo = 0
-		combo_t = 0.0
+		combo.reset()
 		invuln = Cfg.f("invuln_time")
 		if cur_speed >= ROLLOVER_SPEED:
 			# harter Aufprall bei hohem Tempo: das Auto überschlägt sich nach vorn
@@ -1429,10 +1428,7 @@ func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
 ## Punkte mit Kombo-Faktor: jedes Ereignis innerhalb von COMBO_TIME verlängert den Kombo,
 ## alle 3 Ereignisse steigt der Faktor (bis ×6).
 func award(points: int, label: String = "") -> void:
-	combo += 1
-	combo_t = COMBO_TIME
-	var mult := mini(1 + int(combo / 3.0), 6)
-	var pts := points * mult * (2 if double_t > 0.0 else 1)
+	var pts := combo.hit(points, double_t > 0.0)
 	bonus += pts
 	if label != "":
 		show_banner("%s  +%d" % [label, pts])
@@ -1463,8 +1459,7 @@ func hunter_contact(e: Traffic.Enemy, dx: float) -> void:
 		traffic.fling(e, toward)
 	elif invuln <= 0.0:
 		health -= 1
-		combo = 0
-		combo_t = 0.0
+		combo.reset()
 		invuln = Cfg.f("invuln_time")
 		hit_kick = -toward * 17.0
 		e.phase = 2
@@ -1906,24 +1901,20 @@ func update_hud(delta: float) -> void:
 
 
 func update_motivation(delta: float) -> void:
-	if combo_t > 0.0:
-		combo_t -= delta
-		if combo_t <= 0.0:
-			combo = 0
+	combo.update(delta)
 	if banner_t > 0.0:
 		banner_t -= delta
 	banner.visible = banner_t > 0.0 and not game_over
 	var pop := 1.0 + clampf(banner_t - 1.5, 0.0, 0.3) * 1.2
 	banner.pivot_offset = banner.size * 0.5
 	banner.scale = Vector2(pop, pop)
-	var mult := mini(1 + int(combo / 3.0), 6)
-	var show_combo := combo > 0 and combo_t > 0.0 and not game_over
+	var show_combo := combo.active() and not game_over
 	combo_label.visible = show_combo
 	combo_bar.visible = show_combo
 	if show_combo:
-		combo_label.text = "KOMBO ×%d" % mult
+		combo_label.text = "KOMBO ×%d" % combo.multiplier()
 		var vs := get_viewport().get_visible_rect().size
-		var w := 250.0 * clampf(combo_t / COMBO_TIME, 0.0, 1.0)
+		var w := 250.0 * combo.fraction()
 		combo_bar.position = Vector2(vs.x - 22.0 - w, combo_y0 + 78.0)
 		combo_bar.size = Vector2(w, 10.0)
 

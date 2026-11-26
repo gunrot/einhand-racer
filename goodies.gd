@@ -46,26 +46,36 @@ func spawn() -> void:
 
 ## Zufällige Goodie-Art. Reparatur gibt es nur, wenn Leben fehlen.
 func pick() -> int:
+	var full: bool = host.health >= host.MAX_HEALTH
+	return choose(rng.randf(), not host.trk.is_empty(), full)
+
+
+## Gewichtstabelle [[Art, Gewicht], ...]. Die Stoppuhr gibt es nur auf den Strecken,
+## Reparatur nur, wenn Leben fehlen.
+static func weights(on_track: bool, health_full: bool) -> Array:
 	var table := [
 		[GoodieType.TURBO, 24.0], [GoodieType.SHIELD, 20.0], [GoodieType.REPAIR, 14.0], [GoodieType.STAR, 20.0],
 		[GoodieType.DOUBLE, 9.0], [GoodieType.BOMB, 7.0], [GoodieType.MAGNET, 8.0],
 		[GoodieType.SLOWMO, 9.0], [GoodieType.SPRING, 9.0], [GoodieType.GHOST, 9.0],
 	]
-	if not host.trk.is_empty():
-		table.append([GoodieType.TIME, 16.0])   # Stoppuhr gibt es nur auf den Strecken
-	var full: bool = host.health >= host.MAX_HEALTH
+	if on_track:
+		table.append([GoodieType.TIME, 16.0])
+	if health_full:
+		table = table.filter(func(e): return e[0] != GoodieType.REPAIR)
+	return table
+
+
+## Wählt die Art zu einem Zufallswert `roll` aus [0, 1).
+static func choose(roll: float, on_track: bool, health_full: bool) -> int:
+	var table := weights(on_track, health_full)
 	var total := 0.0
-	for t in table:
-		if t[0] == GoodieType.REPAIR and full:
-			continue
-		total += t[1]
-	var r := rng.randf() * total
-	for t in table:
-		if t[0] == GoodieType.REPAIR and full:
-			continue
-		r -= t[1]
+	for e in table:
+		total += e[1]
+	var r := roll * total
+	for e in table:
+		r -= e[1]
 		if r <= 0.0:
-			return t[0]
+			return e[0]
 	return GoodieType.TURBO
 
 
