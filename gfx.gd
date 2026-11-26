@@ -1343,6 +1343,8 @@ static func _build_sky3d(parent: Node3D) -> bool:
 	var s: WorldEnvironment = (load(path) as GDScript).new()
 	s.name = "Sky3D"
 	parent.add_child(s)
+	s.tod.month = 5   # Frühsommer: hohe Sonne, weißes Licht, langer Tag (Sky3D startet sonst im Januar)
+	s.tod.day = 15
 	s.current_time = sky3d_time
 	s.minutes_per_day = 6.0   # ein ganzer Tag in 6 Minuten, damit man den Wechsel sieht
 	s.sun.shadow_enabled = Cfg.b("shadows")
@@ -1357,16 +1359,15 @@ static func _build_sky3d(parent: Node3D) -> bool:
 	return true
 
 
-## Bodenfarbe am Horizont (unterhalb des Himmels) passend zur Umgebung. Sky3D multipliziert sie mit dem
-## (sehr dunklen) Streulicht am Horizont, deshalb der hohe Faktor; sie folgt so automatisch der Tageszeit.
+## Bodenfarbe unter dem Horizont passend zur Umgebung. Sky3D nutzt sie auch als Umgebungslicht von unten
+## (Unterseiten von Bäumen und Autos), deshalb nicht zu hell wählen.
 static func sky3d_ground() -> Color:
-	var c := Color(0.20, 0.28, 0.18)          # Wald
 	match biome:
-		1: c = Color(0.72, 0.56, 0.38)   # Wüste
-		2: c = Color(0.82, 0.86, 0.92)   # Schnee
-		3: c = Color(0.42, 0.44, 0.48)   # Stadt
-		4: c = Color(0.32, 0.44, 0.22)   # Alpen
-	return Color(c.r * 16.0, c.g * 16.0, c.b * 16.0)
+		1: return Color(0.72, 0.56, 0.38)   # Wüste
+		2: return Color(0.70, 0.74, 0.80)   # Schnee
+		3: return Color(0.42, 0.44, 0.48)   # Stadt
+		4: return Color(0.32, 0.44, 0.22)   # Alpen
+	return Color(0.20, 0.28, 0.18)          # Wald
 
 
 ## Gebirge am Horizont: ein Shader rechnet pro Pixel ein echtes 3D-Gelände aus (Raymarching).
