@@ -70,17 +70,17 @@ func update(delta: float) -> void:
 			if pen_x > 0.0 and pen_z > 0.0:
 				e.near_done = true
 				if host.flight.airborne and host.flight.height > 0.25:
-					host.stomp(e, dx)   # von oben gelandet: Bonuspunkte statt Schaden
+					host.collisions.stomp(e, dx)   # von oben gelandet: Bonuspunkte statt Schaden
 				elif e.hunter and e.phase < 2:
-					host.hunter_contact(e, dx)
+					host.collisions.hunter_contact(e, dx)
 				else:
 					# Seitlicher Kontakt (pen_x < pen_z) = wegschubsen, sonst Auffahren
-					host.on_enemy_contact(e, dx, pen_x < pen_z)
+					host.collisions.on_enemy_contact(e, dx, pen_x < pen_z)
 			elif not e.near_done and absf(dz) < 2.4 and absf(dx) < host.CAR_W + 1.0 and not host.flight.airborne:
 				# Beinahe-Treffer: dicht vorbeigefahren, ohne zu berühren
 				e.near_done = true
 				host.award(15, "KNAPP!")
-				host.play_sfx("bump", -16.0, 1.9)
+				host.audio.play_sfx("bump", -16.0, 1.9)
 
 
 ## Tempo eines Gegners: Wunschtempo, am Hang angepasst, hinter einem langsameren
@@ -164,7 +164,7 @@ func spawn_hunter() -> void:
 	host.add_child(e.node)
 	list.append(e)
 	host.show_banner("ACHTUNG: JÄGER VON %s HINTEN!" % ("LINKS" if e.side < 0.0 else "RECHTS"))
-	host.play_sfx("siren", Cfg.f("siren_db"))
+	host.audio.play_sfx("siren", Cfg.f("siren_db"))
 
 
 func spawn_enemy() -> void:
@@ -224,7 +224,7 @@ func debug_stomp() -> void:
 	e.node.position = Vector3(e.x, 0.0, e.z)
 	host.add_child(e.node)
 	list.append(e)
-	host.launch(2.0)
+	host.jumps.launch(2.0)
 	host.flight.height = 2.2
 
 

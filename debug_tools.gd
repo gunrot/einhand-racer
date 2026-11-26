@@ -88,7 +88,7 @@ func handle_key(ke: InputEventKey) -> bool:
 func _bomb_demo() -> void:
 	host.traffic.debug_lineup()
 	await host.get_tree().create_timer(0.4).timeout
-	host._bomb()
+	host.pickups.bomb()
 	Engine.time_scale = 0.15   # Zeitlupe, damit man den Effekt in Ruhe sieht
 	await host.get_tree().create_timer(2.5, true, false, true).timeout
 	Engine.time_scale = 1.0
@@ -96,7 +96,7 @@ func _bomb_demo() -> void:
 
 ## Kurz vor das Ziel springen; alle Checkpoints gelten als erledigt (das Ergebnis wird nicht gespeichert).
 func _skip_to_finish() -> void:
-	for g in host.gates:
+	for g in host.gates.list:
 		if g["kind"] == "cp" and float(g["s"]) < host.trk_len - 300.0:
 			g["done"] = true
 	host.cheated = true

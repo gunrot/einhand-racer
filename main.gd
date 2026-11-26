@@ -37,7 +37,7 @@ const HudLayer := preload("res://hud_layer.gd")
 const Cfg := preload("res://cfg.gd")
 const ConfigUI := preload("res://config_ui.gd")
 const Gfx := preload("res://gfx.gd")
-const Sfx := preload("res://audio.gd")
+const AudioMixer := preload("res://audio_mixer.gd")
 const PlayerCar := preload("res://player_car.gd")
 const Fx := preload("res://fx.gd")
 const Goodies := preload("res://goodies.gd")
@@ -53,32 +53,26 @@ const Records := preload("res://records.gd")
 const WeatherFx := preload("res://weather_fx.gd")
 const DebugTools := preload("res://debug_tools.gd")
 const GoodieType := Goodies.GoodieType
-const Cockpit := preload("res://cockpit.gd")
+const CameraRig := preload("res://camera_rig.gd")
+const Collisions := preload("res://collisions.gd")
+const Pickups := preload("res://pickups.gd")
+const Jumps := preload("res://jumps.gd")
+const Gates := preload("res://gates.gd")
+const Spawner := preload("res://spawner.gd")
+const Results := preload("res://results.gd")
 const Tracks := preload("res://tracks.gd")
 
 # ---------------------------------------------------------------- Zustand
 var rng := RandomNumberGenerator.new()
 var player: Node3D
 var car_rig: RefCounted   # PlayerCar: hält Auto, Flammen und Schild
-var cam: Camera3D
+var camrig: RefCounted   # CameraRig: Verfolger- und Cockpitkamera
+var cam: Camera3D        # Kamera des Rigs (für Effekte und Test-Tasten)
 var shield_mesh: MeshInstance3D
 var clouds: Array = []
-var rain_p: AudioStreamPlayer
 var weather: RefCounted   # WeatherFx: Staub, Sandwehen/Schnee, Regen, Blitz
 var flames: Array = []
-var sfx: Dictionary = {}
-var sfx_pool: Array = []
-var sfx_i := 0
-var eng_lo: AudioStreamPlayer
-var eng_hi: AudioStreamPlayer
-var wind_p: AudioStreamPlayer
-var skid_p: AudioStreamPlayer
-var turbo_p: AudioStreamPlayer
-var music_p: AudioStreamPlayer
-var eng_db := 0.0
 var cfg_ui: CanvasLayer = null
-var skid_vol := 0.0
-var turbo_vol := 0.0
 
 var world: RefCounted   # World: Straße, Umgebung, Schilder
 var course: Course   # Course: Kurven und Höhen der Strecke
@@ -102,8 +96,6 @@ var over_t := 0.0
 var boom_t := -1.0       # >= 0: Auto explodiert gerade (danach Game Over)
 var boom_light: OmniLight3D
 var fx: RefCounted   # Fx: Partikel- und Bombeneffekte
-var cockpit_on := false          # Ansicht aus dem Fahrerraum gerade aktiv
-var cockpit_node: Cockpit        # Fahrerraum (hängt an der Kamera, cockpit.gd)
 
 # Strecken-Modus (vordefinierte Strecke mit Checkpoints, Zeitlimit und Ziel); trk = {} heißt Endlos
 var trk: Dictionary = {}
@@ -112,7 +104,6 @@ var trk_len := 0.0
 var in_menu := false
 var time_left := 0.0
 var run_time := 0.0
-var gates: Array = []
 var cp_marks := PackedFloat32Array()
 var cp_done := 0
 var finishing := false
@@ -122,6 +113,12 @@ var time_pop := 0.0
 var time_pop_val := 0.0
 var last_tick := -1
 var last_half := -1
+var audio: Node   # audio_mixer.gd: Effekte, Motor, Musik
+var collisions: RefCounted   # Collisions: Zusammenstöße mit Gegnern
+var pickups: RefCounted      # Pickups: Goodies einsammeln, Bombe
+var jumps: RefCounted        # Jumps: Rampen, Flug, Salto, Landung
+var gates: RefCounted        # Gates: Checkpoint- und Zielbögen
+var spawner: RefCounted      # Spawner: Gegner, Jäger, Rampen, Goodies
 var hud: CanvasLayer   # hud_layer.gd: alle Bildschirm-Anzeigen
 var combo_y0 := 14.0
 var cheated := false         # Debug-Sprung benutzt: Ergebnis wird nicht gespeichert
@@ -131,16 +128,12 @@ var best := 0
 var combo: Combo   # Combo: Kombo-Faktor und -Timer
 var kills := 0
 var level := 1
-var hunter_t := 16.0
 var new_record_shown := false
 var debug: RefCounted   # DebugTools: Test-Tasten, Fotomodus, Objektschau (nur Debug-Build)
 var steer: Steering     # Steering: Lenkung, Schleudern, Fliehkraft
 
 var power: Powerups   # Powerups: Turbo, Schild, Doppelpunkte, Magnet, Zeitlupe, Geist, Unverletzlichkeit
 
-var spawn_enemy_t := 0.5
-var spawn_goodie_t := 3.0
-var spawn_ramp_t := 6.0
 
 var flight: Flight       # Flight: Höhe, Salto-Drehung und Landung
 
@@ -196,7 +189,7 @@ func _load_cfg() -> void:
 	speed = BASE_SPEED
 	cur_speed = BASE_SPEED
 	health = MAX_HEALTH
-	hunter_t = Cfg.f("hunter_first")
+	spawner.hunter_t = Cfg.f("hunter_first")
 	steer.max_yaw = MAX_YAW
 	steer.yaw_rate = YAW_RATE
 	steer.push_factor = PUSH_FACTOR
@@ -242,67 +235,6 @@ func _setup_track() -> void:
 	in_menu = Tracks.menu_pending
 
 
-## Checkpoint- und Zielbögen entlang der Strecke aufstellen.
-func _build_gates() -> void:
-	gates.clear()
-	cp_marks = PackedFloat32Array()
-	if trk.is_empty():
-		return
-	var cps := Tracks.checkpoints(trk, trk_len)
-	for i in cps.size():
-		var n: Node3D = Gfx.build_gate(false, ROAD_HALF, "CHECKPOINT %d" % (i + 1))
-		n.visible = false
-		add_child(n)
-		gates.append({"s": cps[i], "kind": "cp", "node": n, "done": false})
-		cp_marks.append(cps[i] / trk_len)
-	var fin: Node3D = Gfx.build_gate(true, ROAD_HALF, "ZIEL")
-	fin.visible = false
-	add_child(fin)
-	gates.append({"s": trk_len, "kind": "finish", "node": fin, "done": false})
-
-
-## Bögen mit der Straße mitbewegen; Checkpoint und Ziel lösen beim Durchfahren aus.
-func update_gates() -> void:
-	for g in gates:
-		var d: float = float(g["s"]) - distance
-		var n: Node3D = g["node"]
-		n.visible = d < 245.0 and d > -30.0
-		if n.visible:
-			n.position = Vector3(course.bend_at(d), course.rise_at(d), -d)
-			n.rotation = Vector3(atan(course.grade_at(d)), -atan(course.slope_at(d)), 0.0)
-		if not g["done"] and d <= 0.0:
-			g["done"] = true
-			if g["kind"] == "cp":
-				_checkpoint()
-			else:
-				_finish()
-
-
-func _checkpoint() -> void:
-	cp_done += 1
-	var b := float(trk["cp_bonus"]) * Cfg.f("time_factor") * maxf(0.5, 1.0 - 0.03 * float(cp_done - 1))   # spätere Etappen: weniger Zeit
-	time_left += b
-	time_pop = 2.0
-	time_pop_val = b
-	level = cp_done + 1
-	award(100 * cp_done)
-	show_banner("CHECKPOINT %d   +%d s" % [cp_done, int(round(b))])
-	play_sfx("salto", -2.0)
-	play_sfx("repair", -4.0, 1.4)
-
-
-func _finish() -> void:
-	finishing = true
-	finish_t = 0.0
-	show_banner("ZIEL!")
-	play_sfx("salto", 0.0)
-	var cols := [Color(3.0, 1.0, 0.4, 1.0), Color(0.6, 2.0, 3.0, 1.0), Color(3.0, 3.0, 0.6, 1.0), Color(2.5, 0.6, 2.5, 1.0)]
-	for k in 7:   # Feuerwerk über dem Ziel
-		var p := Vector3(course.bend_at(45.0) + rng.randf_range(-14.0, 14.0), rng.randf_range(7.0, 15.0) + course.rise_at(45.0), -rng.randf_range(35.0, 70.0))
-		var c: Color = cols[k % 4]
-		fx.make_burst(p, 90, 1.7, Vector2(6.0, 16.0), 180.0, Vector3(0, -6.0, 0), Vector2(0.3, 0.7), c, Color(c.r, c.g, c.b, 0.0), true, true)
-
-
 func _ready() -> void:
 	rng.randomize()
 	fx = Fx.new(self)
@@ -316,6 +248,11 @@ func _ready() -> void:
 	weather = WeatherFx.new(self)
 	debug = DebugTools.new(self)
 	ramps = Ramps.new(self)
+	collisions = Collisions.new(self)
+	pickups = Pickups.new(self)
+	jumps = Jumps.new(self)
+	gates = Gates.new(self)
+	spawner = Spawner.new(self)
 	Engine.time_scale = 1.0   # falls ein Neustart in der Zeitlupe passiert
 	_load_cfg()
 	_setup_track()
@@ -327,7 +264,9 @@ func _ready() -> void:
 	world.build_road()
 	world.build_scenery()
 	_build_player()
-	_build_camera()
+	camrig = CameraRig.new(self)
+	camrig.build()
+	cam = camrig.cam
 	hud = HudLayer.new()
 	add_child(hud)
 	hud.setup(self)
@@ -338,8 +277,10 @@ func _ready() -> void:
 	best = Records.load_best()
 	if not trk.is_empty():
 		best = int(Tracks.load_result(trk["id"])["score"])
-	_build_gates()
-	_build_audio()
+	gates.build()
+	audio = AudioMixer.new()
+	add_child(audio)
+	audio.setup(self)
 	weather.build()
 	# Explosionslicht gibt es von Anfang an (aus). Würde es erst bei der Explosion erzeugt, müssten alle
 	# Materialien neu übersetzt werden: das Bild ruckelt kurz und der Ton stockt.
@@ -383,158 +324,6 @@ func _build_player() -> void:
 	player = car_rig.node
 	flames = car_rig.flames
 	shield_mesh = car_rig.shield_mesh
-
-
-# ---------------------------------------------------------------- Ton
-func _build_audio() -> void:
-	sfx = {
-		"crash": Sfx.crash(), "bump": Sfx.bump(), "explosion": Sfx.explosion(),
-		"turbo": Sfx.pickup_turbo(), "shield": Sfx.pickup_shield(), "repair": Sfx.pickup_repair(),
-		"tick": Sfx.tick(), "alarm": Sfx.alarm(),
-		"launch": Sfx.launch(), "land": Sfx.land(), "salto": Sfx.salto(), "siren": Sfx.siren(),
-	}
-	for i in 8:
-		var p := AudioStreamPlayer.new()
-		add_child(p)
-		sfx_pool.append(p)
-	eng_db = Cfg.f("engine_db")
-	eng_lo = _loop_player(Sfx.engine(800, 14, 0.15, 55), -12.0)
-	eng_hi = _loop_player(Sfx.engine(400, 18, 0.35, 110), -80.0)
-	wind_p = _loop_player(Sfx.wind(), -80.0)
-	skid_p = _loop_player(Sfx.skid(), -80.0)
-	turbo_p = _loop_player(Sfx.turbo_loop(), -80.0)
-	if Gfx.rain:
-		sfx["thunder"] = Sfx.thunder()
-		rain_p = _loop_player(Sfx.rain_loop(), -14.0)
-	music_p = _loop_player(Sfx.music(), Cfg.f("music_db"))
-	music_p.stream_paused = not Cfg.b("music_on")
-
-
-func _loop_player(stream: AudioStream, db: float) -> AudioStreamPlayer:
-	var p := AudioStreamPlayer.new()
-	p.stream = stream
-	p.volume_db = db
-	add_child(p)
-	p.play()
-	return p
-
-
-func play_sfx(key: String, db: float = 0.0, pitch: float = 1.0) -> void:
-	if not sfx.has(key):
-		return
-	var p: AudioStreamPlayer = sfx_pool[sfx_i]
-	sfx_i = (sfx_i + 1) % sfx_pool.size()
-	p.stream = sfx[key]
-	p.volume_db = db
-	p.pitch_scale = pitch
-	p.play()
-
-
-## Motor, Wind, Reifenquietschen und Turbo folgen dem Fahrverhalten.
-func update_audio(delta: float) -> void:
-	var n := clampf((cur_speed - MIN_SPEED) / (MAX_SPEED * 1.5 - MIN_SPEED), 0.0, 1.0)
-	var gas := 1.0 if throttle > 0.0 else 0.0
-	eng_lo.pitch_scale = lerpf(0.8, 2.8, n) + 0.1 * gas
-	eng_hi.pitch_scale = lerpf(0.9, 2.6, n) + 0.1 * gas
-	eng_lo.volume_db = linear_to_db(lerpf(1.0, 0.4, n)) - 12.0 + eng_db + 2.0 * gas
-	eng_hi.volume_db = linear_to_db(maxf(lerpf(0.02, 1.0, n), 0.001)) - 13.0 + eng_db + 2.0 * gas
-	wind_p.volume_db = linear_to_db(maxf(n * n, 0.001)) - 10.0
-	var skid_target := 0.0
-	if speed > 45.0 and not flight.airborne:
-		if throttle < 0.0:
-			skid_target = 0.7
-		skid_target = maxf(skid_target, clampf((absf(sin(steer.yaw)) - 0.25) * 3.0, 0.0, 0.6))
-		skid_target = maxf(skid_target, clampf(absf(steer.slide_x) / 5.0, 0.0, 0.9))
-	skid_vol = move_toward(skid_vol, skid_target, 4.0 * delta)
-	skid_p.volume_db = linear_to_db(maxf(skid_vol, 0.0001)) - 8.0
-	turbo_vol = move_toward(turbo_vol, 1.0 if power.turbo > 0.0 else 0.0, 3.0 * delta)
-	turbo_p.volume_db = linear_to_db(maxf(turbo_vol, 0.0001)) - 14.0
-
-
-func silence_loops() -> void:
-	for p in [eng_lo, eng_hi, wind_p, skid_p, turbo_p]:
-		(p as AudioStreamPlayer).stop()
-
-
-func _build_camera() -> void:
-	cam = Camera3D.new()
-	cam.position = Vector3(0, 4.6, 10.6)
-	cam.fov = 70.0
-	cam.near = 0.2
-	cam.far = 800.0
-	add_child(cam)
-	cam.current = true
-	cam.look_at(Vector3(0, 1.2, -10))
-
-
-# ---------------------------------------------------------------- Cockpit-Ansicht
-func _cockpit_wanted() -> bool:
-	return Gfx.cockpit and not in_menu and not game_over and boom_t < 0.0 and not debug.viewing()
-
-
-## Schaltet bei Bedarf zwischen Cockpit und Verfolgerkamera um: das eigene Auto wird für die Kamera
-## unsichtbar (Ebene 2, wirft aber weiter Schatten), dafür erscheint der Fahrerraum vor der Linse.
-func _apply_view() -> void:
-	var want := _cockpit_wanted()
-	if want == cockpit_on:
-		return
-	cockpit_on = want
-	if cockpit_node == null:
-		_make_cockpit()
-	cockpit_node.visible = want
-	hud.set_cockpit(want)
-	weather.set_cockpit(want)
-	cam.cull_mask = 1048573 if want else 1048575
-	cam.near = 0.05 if want else 0.2
-	_set_layers(player, 2 if want else 1)
-	if not want:
-		cam.position = Vector3(player.position.x * 0.6, 4.6, 10.6)
-		cam.rotation.z = 0.0
-
-
-func _set_layers(n: Node, l: int) -> void:
-	for c in n.get_children():
-		if c is GeometryInstance3D:
-			(c as GeometryInstance3D).layers = l
-		_set_layers(c, l)
-
-
-## Kamera sitzt auf Fahrerhöhe im Auto und blickt in Fahrtrichtung des Autos: Schlenker, Hang und Kurven
-## sieht man direkt in der Windschutzscheibe, Schräglage kippt den Horizont.
-var cp_x := 0.0
-var cp_dx := 0.0
-var cp_dy := 0.0
-var cp_pitch := 0.0
-var cp_roll := 0.0
-
-
-## Fahrerkamera: bewusst träge. Das Auto schwenkt beim Lenken stark ein; würde die Kamera das 1:1 mitmachen
-## (Gieren, Rollen, seitliches Springen), wird einem schlecht. Deshalb: Blick zum Großteil geradeaus entlang der
-## Straße, Gier nur zu 40 %, kaum Rollen, alles tiefpassgefiltert.
-func _cockpit_camera() -> void:
-	var dt := get_process_delta_time()
-	var k := 1.0 - exp(-3.0 * dt)
-	if absf(cp_x - player.position.x) > 3.0:
-		cp_x = player.position.x
-	cp_x = lerpf(cp_x, player.position.x, 1.0 - exp(-4.5 * dt))
-	var eye := Vector3(cp_x, player.position.y + 1.42, 0.1)
-	cam.position = eye
-	var dx := -sin(player.rotation.y) * 30.0 * 0.25 + course.bend_at(26.0) * 0.6
-	var dy := course.rise_at(26.0) * 0.6 - 0.2
-	cp_dx = lerpf(cp_dx, dx, k)
-	cp_dy = lerpf(cp_dy, dy, k)
-	cam.look_at(eye + Vector3(cp_dx, cp_dy, -30.0))
-	cp_pitch = lerpf(cp_pitch, atan(course.grade_at(0.0)) * 0.8, k)
-	cam.rotation.x += cp_pitch
-	cp_roll = lerpf(cp_roll, player.rotation.z * 0.2, k)
-	cam.rotation.z = cp_roll
-	cockpit_node.update_state(cur_speed * 1.6, MAX_SPEED * 1.6, steer.yaw / maxf(MAX_YAW, 0.01), Gfx.night or Gfx.rain)
-
-
-func _make_cockpit() -> void:
-	cockpit_node = Cockpit.new()
-	cam.add_child(cockpit_node)
-	cockpit_node.build(Color(0.62, 0.07, 0.06))   # Lackfarbe des Spielerautos
 
 
 # ---------------------------------------------------------------- Einstellungen
@@ -616,8 +405,7 @@ func _input(event: InputEvent) -> void:
 		AudioServer.set_bus_mute(0, mute)
 		show_msg("TON AUS" if mute else "TON AN")
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_N:
-		music_p.stream_paused = not music_p.stream_paused   # nur die Musik aus/an
-		show_banner("MUSIK AUS" if music_p.stream_paused else "MUSIK AN")
+		show_banner("MUSIK AUS" if audio.toggle_music() else "MUSIK AN")
 	if debug.handle_key(ke):
 		return
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_ESCAPE and not game_over and cfg_ui == null and boom_t < 0.0:
@@ -685,18 +473,7 @@ func update_steering(delta: float) -> void:
 	player.rotation.y = steer.body_yaw()
 	player.rotation.z = steer.body_roll()
 
-	if cockpit_on:
-		_cockpit_camera()
-	else:
-		cam.position.x = lerpf(cam.position.x, player.position.x * 0.6, 6.0 * delta)
-		cam.position.y = lerpf(cam.position.y, 4.6 + flight.height * 0.5, 6.0 * delta)
-		cam.look_at(Vector3(player.position.x * 0.8 + course.bend_at(20.0) * 0.5, 1.2 + course.rise_at(12.0) * 0.6 + flight.height * 0.5, -10.0))
-		cam.rotation.x += atan(course.grade_at(0.0)) * 0.8   # Kamera kippt mit dem Hang: der Horizont wandert
-	# Sichtfeld wächst mit dem Tempo (Geschwindigkeitsgefühl), beim Turbo noch mehr
-	var fov_target := 68.0 + 14.0 * clampf((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED), 0.0, 1.0)
-	if power.turbo > 0.0:
-		fov_target += 14.0
-	cam.fov = lerpf(cam.fov, fov_target, 4.0 * delta)
+	camrig.update(delta)
 	debug.update_camera(delta)
 
 # ---------------------------------------------------------------- Spiel-Schleife
@@ -709,7 +486,7 @@ func _process(delta: float) -> void:
 		if cn.position.x > 600.0:
 			cn.position.x -= 1200.0
 	fx.update_bomb_fx(delta)
-	_apply_view()
+	camrig.apply_view()
 	if in_menu:
 		return
 	if boom_t >= 0.0 and not game_over:
@@ -728,16 +505,16 @@ func _process(delta: float) -> void:
 		if time_left < 10.0 and tk != last_tick and tk > 0:
 			last_tick = tk
 			if tk > 3:
-				play_sfx("tick", -2.0, 1.0 + float(10 - tk) * 0.05)   # wird mit jeder Sekunde höher
+				audio.play_sfx("tick", -2.0, 1.0 + float(10 - tk) * 0.05)   # wird mit jeder Sekunde höher
 		if time_left <= 3.0 and time_left > 0.0:
 			var hk := int(ceil(time_left * 2.0))   # ab 3 s alle halbe Sekunde ein Doppelpiep
 			if hk != last_half:
 				last_half = hk
-				play_sfx("alarm", 1.0, 1.0 + float(6 - hk) * 0.04)
+				audio.play_sfx("alarm", 1.0, 1.0 + float(6 - hk) * 0.04)
 		if time_left <= 0.0:
 			time_left = 0.0
 			end_kind = "time"
-			play_sfx("crash", 0.0, 0.8)
+			audio.play_sfx("crash", 0.0, 0.8)
 			show_game_over()
 			return
 
@@ -750,17 +527,17 @@ func _process(delta: float) -> void:
 	score = int(distance / 10.0) + bonus
 
 	course.update(distance)
-	update_gates()
+	gates.update()
 	world.scroll(cur_speed * delta)
 	traffic.update(delta)
 	if game_over:
 		return
 	animate_cars(delta)
-	update_audio(delta)
-	update_ramps(delta)
-	update_air(delta)
+	audio.update(delta)
+	jumps.update_ramps(delta)
+	jumps.update_air(delta)
 	goodies.update(delta)
-	spawn(delta)
+	spawner.update(delta)
 	hud.update(delta)
 	if finishing:
 		finish_t += delta
@@ -831,60 +608,6 @@ func spin_wheels(car: Node3D, dist: float) -> void:
 
 
 # ---------------------------------------------------------------- Gegner
-## Auf ein Auto gesprungen: kein Schaden, dafür Bonuspunkte. Das Auto wird weggeschleudert,
-## du federst wieder hoch und kannst auf das nächste Auto springen.
-func stomp(e: Traffic.Enemy, dx: float) -> void:
-	var dir := signf(dx)
-	if dir == 0.0:
-		dir = 1.0 if rng.randf() < 0.5 else -1.0
-	traffic.fling(e, dir)
-	kills += 1
-	award(250 if e.hunter else 150, "AUF DAS AUTO GESPRUNGEN!")
-	flight.bounce(1.35, 11.0)
-	play_sfx("crash", -4.0, rng.randf_range(1.2, 1.4))
-
-
-func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
-	if power.ghost > 0.0 or finishing:
-		return   # Geist: fährt durch alles hindurch
-	var dir := signf(dx)
-	if dir == 0.0:
-		dir = 1.0 if rng.randf() < 0.5 else -1.0
-	traffic.fling(e, dir)
-
-	if is_side:
-		kills += 1
-		award(25, "GERAMMT")
-		play_sfx("bump", -3.0, rng.randf_range(0.9, 1.1))
-	elif power.turbo > 0.0:
-		kills += 1
-		award(50, "TURBO-RAMMER")
-		play_sfx("crash", -4.0, rng.randf_range(1.0, 1.2))
-	elif (cur_speed - e.speed) * 1.6 < Cfg.f("bump_kmh"):
-		# langsames Anschieben (Annäherung unter der Grenze): nur ein Rempler, kein Schaden
-		speed = maxf(MIN_SPEED, speed * 0.9)
-		show_banner("RAMPLER")
-		play_sfx("bump", -2.0, rng.randf_range(0.8, 0.95))
-	elif power.shield > 0.0:
-		power.shield = 0.0   # Schild hält genau einen Auffahrunfall
-		award(10, "SCHILD HÄLT")
-		play_sfx("bump", 0.0, 0.8)
-	elif power.invuln <= 0.0:
-		play_sfx("crash", 0.0, rng.randf_range(0.9, 1.05))
-		health -= 1
-		combo.reset()
-		power.invuln = Cfg.f("invuln_time")
-		if cur_speed >= ROLLOVER_SPEED:
-			# harter Aufprall bei hohem Tempo: das Auto überschlägt sich nach vorn
-			flight.start_crash(CRASH_TIME, -1.3)
-			speed = maxf(MIN_SPEED, speed * 0.4)
-			show_msg("ÜBERSCHLAG!")
-		else:
-			speed = maxf(MIN_SPEED, speed * 0.6)
-		if health <= 0:
-			end_game()
-
-
 ## Punkte mit Kombo-Faktor: jedes Ereignis innerhalb von COMBO_TIME verlängert den Kombo,
 ## alle 3 Ereignisse steigt der Faktor (bis ×6).
 func award(points: int, label: String = "") -> void:
@@ -898,188 +621,8 @@ func show_banner(text: String) -> void:
 	hud.show_banner(text)
 
 
-func hunter_contact(e: Traffic.Enemy, dx: float) -> void:
-	if power.ghost > 0.0 or finishing:
-		return
-	var toward := signf(e.x - player.position.x)   # Richtung vom Spieler zum Jäger
-	if toward == 0.0:
-		toward = e.side
-	var push := steer.lateral_v * toward                  # >0: der Spieler lenkt in den Jäger hinein
-	if push > 5.0 or power.turbo > 0.0:
-		kills += 1
-		award(150, "JÄGER ABGESCHOSSEN!")
-		play_sfx("crash", -2.0, rng.randf_range(1.0, 1.15))
-		traffic.fling(e, toward)
-	elif power.shield > 0.0:
-		power.shield = 0.0
-		kills += 1
-		award(60, "SCHILD HÄLT - JÄGER WEG")
-		play_sfx("bump", 0.0, 0.8)
-		traffic.fling(e, toward)
-	elif power.invuln <= 0.0:
-		health -= 1
-		combo.reset()
-		power.invuln = Cfg.f("invuln_time")
-		steer.hit_kick = -toward * 17.0
-		e.phase = 2
-		play_sfx("crash", 0.0, rng.randf_range(0.9, 1.0))
-		show_banner("GERAMMT!")
-		if health <= 0:
-			end_game()
-	else:
-		e.phase = 2
-
-
 # ---------------------------------------------------------------- Goodies
-func collect(type: int) -> void:
-	match type:
-		GoodieType.TURBO:
-			power.turbo += TURBO_TIME    # addiert sich; schneller + rammt alles weg
-			play_sfx("turbo", -3.0)
-		GoodieType.SHIELD:
-			power.shield = SHIELD_TIME   # fängt einen Auffahrunfall ab
-			play_sfx("shield", -4.0)
-		GoodieType.REPAIR:
-			health = mini(health + 1, MAX_HEALTH)
-			play_sfx("repair", -4.0)
-		GoodieType.STAR:
-			award(150, "MÜNZE")
-			play_sfx("repair", -3.0, 1.7)
-		GoodieType.DOUBLE:
-			power.double_pts = Cfg.f("double_time")
-			show_banner("DOPPELTE PUNKTE!")
-			play_sfx("shield", -3.0, 1.4)
-		GoodieType.MAGNET:
-			power.magnet = Cfg.f("magnet_time")
-			show_banner("MAGNET!")
-			play_sfx("turbo", -5.0, 1.5)
-		GoodieType.BOMB:
-			_bomb()
-		GoodieType.SLOWMO:
-			power.slow = Cfg.f("slow_time")
-			Engine.time_scale = 0.55
-			show_banner("ZEITLUPE!")
-			play_sfx("shield", -3.0, 0.7)
-		GoodieType.SPRING:
-			launch(13.0)   # Sprungfeder: hoch hinaus, auch mitten auf der Straße
-			show_banner("SPRUNGFEDER!")
-			play_sfx("launch", -2.0, 1.2)
-		GoodieType.TIME:
-			if trk.is_empty():
-				award(150, "ZEIT")
-			else:
-				var tg := Cfg.f("time_goodie")
-				time_left += tg
-				time_pop = 2.0
-				time_pop_val = tg
-				show_banner("+%d SEKUNDEN!" % int(tg))
-			play_sfx("repair", -2.0, 1.5)
-		GoodieType.GHOST:
-			power.ghost = Cfg.f("ghost_time")
-			show_banner("GEIST!")
-			play_sfx("shield", -3.0, 1.8)
-	award(20)
-
-
-## Bombe: schleudert alle Autos auf der Straße weg.
-func _bomb() -> void:
-	var n := 0
-	for o in traffic.list:
-		var e: Traffic.Enemy = o
-		if e.flung or e.z < SPAWN_Z * 0.8 or e.z > 14.0:
-			continue
-		var dir := signf(e.x - player.position.x)
-		if dir == 0.0:
-			dir = 1.0 if rng.randf() < 0.5 else -1.0
-		traffic.fling(e, dir)
-		n += 1
-		kills += 1
-		fx.bomb_blast(e.node.position + Vector3(0.0, 0.9, 0.0), 0.05 + 0.04 * float(n))
-	fx.bomb_wave()
-	play_sfx("explosion", -2.0, 1.2)
-	award(30 * n, "BOMBE! %d AUTOS" % n if n > 0 else "BOMBE!")
-
-
 # ---------------------------------------------------------------- Rampen und Sprünge
-func update_ramps(delta: float) -> void:
-	if ramps.update(delta, cur_speed, player.position.x, flight.airborne):
-		flight.height = ramps.height
-		launch(6.0 + cur_speed * 0.1)   # schneller = weiter und höher
-
-
-func launch(vy: float) -> void:
-	flight.launch(vy)
-	play_sfx("launch", -5.0)
-
-
-## Salto in der Luft: ↑ = vorwärts, ↓ = rückwärts. Mit Maus/Finger: oberes Viertel
-## des Bildschirms = vorwärts, unteres Viertel = rückwärts.
-func flip_input() -> float:
-	var f := 0.0
-	if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W):
-		f -= 1.0
-	if Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S):
-		f += 1.0
-	if f == 0.0 and pointer_down:
-		var h := get_viewport().get_visible_rect().size.y
-		if pointer_y < h * 0.25:
-			f = -1.0
-		elif pointer_y > h * 0.75:
-			f = 1.0
-	return f
-
-
-func update_air(delta: float) -> void:
-	flight.tick_crash(delta)
-	var extra_rot := 0.0
-	var hop := 0.0
-	if flight.airborne:
-		if flight.step(delta, GRAVITY, flip_input(), FLIP_RATE):
-			award(flight.flight_bonus())   # Bonus für die Flugzeit
-			play_sfx("land", linear_to_db(clampf(flight.time, 0.25, 1.0)) - 2.0)
-			land_flip()
-		else:
-			extra_rot = flight.flip_ang
-	else:
-		flight.follow_ground(ramps.ground_y)
-	if flight.crashing():
-		extra_rot = flight.crash_rotation(CRASH_TIME)
-		hop = flight.crash_hop(CRASH_TIME)
-	player.position.y = flight.height + hop
-	var pitch: float = atan(course.grade_at(0.0)) + ramps.pitch
-	if flight.airborne:
-		pitch += clampf(flight.vy * 0.03, -0.35, 0.35)   # Nase hoch beim Steigen, runter beim Fallen
-	player.rotation.x = pitch + extra_rot
-
-
-func land_flip() -> void:
-	var res := flight.landing(FLIP_TOLERANCE)
-	var flips: int = res["flips"]
-	if res["clean"]:
-		if flips > 0:
-			var pts := Flight.salto_points(flips)
-			award(pts)
-			play_sfx("salto", -3.0)
-			if flips > 1:
-				show_msg("%dFACHER SALTO  +%d" % [flips, pts])
-			else:
-				show_msg("SALTO  +%d" % pts)
-	else:
-		# schief gelandet: das Auto überschlägt sich
-		flight.start_crash(CRASH_TIME, res["offset"])
-		play_sfx("crash", 0.0, 0.9)
-		if power.shield > 0.0:
-			power.shield = 0.0
-			show_msg("ÜBERSCHLAG – Schild hat gehalten")
-		else:
-			health -= 1
-			power.invuln = maxf(power.invuln, Cfg.f("invuln_time"))
-			speed = maxf(MIN_SPEED, speed * 0.4)
-			show_msg("ÜBERSCHLAG!")
-			if health <= 0:
-				end_game()
-
-
 func show_msg(text: String) -> void:
 	hud.show_msg(text)
 
@@ -1088,54 +631,6 @@ func show_msg(text: String) -> void:
 func track_diff() -> float:
 	var p := clampf(distance / maxf(trk_len, 1.0), 0.0, 1.0)
 	return lerpf(float(trk["d0"]), float(trk["d1"]), p)
-
-
-func spawn(delta: float) -> void:
-	var in_track := not trk.is_empty()
-	if finishing:
-		return
-	var near_end := in_track and distance > trk_len - 120.0   # kurz vor dem Ziel bleibt die Straße frei
-	spawn_enemy_t -= delta
-	if spawn_enemy_t <= 0.0:
-		var gapf := clampf(1.6 - distance / 6000.0, 0.6, 1.6)
-		if in_track:
-			gapf = clampf(1.5 - track_diff(), 0.45, 1.6) / maxf(Tracks.traffic_at(trk["sections"], trk_starts, distance + 200.0), 0.3)
-		spawn_enemy_t = rng.randf_range(0.5, 1.2) * Cfg.f("enemy_gap") * gapf \
-			* clampf(40.0 / cur_speed, 0.5, 1.2)
-		if not near_end:
-			traffic.spawn_enemy()
-	if not in_track:
-		# Abschnitte: alle LEVEL_LEN Meter wird es schwerer, dafür gibt es Punkte
-		var new_level := 1 + int(distance / LEVEL_LEN)
-		if new_level > level:
-			level = new_level
-			award(100 * (level - 1), "ABSCHNITT %d" % level)
-			play_sfx("salto", -4.0)
-	hunter_t -= delta
-	if hunter_t <= 0.0:
-		if in_track:
-			hunter_t = _rr("hunter_min", "hunter_max") / (1.0 + 1.5 * track_diff())
-		else:
-			hunter_t = _rr("hunter_min", "hunter_max") / (1.0 + 0.2 * float(level - 1))
-		if not flight.airborne and distance > (300.0 if not in_track else 700.0) and not near_end:
-			if not in_track or track_diff() > 0.2:
-				traffic.spawn_hunter()
-	spawn_ramp_t -= delta
-	if spawn_ramp_t <= 0.0:
-		spawn_ramp_t = _rr("ramp_min", "ramp_max")
-		if not near_end:
-			ramps.spawn(LANES[rng.randi() % LANES.size()], SPAWN_Z)
-	spawn_goodie_t -= delta
-	if spawn_goodie_t <= 0.0:
-		spawn_goodie_t = _rr("goodie_min", "goodie_max")
-		goodies.spawn()
-
-
-## Zufallszahl zwischen zwei Einstellungswerten (auch wenn der Nutzer sie vertauscht hat).
-func _rr(a: String, b: String) -> float:
-	var x := Cfg.f(a)
-	var y := Cfg.f(b)
-	return rng.randf_range(minf(x, y), maxf(x, y))
 
 
 # ---------------------------------------------------------------- HUD / Ende
@@ -1151,9 +646,9 @@ func explode() -> void:
 	power.slow = 0.0
 	Engine.time_scale = 1.0
 	weather.stop_trail()
-	silence_loops()
-	music_p.stop()
-	play_sfx("explosion", 4.0)
+	audio.silence_loops()
+	audio.stop_music()
+	audio.play_sfx("explosion", 4.0)
 	# Turbo-Effekte sofort aus (sonst bleiben Flammen und Tempo-Streifen stehen)
 	for f in flames:
 		(f as CPUParticles3D).emitting = false
@@ -1176,47 +671,18 @@ func update_boom(delta: float) -> void:
 
 func show_game_over() -> void:
 	game_over = true
-	silence_loops()   # Motor, Wind, Quietschen, Turbo aus: update_audio läuft nach dem Ende nicht mehr
+	audio.silence_loops()   # Motor, Wind, Quietschen, Turbo aus: Audio-Update läuft nach dem Ende nicht mehr
 	over_t = 0.0
-	var record := score > best
-	var title := "GAME OVER"
-	var sub := ""
-	var extra := ""
-	var good := false
-	var stars := -1
-	var rows: Array = []
-	var rank := ""
+	var old_time := 0.0
 	if not trk.is_empty():
-		var tbonus := 0
-		var fin: bool = end_kind == "finish"
-		sub = str(trk["name"])
-		if fin:
-			tbonus = int(time_left * 30.0)
-			score += tbonus
-			bonus += tbonus
-			record = score > best
-			stars = 3 if run_time <= float(trk["gold"]) else (2 if run_time <= float(trk["silver"]) else 1)
-		var old := Tracks.load_result(trk["id"])
-		var bt: float = float(old["time"])
-		var new_bt: bool = fin and (bt <= 0.0 or run_time < bt)
+		old_time = float(Tracks.load_result(trk["id"])["time"])
+	var r := Results.summarize(trk, score, best, kills, distance, level, run_time, time_left, end_kind, trk_len, cp_done, cp_marks.size(), old_time)
+	score = r["score"]
+	bonus += r["tbonus"]
+	best = r["best"]
+	if not trk.is_empty():
 		if not cheated:
-			Tracks.save_result(trk["id"], run_time if fin else 0.0, score, maxi(stars, 0), fin)
-		if record:
-			best = score
-		if fin:
-			title = "ZIEL!"
-			good = true
-			extra = "NEUE BESTZEIT!" if new_bt else ""
-			rows = [["Zeit", Tracks.format_time(run_time)], ["Zeitbonus", str(tbonus)]]
-		else:
-			title = "ZEIT ABGELAUFEN" if end_kind == "time" else "GAME OVER"
-			rows = [["Noch bis zum Ziel", "%d m" % maxi(int(trk_len - distance), 0)], ["Etappe", "%d / %d" % [cp_done + 1, cp_marks.size() + 1]]]
-		rows.append(["Gegner abgeschossen", str(kills)])
-		rows.append(["Rekord", str(best)])
-	else:
-		if record:
-			best = score
-			Records.save_best(best)
-		rank = Records.rank_title(score)
-		rows = [["Gefahren", "%d m" % int(distance)], ["Gegner abgeschossen", str(kills)], ["Abschnitt", str(level)], ["Rekord", str(best)]]
-	hud.show_result(title, sub, score, record, rank, rows, stars, extra, good)
+			Tracks.save_result(trk["id"], run_time if r["finished"] else 0.0, score, maxi(r["stars"], 0), r["finished"])
+	elif r["record"]:
+		Records.save_best(best)
+	hud.show_result(r["title"], r["sub"], score, r["record"], r["rank"], r["rows"], r["stars"], r["extra"], r["good"])

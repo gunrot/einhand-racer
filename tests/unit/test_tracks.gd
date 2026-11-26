@@ -82,3 +82,18 @@ func test_all_tracks_are_well_formed() -> void:
 		for sec in tr["sections"]:
 			assert_eq(sec.size(), 4, "%s: Abschnitt [Länge, Kurve, Höhe, Verkehr]" % tr["id"])
 			assert_gt(float(sec[0]), 0.0)
+
+
+func test_checkpoint_bonus_decreases_but_has_a_floor() -> void:
+	assert_almost_eq(Tracks.checkpoint_bonus(15.0, 1.0, 1), 15.0, 0.0001)
+	assert_almost_eq(Tracks.checkpoint_bonus(15.0, 1.0, 2), 15.0 * 0.97, 0.0001)
+	assert_almost_eq(Tracks.checkpoint_bonus(15.0, 1.0, 100), 7.5, 0.0001)   # nie unter der Hälfte
+	assert_almost_eq(Tracks.checkpoint_bonus(15.0, 2.0, 1), 30.0, 0.0001)   # Zeitfaktor aus den Einstellungen
+
+
+func test_difficulty_runs_from_d0_to_d1() -> void:
+	var tr := {"d0": 0.25, "d1": 0.75}
+	assert_almost_eq(Tracks.difficulty(tr, 0.0, 1000.0), 0.25, 0.0001)
+	assert_almost_eq(Tracks.difficulty(tr, 500.0, 1000.0), 0.5, 0.0001)
+	assert_almost_eq(Tracks.difficulty(tr, 1000.0, 1000.0), 0.75, 0.0001)
+	assert_almost_eq(Tracks.difficulty(tr, 5000.0, 1000.0), 0.75, 0.0001)   # hinter dem Ziel bleibt es dabei

@@ -182,7 +182,7 @@ func update(delta: float) -> void:
 	if host.score > host.best and host.best > 0 and not host.new_record_shown:
 		host.new_record_shown = true
 		show_banner("NEUER REKORD!")
-		host.play_sfx("salto", -2.0)
+		host.audio.play_sfx("salto", -2.0)
 	var t := "PUNKTE %d    REKORD %d    LEBEN %d/%d    %d km/h    %s" % [host.score, maxi(host.best, host.score), maxi(host.health, 0), host.MAX_HEALTH, int(host.cur_speed * 1.6), pedal]
 	_update_overlays(delta)
 	turbo_fx = move_toward(turbo_fx, 1.0 if host.power.turbo > 0.0 else 0.0, 4.0 * delta)
@@ -214,7 +214,7 @@ func update(delta: float) -> void:
 		arcade_hud.marks_done = host.cp_done
 		arcade_hud.sect = host.cp_done + 1
 		arcade_hud.sect_n = host.cp_marks.size() + 1
-		arcade_hud.diff = host.track_diff()
+		arcade_hud.diff = Tracks.difficulty(host.trk, host.distance, host.trk_len)
 		arcade_hud.track_name = str(host.trk["name"])
 		arcade_hud.pop_a = host.time_pop
 		arcade_hud.pop_v = host.time_pop_val

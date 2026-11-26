@@ -1,0 +1,91 @@
+extends RefCounted
+## Sprünge: Rampen-Absprung, Flug, Salto-Eingabe, Landung und Überschlag.
+## `host` ist der Main-Node (untypisiert: Spielzustand wird dynamisch gelesen).
+
+const Cfg := preload("res://cfg.gd")
+const Flight := preload("res://flight.gd")
+
+var host
+
+
+func _init(h) -> void:
+	host = h
+
+
+func update_ramps(delta: float) -> void:
+	if host.ramps.update(delta, host.cur_speed, host.player.position.x, host.flight.airborne):
+		host.flight.height = host.ramps.height
+		launch(6.0 + host.cur_speed * 0.1)   # schneller = weiter und höher
+
+
+func launch(vy: float) -> void:
+	host.flight.launch(vy)
+	host.audio.play_sfx("launch", -5.0)
+
+
+## Salto in der Luft: ↑ = vorwärts, ↓ = rückwärts. Mit Maus/Finger: oberes Viertel
+## des Bildschirms = vorwärts, unteres Viertel = rückwärts.
+func flip_input() -> float:
+	var f := 0.0
+	if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W):
+		f -= 1.0
+	if Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S):
+		f += 1.0
+	if f == 0.0 and host.pointer_down:
+		var h: float = host.get_viewport().get_visible_rect().size.y
+		if host.pointer_y < h * 0.25:
+			f = -1.0
+		elif host.pointer_y > h * 0.75:
+			f = 1.0
+	return f
+
+
+func update_air(delta: float) -> void:
+	host.flight.tick_crash(delta)
+	var extra_rot := 0.0
+	var hop := 0.0
+	if host.flight.airborne:
+		if host.flight.step(delta, host.GRAVITY, flip_input(), host.FLIP_RATE):
+			host.award(host.flight.flight_bonus())   # Bonus für die Flugzeit
+			host.audio.play_sfx("land", linear_to_db(clampf(host.flight.time, 0.25, 1.0)) - 2.0)
+			land_flip()
+		else:
+			extra_rot = host.flight.flip_ang
+	else:
+		host.flight.follow_ground(host.ramps.ground_y)
+	if host.flight.crashing():
+		extra_rot = host.flight.crash_rotation(host.CRASH_TIME)
+		hop = host.flight.crash_hop(host.CRASH_TIME)
+	host.player.position.y = host.flight.height + hop
+	var pitch: float = atan(host.course.grade_at(0.0)) + host.ramps.pitch
+	if host.flight.airborne:
+		pitch += clampf(host.flight.vy * 0.03, -0.35, 0.35)   # Nase hoch beim Steigen, runter beim Fallen
+	host.player.rotation.x = pitch + extra_rot
+
+
+func land_flip() -> void:
+	var res: Dictionary = host.flight.landing(host.FLIP_TOLERANCE)
+	var flips: int = res["flips"]
+	if res["clean"]:
+		if flips > 0:
+			var pts := Flight.salto_points(flips)
+			host.award(pts)
+			host.audio.play_sfx("salto", -3.0)
+			if flips > 1:
+				host.show_msg("%dFACHER SALTO  +%d" % [flips, pts])
+			else:
+				host.show_msg("SALTO  +%d" % pts)
+	else:
+		# schief gelandet: das Auto überschlägt sich
+		host.flight.start_crash(host.CRASH_TIME, res["offset"])
+		host.audio.play_sfx("crash", 0.0, 0.9)
+		if host.power.shield > 0.0:
+			host.power.shield = 0.0
+			host.show_msg("ÜBERSCHLAG – Schild hat gehalten")
+		else:
+			host.health -= 1
+			host.power.invuln = maxf(host.power.invuln, Cfg.f("invuln_time"))
+			host.speed = maxf(host.MIN_SPEED, host.speed * 0.4)
+			host.show_msg("ÜBERSCHLAG!")
+			if host.health <= 0:
+				host.end_game()

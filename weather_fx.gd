@@ -174,7 +174,7 @@ func update_rain(delta: float, cur_speed: float) -> void:
 	if thunder_in >= 0.0:
 		thunder_in -= delta
 		if thunder_in < 0.0:
-			host.play_sfx("thunder", -3.0, host.rng.randf_range(0.85, 1.1))
+			host.audio.play_sfx("thunder", -3.0, host.rng.randf_range(0.85, 1.1))
 			thunder_in = -1.0
 	flash_a = maxf(0.0, flash_a - delta * 2.6)
 	flash_rect.color = Color(0.85, 0.90, 1.0, flash_a)

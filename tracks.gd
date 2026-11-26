@@ -120,6 +120,17 @@ static func checkpoints(track: Dictionary, total: float) -> PackedFloat32Array:
 	return out
 
 
+## Zeitbonus an einem Checkpoint (Sekunden): spätere Etappen geben weniger, mindestens die Hälfte.
+static func checkpoint_bonus(base: float, time_factor: float, cp_done: int) -> float:
+	return base * time_factor * maxf(0.5, 1.0 - 0.03 * float(cp_done - 1))
+
+
+## Schwierigkeit entlang der Strecke (0 = leicht, über 1 = sehr schwer): linear von "d0" nach "d1".
+static func difficulty(track: Dictionary, distance: float, total: float) -> float:
+	var p := clampf(distance / maxf(total, 1.0), 0.0, 1.0)
+	return lerpf(float(track["d0"]), float(track["d1"]), p)
+
+
 static func format_time(t: float) -> String:
 	var m := int(t / 60.0)
 	return "%d:%04.1f" % [m, t - 60.0 * float(m)]
