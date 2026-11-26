@@ -5,6 +5,7 @@ extends Node3D
 ## Reihenfolge gezeichnet, damit nichts aus der Welt durch das Auto ragt.
 
 const GAUGES := preload("res://cockpit_gauges.gd")
+const PRIO_BASE := 40   # weit über der Welt (Standard 0): Cockpit wird immer zuletzt gezeichnet
 
 const SURF_SHADER := """
 shader_type spatial;
@@ -78,7 +79,7 @@ func _surf(color: Color, prio: int, rough: float = 0.6, metal: float = 0.0, coat
 	m.set_shader_parameter("rough", rough)
 	m.set_shader_parameter("metal", metal)
 	m.set_shader_parameter("coat", coat)
-	m.render_priority = prio
+	m.render_priority = prio + PRIO_BASE
 	_mats.append(m)
 	return m
 
@@ -176,6 +177,7 @@ func _hood_mesh() -> ArrayMesh:
 			var c: Vector3 = pts[i + 1][j + 1]
 			var d: Vector3 = pts[i + 1][j]
 			for v in [a, d, c, a, c, b]:
+				st.set_smooth_group(0)
 				st.add_vertex(v)
 	st.generate_normals()
 	var mesh := st.commit()
@@ -218,7 +220,13 @@ func build(paint_color: Color) -> void:
 	var black_m := _surf(Color(0.02, 0.02, 0.024), 1, 0.8)
 
 	# Motorhaube
-	_mi(_hood_mesh(), paint, Vector3.ZERO)
+	var hood := _hood_mesh()
+	hood.surface_set_material(0, paint)
+	hood.surface_set_material(1, _surf(paint_color.darkened(0.35), -1, 0.4, 0.0, 0.1))
+	var hmi := MeshInstance3D.new()
+	hmi.mesh = hood
+	hmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(hmi)
 	# Wasserkasten, Scheibenwischer
 	_box(Vector3(2.3, 0.03, 0.16), black_m, Vector3(0, -0.495, -1.10))
 	for sx in [-1.0, 1.0]:
@@ -243,7 +251,7 @@ func build(paint_color: Color) -> void:
 	gm.albedo_texture = vp.get_texture()
 	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	gm.no_depth_test = true
-	gm.render_priority = 3
+	gm.render_priority = 3 + PRIO_BASE
 	gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_mi(qm, gm, Vector3(0, -0.43, -0.74), Vector3(-0.62, 0, 0))
 	# Chromrahmen um das Kombiinstrument
@@ -346,7 +354,7 @@ func build(paint_color: Color) -> void:
 	var gs := Shader.new()
 	gs.code = MIRROR_SHADER
 	gmm.shader = gs
-	gmm.render_priority = 6
+	gmm.render_priority = 6 + PRIO_BASE
 	_mi(gq, gmm, Vector3(0, 0.205, -0.522))
 	# Frontscheibe: dunkles Tönungsband oben, läuft nach unten aus
 	var tq := QuadMesh.new()
@@ -355,7 +363,7 @@ func build(paint_color: Color) -> void:
 	var ts := Shader.new()
 	ts.code = TINT_SHADER
 	tm.shader = ts
-	tm.render_priority = 7
+	tm.render_priority = 7 + PRIO_BASE
 	_mi(tq, tm, Vector3(0, 0.60, -0.95))
 	visible = false
 
