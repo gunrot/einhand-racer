@@ -50,6 +50,7 @@ const Course := preload("res://course.gd")
 const Combo := preload("res://combo.gd")
 const Flight := preload("res://flight.gd")
 const Steering := preload("res://steering.gd")
+const Powerups := preload("res://powerups.gd")
 const GoodieType := Goodies.GoodieType
 const ArcadeHud := preload("res://hud.gd")
 const GameOverUI := preload("res://gameover_ui.gd")
@@ -172,13 +173,7 @@ var banner_t := 0.0
 var combo_label: Label
 var combo_bar: ColorRect
 
-var invuln := 0.0
-var turbo_t := 0.0
-var shield_t := 0.0
-var double_t := 0.0     # Doppelte Punkte
-var magnet_t := 0.0     # Magnet zieht Goodies an
-var slow_t := 0.0       # Zeitlupe (in echten Sekunden)
-var ghost_t := 0.0      # Geist: fährt durch Autos hindurch
+var power: Powerups   # Powerups: Turbo, Schild, Doppelpunkte, Magnet, Zeitlupe, Geist, Unverletzlichkeit
 var ghost_look := false
 
 var spawn_enemy_t := 0.5
@@ -509,6 +504,7 @@ func _ready() -> void:
 	combo = Combo.new()
 	flight = Flight.new()
 	steer = Steering.new()
+	power = Powerups.new()
 	Engine.time_scale = 1.0   # falls ein Neustart in der Zeitlupe passiert
 	_load_cfg()
 	_setup_track()
@@ -642,7 +638,7 @@ func update_audio(delta: float) -> void:
 		skid_target = maxf(skid_target, clampf(absf(steer.slide_x) / 5.0, 0.0, 0.9))
 	skid_vol = move_toward(skid_vol, skid_target, 4.0 * delta)
 	skid_p.volume_db = linear_to_db(maxf(skid_vol, 0.0001)) - 8.0
-	turbo_vol = move_toward(turbo_vol, 1.0 if turbo_t > 0.0 else 0.0, 3.0 * delta)
+	turbo_vol = move_toward(turbo_vol, 1.0 if power.turbo > 0.0 else 0.0, 3.0 * delta)
 	turbo_p.volume_db = linear_to_db(maxf(turbo_vol, 0.0001)) - 14.0
 
 
@@ -1024,7 +1020,7 @@ func _input(event: InputEvent) -> void:
 		await get_tree().create_timer(2.5, true, false, true).timeout
 		Engine.time_scale = 1.0
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_U and OS.is_debug_build() and not game_over:
-		ghost_t = 15.0   # Test-Taste: Geist-Modus
+		power.ghost = 15.0   # Test-Taste: Geist-Modus
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_L and OS.is_debug_build() and not game_over and not trk.is_empty():
 		for g in gates:   # Test-Taste: kurz vor das Ziel springen, alle Checkpoints gelten als erledigt
 			if g["kind"] == "cp" and float(g["s"]) < trk_len - 300.0:
@@ -1033,7 +1029,7 @@ func _input(event: InputEvent) -> void:
 		cp_done = cp_marks.size()
 		distance = trk_len - 300.0
 		time_left = maxf(time_left, 30.0)
-		ghost_t = 15.0
+		power.ghost = 15.0
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_X and OS.is_debug_build() and not game_over:
 		spawn_ramp(player.position.x, -60.0)   # Test-Taste: Rampe direkt vor dir aufstellen
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_J and OS.is_debug_build() and not game_over:
@@ -1114,12 +1110,12 @@ func update_steering(delta: float) -> void:
 		cam.rotation.x += atan(course.grade_at(0.0)) * 0.8   # Kamera kippt mit dem Hang: der Horizont wandert
 	# Sichtfeld wächst mit dem Tempo (Geschwindigkeitsgefühl), beim Turbo noch mehr
 	var fov_target := 68.0 + 14.0 * clampf((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED), 0.0, 1.0)
-	if turbo_t > 0.0:
+	if power.turbo > 0.0:
 		fov_target += 14.0
 	cam.fov = lerpf(cam.fov, fov_target, 4.0 * delta)
 	if photo_mode:   # Test-Ansicht: langsam um das Spielerauto kreisen
 		photo_a += delta * 0.45
-		invuln = 5.0
+		power.invuln = 5.0
 		cam.fov = 55.0
 		if not show_items.is_empty():
 			var it: Node3D = show_items[show_idx]
@@ -1196,7 +1192,7 @@ func _process(delta: float) -> void:
 			return
 
 	update_speed(delta)
-	cur_speed = speed * (1.5 if turbo_t > 0.0 else 1.0)
+	cur_speed = speed * (1.5 if power.turbo > 0.0 else 1.0)
 	distance += cur_speed * delta
 	update_dust()
 	if Gfx.rain:
@@ -1260,21 +1256,13 @@ func update_speed(delta: float) -> void:
 
 
 func update_powerups(delta: float) -> void:
-	turbo_t = maxf(0.0, turbo_t - delta)
-	shield_t = maxf(0.0, shield_t - delta)
-	double_t = maxf(0.0, double_t - delta)
-	magnet_t = maxf(0.0, magnet_t - delta)
-	ghost_t = maxf(0.0, ghost_t - delta)
-	if (ghost_t > 0.0) != ghost_look:
-		ghost_look = ghost_t > 0.0
+	if power.update(delta, Engine.time_scale):
+		Engine.time_scale = 1.0   # Zeitlupe ist vorbei
+	if (power.ghost > 0.0) != ghost_look:
+		ghost_look = power.ghost > 0.0
 		_set_ghost_look(player, ghost_look)
-	if slow_t > 0.0:
-		slow_t = maxf(0.0, slow_t - delta / maxf(Engine.time_scale, 0.05))   # zählt in echten Sekunden
-		if slow_t <= 0.0:
-			Engine.time_scale = 1.0
-	invuln = maxf(0.0, invuln - delta)
-	shield_mesh.visible = shield_t > 0.0
-	player.visible = photo_mode or invuln <= 0.0 or int(invuln * 10.0) % 2 == 0
+	shield_mesh.visible = power.shield > 0.0
+	player.visible = photo_mode or power.invuln <= 0.0 or int(power.invuln * 10.0) % 2 == 0
 
 
 ## Geist: Auto deutlich durchsichtig (Materialkopien mit Alpha), danach wieder normal.
@@ -1332,7 +1320,7 @@ func animate_cars(delta: float) -> void:
 	var tail: StandardMaterial3D = player.get_meta("tail_mat")
 	tail.emission_energy_multiplier = 5.0 if throttle < 0.0 else 1.6
 	for f in flames:
-		(f as CPUParticles3D).emitting = turbo_t > 0.0 and not game_over
+		(f as CPUParticles3D).emitting = power.turbo > 0.0 and not game_over
 
 
 func spin_wheels(car: Node3D, dist: float) -> void:
@@ -1356,7 +1344,7 @@ func stomp(e: Traffic.Enemy, dx: float) -> void:
 
 
 func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
-	if ghost_t > 0.0 or finishing:
+	if power.ghost > 0.0 or finishing:
 		return   # Geist: fährt durch alles hindurch
 	var dir := signf(dx)
 	if dir == 0.0:
@@ -1367,7 +1355,7 @@ func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
 		kills += 1
 		award(25, "GERAMMT")
 		play_sfx("bump", -3.0, rng.randf_range(0.9, 1.1))
-	elif turbo_t > 0.0:
+	elif power.turbo > 0.0:
 		kills += 1
 		award(50, "TURBO-RAMMER")
 		play_sfx("crash", -4.0, rng.randf_range(1.0, 1.2))
@@ -1376,15 +1364,15 @@ func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
 		speed = maxf(MIN_SPEED, speed * 0.9)
 		show_banner("RAMPLER")
 		play_sfx("bump", -2.0, rng.randf_range(0.8, 0.95))
-	elif shield_t > 0.0:
-		shield_t = 0.0   # Schild hält genau einen Auffahrunfall
+	elif power.shield > 0.0:
+		power.shield = 0.0   # Schild hält genau einen Auffahrunfall
 		award(10, "SCHILD HÄLT")
 		play_sfx("bump", 0.0, 0.8)
-	elif invuln <= 0.0:
+	elif power.invuln <= 0.0:
 		play_sfx("crash", 0.0, rng.randf_range(0.9, 1.05))
 		health -= 1
 		combo.reset()
-		invuln = Cfg.f("invuln_time")
+		power.invuln = Cfg.f("invuln_time")
 		if cur_speed >= ROLLOVER_SPEED:
 			# harter Aufprall bei hohem Tempo: das Auto überschlägt sich nach vorn
 			crash_t = CRASH_TIME
@@ -1400,7 +1388,7 @@ func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
 ## Punkte mit Kombo-Faktor: jedes Ereignis innerhalb von COMBO_TIME verlängert den Kombo,
 ## alle 3 Ereignisse steigt der Faktor (bis ×6).
 func award(points: int, label: String = "") -> void:
-	var pts := combo.hit(points, double_t > 0.0)
+	var pts := combo.hit(points, power.double_pts > 0.0)
 	bonus += pts
 	if label != "":
 		show_banner("%s  +%d" % [label, pts])
@@ -1412,27 +1400,27 @@ func show_banner(text: String) -> void:
 
 
 func hunter_contact(e: Traffic.Enemy, dx: float) -> void:
-	if ghost_t > 0.0 or finishing:
+	if power.ghost > 0.0 or finishing:
 		return
 	var toward := signf(e.x - player.position.x)   # Richtung vom Spieler zum Jäger
 	if toward == 0.0:
 		toward = e.side
 	var push := steer.lateral_v * toward                  # >0: der Spieler lenkt in den Jäger hinein
-	if push > 5.0 or turbo_t > 0.0:
+	if push > 5.0 or power.turbo > 0.0:
 		kills += 1
 		award(150, "JÄGER ABGESCHOSSEN!")
 		play_sfx("crash", -2.0, rng.randf_range(1.0, 1.15))
 		traffic.fling(e, toward)
-	elif shield_t > 0.0:
-		shield_t = 0.0
+	elif power.shield > 0.0:
+		power.shield = 0.0
 		kills += 1
 		award(60, "SCHILD HÄLT - JÄGER WEG")
 		play_sfx("bump", 0.0, 0.8)
 		traffic.fling(e, toward)
-	elif invuln <= 0.0:
+	elif power.invuln <= 0.0:
 		health -= 1
 		combo.reset()
-		invuln = Cfg.f("invuln_time")
+		power.invuln = Cfg.f("invuln_time")
 		steer.hit_kick = -toward * 17.0
 		e.phase = 2
 		play_sfx("crash", 0.0, rng.randf_range(0.9, 1.0))
@@ -1497,10 +1485,10 @@ func toggle_showcase() -> void:
 func collect(type: int) -> void:
 	match type:
 		GoodieType.TURBO:
-			turbo_t += TURBO_TIME    # addiert sich; schneller + rammt alles weg
+			power.turbo += TURBO_TIME    # addiert sich; schneller + rammt alles weg
 			play_sfx("turbo", -3.0)
 		GoodieType.SHIELD:
-			shield_t = SHIELD_TIME   # fängt einen Auffahrunfall ab
+			power.shield = SHIELD_TIME   # fängt einen Auffahrunfall ab
 			play_sfx("shield", -4.0)
 		GoodieType.REPAIR:
 			health = mini(health + 1, MAX_HEALTH)
@@ -1509,17 +1497,17 @@ func collect(type: int) -> void:
 			award(150, "MÜNZE")
 			play_sfx("repair", -3.0, 1.7)
 		GoodieType.DOUBLE:
-			double_t = Cfg.f("double_time")
+			power.double_pts = Cfg.f("double_time")
 			show_banner("DOPPELTE PUNKTE!")
 			play_sfx("shield", -3.0, 1.4)
 		GoodieType.MAGNET:
-			magnet_t = Cfg.f("magnet_time")
+			power.magnet = Cfg.f("magnet_time")
 			show_banner("MAGNET!")
 			play_sfx("turbo", -5.0, 1.5)
 		GoodieType.BOMB:
 			_bomb()
 		GoodieType.SLOWMO:
-			slow_t = Cfg.f("slow_time")
+			power.slow = Cfg.f("slow_time")
 			Engine.time_scale = 0.55
 			show_banner("ZEITLUPE!")
 			play_sfx("shield", -3.0, 0.7)
@@ -1538,7 +1526,7 @@ func collect(type: int) -> void:
 				show_banner("+%d SEKUNDEN!" % int(tg))
 			play_sfx("repair", -2.0, 1.5)
 		GoodieType.GHOST:
-			ghost_t = Cfg.f("ghost_time")
+			power.ghost = Cfg.f("ghost_time")
 			show_banner("GEIST!")
 			play_sfx("shield", -3.0, 1.8)
 	award(20)
@@ -1675,12 +1663,12 @@ func land_flip() -> void:
 		crash_t = CRASH_TIME
 		crash_start = res["offset"]
 		play_sfx("crash", 0.0, 0.9)
-		if shield_t > 0.0:
-			shield_t = 0.0
+		if power.shield > 0.0:
+			power.shield = 0.0
 			show_msg("ÜBERSCHLAG – Schild hat gehalten")
 		else:
 			health -= 1
-			invuln = maxf(invuln, Cfg.f("invuln_time"))
+			power.invuln = maxf(power.invuln, Cfg.f("invuln_time"))
 			speed = maxf(MIN_SPEED, speed * 0.4)
 			show_msg("ÜBERSCHLAG!")
 			if health <= 0:
@@ -1762,28 +1750,14 @@ func update_hud(delta: float) -> void:
 		play_sfx("salto", -2.0)
 	var t := "PUNKTE %d    REKORD %d    LEBEN %d/%d    %d km/h    %s" % [score, maxi(best, score), maxi(health, 0), MAX_HEALTH, int(cur_speed * 1.6), pedal]
 	update_motivation(delta)
-	turbo_fx = move_toward(turbo_fx, 1.0 if turbo_t > 0.0 else 0.0, 4.0 * delta)
+	turbo_fx = move_toward(turbo_fx, 1.0 if power.turbo > 0.0 else 0.0, 4.0 * delta)
 	var vm := vignette.material as ShaderMaterial
 	vm.set_shader_parameter("speed", clampf((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED), 0.0, 1.0))
 	vm.set_shader_parameter("turbo", turbo_fx)
 	if trick_t > 0.0:
 		trick_t -= delta
 		t += "\n" + trick_msg
-	if turbo_t > 0.0:
-		t += "\nTURBO %.1f s" % turbo_t
-	if shield_t > 0.0:
-		t += "\nSCHILD %.1f s" % shield_t
-	if double_t > 0.0:
-		t += "\nPUNKTE x2 %.1f s" % double_t
-	if magnet_t > 0.0:
-		t += "\nMAGNET %.1f s" % magnet_t
-	var safe_t := maxf(maxf(invuln, ghost_t), maxf(shield_t, turbo_t))   # allgemein: wie lange noch kein Schaden möglich ist
-	if safe_t > 0.0:
-		t += "\nUNVERLETZLICH %.1f s" % safe_t
-	if slow_t > 0.0:
-		t += "\nZEITLUPE %.1f s" % slow_t
-	if ghost_t > 0.0:
-		t += "\nGEIST %.1f s" % ghost_t
+	t += power.status_text()
 	hud.text = t
 	arcade_hud.score = score
 	arcade_hud.best = best
@@ -1793,10 +1767,10 @@ func update_hud(delta: float) -> void:
 	arcade_hud.kmh = cur_speed * 1.6
 	arcade_hud.kmh_max = MAX_SPEED * 1.6
 	arcade_hud.pedal = pedal
-	arcade_hud.turbo_on = turbo_t > 0.0
+	arcade_hud.turbo_on = power.turbo > 0.0
 	arcade_hud.trick = trick_msg if trick_t > 0.0 else ""
 	arcade_hud.trick_a = trick_t
-	arcade_hud.safe_t = safe_t
+	arcade_hud.safe_t = power.safe_time()
 	arcade_hud.track = not trk.is_empty()
 	if arcade_hud.track:
 		arcade_hud.time_left = time_left
@@ -1811,20 +1785,7 @@ func update_hud(delta: float) -> void:
 		arcade_hud.pop_v = time_pop_val
 		if time_pop > 0.0:
 			time_pop -= delta
-	var pw: Array = []
-	if turbo_t > 0.0:
-		pw.append(["TURBO", turbo_t, Color(1.0, 0.55, 0.12)])
-	if shield_t > 0.0:
-		pw.append(["SCHILD", shield_t, Color(0.35, 0.8, 1.0)])
-	if double_t > 0.0:
-		pw.append(["PUNKTE x2", double_t, Color(0.75, 0.45, 1.0)])
-	if magnet_t > 0.0:
-		pw.append(["MAGNET", magnet_t, Color(1.0, 0.35, 0.35)])
-	if slow_t > 0.0:
-		pw.append(["ZEITLUPE", slow_t, Color(0.25, 0.9, 0.85)])
-	if ghost_t > 0.0:
-		pw.append(["GEIST", ghost_t, Color(0.8, 0.85, 1.0)])
-	arcade_hud.powers = pw
+	arcade_hud.powers = power.bars()
 	arcade_hud.queue_redraw()
 
 	if intro_t > 0.0:
@@ -1907,7 +1868,7 @@ func end_game() -> void:
 
 func explode() -> void:
 	boom_t = 0.0
-	slow_t = 0.0
+	power.slow = 0.0
 	Engine.time_scale = 1.0
 	if dust_trail != null:
 		dust_trail.emitting = false
@@ -1919,7 +1880,7 @@ func explode() -> void:
 		(f as CPUParticles3D).emitting = false
 		(f as CPUParticles3D).restart()
 		(f as CPUParticles3D).emitting = false
-	turbo_t = 0.0
+	power.turbo = 0.0
 	turbo_fx = 0.0
 	var vm := vignette.material as ShaderMaterial
 	vm.set_shader_parameter("turbo", 0.0)

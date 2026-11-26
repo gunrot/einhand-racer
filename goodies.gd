@@ -84,7 +84,7 @@ func update(delta: float) -> void:
 		var g: Goodie = list[i]
 		g.t += delta
 		g.z += host.cur_speed * delta
-		if host.magnet_t > 0.0 and g.z > host.SPAWN_Z * 0.95:
+		if host.power.magnet > 0.0 and g.z > host.SPAWN_Z * 0.95:
 			g.x = move_toward(g.x, host.player.position.x - host.course.bend_at(-g.z), 22.0 * delta)   # Magnet zieht zur Spur des Spielers
 		g.node.position = Vector3(g.x + host.course.bend_at(-g.z), host.course.rise_at(-g.z) + 1.0 + sin(g.t * 4.0) * 0.2, g.z)
 		g.node.rotation.y += 3.0 * delta
