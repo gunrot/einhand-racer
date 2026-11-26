@@ -22,13 +22,9 @@ var SHIELD_TIME := 8.0
 
 const SEG_LEN := 8.0          # Länge eines Straßenstücks
 const SEG_COUNT := 32         # 32 * 8 = 256 Einheiten Sichtweite
-const BEND_STEP := 2.5        # Abtastschritt der Kurven-Vorausberechnung
-const BEND_N := 100
-var CURVE_AMP := 0.0040     # Kurvenstärke (größer = engere Kurven)
 var PUSH_FACTOR := 35.0     # Fliehkraft: drückt das Auto in Kurven nach außen
 var MAX_YAW := 0.45         # maximaler Lenkeinschlag (Bogenmaß)
 var YAW_RATE := 3.5         # wie schnell das Auto ein- und ausschlägt
-var HILL_AMP := 12.0        # Höhe der Hügel (größer = steilere Berge)
 var FLIP_RATE := 8.0        # max. Drehgeschwindigkeit beim Salto (rad/s)
 var FLIP_TOLERANCE := 1.0   # so schief (rad, ca. 57°) darf man noch auf den Rädern landen
 var ROLLOVER_SPEED := 75.0   # ab diesem Tempo (ca. 120 km/h) überschlägt man sich beim Auffahren
@@ -51,6 +47,7 @@ const Fx := preload("res://fx.gd")
 const Goodies := preload("res://goodies.gd")
 const Traffic := preload("res://traffic.gd")
 const World := preload("res://world.gd")
+const Course := preload("res://course.gd")
 const GoodieType := Goodies.GoodieType
 const ArcadeHud := preload("res://hud.gd")
 const GameOverUI := preload("res://gameover_ui.gd")
@@ -105,10 +102,7 @@ var turbo_vol := 0.0
 var msg: Label
 
 var world: RefCounted   # World: Straße, Umgebung, Schilder
-var bend := PackedFloat32Array()     # seitlicher Versatz der Straße in Abstand i * BEND_STEP
-var slopes := PackedFloat32Array()   # Steigung (Richtung) der Straße dort
-var rise := PackedFloat32Array()     # Höhe der Straße relativ zum Auto in Abstand i * BEND_STEP
-var grade := PackedFloat32Array()    # Neigung (bergauf/bergab) dort
+var course: Course   # Course: Kurven und Höhen der Strecke
 var traffic: RefCounted   # Traffic: Gegnerautos und Jäger
 var goodies: RefCounted   # Goodies: Liste, Spawn und Bewegung der Goodies
 var ramps: Array = []
@@ -386,9 +380,9 @@ func _load_cfg() -> void:
 	COAST = Cfg.f("coast")
 	MAX_YAW = Cfg.f("max_yaw")
 	YAW_RATE = Cfg.f("yaw_rate")
-	CURVE_AMP = Cfg.f("curve_amp")
+	course.curve_amp = Cfg.f("curve_amp")
 	PUSH_FACTOR = Cfg.f("push_factor")
-	HILL_AMP = Cfg.f("hill_amp")
+	course.hill_amp = Cfg.f("hill_amp")
 	LEVEL_LEN = Cfg.f("level_len")
 	SIGN_CHANCE = Cfg.f("sign_chance")
 	GRAVITY = Cfg.f("gravity")
@@ -466,8 +460,8 @@ func update_gates() -> void:
 		var n: Node3D = g["node"]
 		n.visible = d < 245.0 and d > -30.0
 		if n.visible:
-			n.position = Vector3(bend_at(d), rise_at(d), -d)
-			n.rotation = Vector3(atan(grade_at(d)), -atan(slope_at(d)), 0.0)
+			n.position = Vector3(course.bend_at(d), course.rise_at(d), -d)
+			n.rotation = Vector3(atan(course.grade_at(d)), -atan(course.slope_at(d)), 0.0)
 		if not g["done"] and d <= 0.0:
 			g["done"] = true
 			if g["kind"] == "cp":
@@ -496,7 +490,7 @@ func _finish() -> void:
 	play_sfx("salto", 0.0)
 	var cols := [Color(3.0, 1.0, 0.4, 1.0), Color(0.6, 2.0, 3.0, 1.0), Color(3.0, 3.0, 0.6, 1.0), Color(2.5, 0.6, 2.5, 1.0)]
 	for k in 7:   # Feuerwerk über dem Ziel
-		var p := Vector3(bend_at(45.0) + rng.randf_range(-14.0, 14.0), rng.randf_range(7.0, 15.0) + rise_at(45.0), -rng.randf_range(35.0, 70.0))
+		var p := Vector3(course.bend_at(45.0) + rng.randf_range(-14.0, 14.0), rng.randf_range(7.0, 15.0) + course.rise_at(45.0), -rng.randf_range(35.0, 70.0))
 		var c: Color = cols[k % 4]
 		fx.make_burst(p, 90, 1.7, Vector2(6.0, 16.0), 180.0, Vector3(0, -6.0, 0), Vector2(0.3, 0.7), c, Color(c.r, c.g, c.b, 0.0), true, true)
 
@@ -506,14 +500,13 @@ func _ready() -> void:
 	fx = Fx.new(self)
 	goodies = Goodies.new(self)
 	traffic = Traffic.new(self)
+	course = Course.new()
 	Engine.time_scale = 1.0   # falls ein Neustart in der Zeitlupe passiert
 	_load_cfg()
 	_setup_track()
+	course.biome = Gfx.biome
+	course.set_track(trk, trk_starts)
 	_apply_quality()
-	bend.resize(BEND_N)
-	slopes.resize(BEND_N)
-	rise.resize(BEND_N)
-	grade.resize(BEND_N)
 	_build_environment()
 	world = World.new(self)
 	world.build_road()
@@ -715,12 +708,12 @@ func _cockpit_camera() -> void:
 	cp_x = lerpf(cp_x, player.position.x, 1.0 - exp(-4.5 * dt))
 	var eye := Vector3(cp_x, player.position.y + 1.42, 0.1)
 	cam.position = eye
-	var dx := -sin(player.rotation.y) * 30.0 * 0.25 + bend_at(26.0) * 0.6
-	var dy := rise_at(26.0) * 0.6 - 0.2
+	var dx := -sin(player.rotation.y) * 30.0 * 0.25 + course.bend_at(26.0) * 0.6
+	var dy := course.rise_at(26.0) * 0.6 - 0.2
 	cp_dx = lerpf(cp_dx, dx, k)
 	cp_dy = lerpf(cp_dy, dy, k)
 	cam.look_at(eye + Vector3(cp_dx, cp_dy, -30.0))
-	cp_pitch = lerpf(cp_pitch, atan(grade_at(0.0)) * 0.8, k)
+	cp_pitch = lerpf(cp_pitch, atan(course.grade_at(0.0)) * 0.8, k)
 	cam.rotation.x += cp_pitch
 	cp_roll = lerpf(cp_roll, player.rotation.z * 0.2, k)
 	cam.rotation.z = cp_roll
@@ -1124,7 +1117,7 @@ func update_steering(delta: float) -> void:
 	if absf(slide_x) > 0.5:
 		speed = maxf(MIN_SPEED, speed - absf(slide_x) * 1.2 * delta)
 	# Fliehkraft: in einer Rechtskurve drückt es das Auto nach links (und umgekehrt).
-	lateral += -curvature(distance) * cur_speed * PUSH_FACTOR
+	lateral += -course.curvature(distance) * cur_speed * PUSH_FACTOR
 	lateral_v = lateral
 	hit_kick = move_toward(hit_kick, 0.0, 70.0 * delta)
 	var new_x := player.position.x + (lateral + hit_kick) * delta
@@ -1144,8 +1137,8 @@ func update_steering(delta: float) -> void:
 	else:
 		cam.position.x = lerpf(cam.position.x, player.position.x * 0.6, 6.0 * delta)
 		cam.position.y = lerpf(cam.position.y, 4.6 + air_y * 0.5, 6.0 * delta)
-		cam.look_at(Vector3(player.position.x * 0.8 + bend_at(20.0) * 0.5, 1.2 + rise_at(12.0) * 0.6 + air_y * 0.5, -10.0))
-		cam.rotation.x += atan(grade_at(0.0)) * 0.8   # Kamera kippt mit dem Hang: der Horizont wandert
+		cam.look_at(Vector3(player.position.x * 0.8 + course.bend_at(20.0) * 0.5, 1.2 + course.rise_at(12.0) * 0.6 + air_y * 0.5, -10.0))
+		cam.rotation.x += atan(course.grade_at(0.0)) * 0.8   # Kamera kippt mit dem Hang: der Horizont wandert
 	# Sichtfeld wächst mit dem Tempo (Geschwindigkeitsgefühl), beim Turbo noch mehr
 	var fov_target := 68.0 + 14.0 * clampf((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED), 0.0, 1.0)
 	if turbo_t > 0.0:
@@ -1160,8 +1153,8 @@ func update_steering(delta: float) -> void:
 			if it.has_meta("dist"):
 				for oi in show_items:
 					(oi as Node3D).visible = oi == it
-				it.position = Vector3(bend_at(18.0), rise_at(18.0), -18.0)
-				it.rotation = Vector3(atan(grade_at(18.0)), -atan(slope_at(18.0)), 0.0)
+				it.position = Vector3(course.bend_at(18.0), course.rise_at(18.0), -18.0)
+				it.rotation = Vector3(atan(course.grade_at(18.0)), -atan(course.slope_at(18.0)), 0.0)
 			var big: bool = bool(it.get_meta("big", false))
 			var dist: float = float(it.get_meta("dist", 13.0 if big else 1.5))
 			var hgt: float = float(it.get_meta("hgt", 5.0 if big else 0.7))
@@ -1237,7 +1230,7 @@ func _process(delta: float) -> void:
 		update_rain(delta)
 	score = int(distance / 10.0) + bonus
 
-	update_bend()
+	course.update(distance)
 	update_gates()
 	world.scroll(cur_speed * delta)
 	traffic.update(delta)
@@ -1289,7 +1282,7 @@ func update_speed(delta: float) -> void:
 		speed -= BRAKE * delta
 	else:
 		speed -= COAST * delta
-	speed -= grade_at(0.0) * 45.0 * delta   # bergauf langsamer, bergab schneller
+	speed -= course.grade_at(0.0) * 45.0 * delta   # bergauf langsamer, bergab schneller
 	speed = clampf(speed, MIN_SPEED, MAX_SPEED)
 
 
@@ -1373,65 +1366,6 @@ func spin_wheels(car: Node3D, dist: float) -> void:
 	for w in car.get_meta("wheels"):
 		var pivot: Node3D = w
 		pivot.rotation.x = fposmod(pivot.rotation.x - dist / 0.30, TAU)
-
-
-# ---------------------------------------------------------------- Kurven
-## Krümmung der Strecke an der Streckenposition s (positiv = Rechtskurve).
-## Die ersten ~400 Einheiten sind gerade, danach werden die Kurven stärker.
-func curvature(s: float) -> float:
-	if not trk.is_empty():
-		return CURVE_AMP * 0.45 * Tracks.curve_val(trk["sections"], trk_starts, s)
-	var ramp := clampf(s / 400.0, 0.0, 1.0)
-	return CURVE_AMP * (1.4 if Gfx.biome == 4 else 1.0) * ramp * (0.7 * sin(s * 0.012) + 0.3 * sin(s * 0.031 + 2.0) + 0.25 * sin(s * 0.057 + 0.7))
-
-
-## Höhenprofil der Strecke an der Streckenposition s (Hügel rauf und runter).
-func elevation(s: float) -> float:
-	if not trk.is_empty():
-		return Tracks.height_val(trk["sections"], trk_starts, s) * HILL_AMP / 12.0
-	var ramp := clampf(s / 150.0, 0.0, 1.0)
-	return ramp * HILL_AMP * (1.6 if Gfx.biome == 4 else 1.0) * (sin(s * 0.008) + 0.5 * sin(s * 0.019 + 1.0))
-
-
-## Rechnet für jeden Abstand nach vorn den seitlichen Versatz und die Höhe der Straße aus.
-## Spiellogik (Spuren, Kollisionen) bleibt gerade und flach; nur die Darstellung biegt sich.
-func update_bend() -> void:
-	var off := 0.0
-	var sl := 0.0
-	for i in BEND_N:
-		bend[i] = off
-		slopes[i] = sl
-		sl += curvature(distance + i * BEND_STEP) * BEND_STEP
-		off += sl * BEND_STEP
-	var e0 := elevation(distance)
-	for i in BEND_N:
-		var pos := distance + i * BEND_STEP
-		rise[i] = elevation(pos) - e0
-		grade[i] = elevation(pos + 0.5) - elevation(pos - 0.5)
-
-
-func sample(arr: PackedFloat32Array, d: float) -> float:
-	var f := clampf(d, 0.0, (BEND_N - 2) * BEND_STEP) / BEND_STEP
-	var i := int(f)
-	return lerpf(arr[i], arr[i + 1], f - float(i))
-
-
-func bend_at(d: float) -> float:
-	return sample(bend, d)
-
-
-func slope_at(d: float) -> float:
-	return sample(slopes, d)
-
-
-func rise_at(d: float) -> float:
-	if d < 0.0:
-		return grade[0] * d   # hinter dem Auto setzt sich die Neigung gerade fort
-	return sample(rise, d)
-
-
-func grade_at(d: float) -> float:
-	return sample(grade, d)
 
 
 # ---------------------------------------------------------------- Gegner
@@ -1692,8 +1626,8 @@ func update_ramps(delta: float) -> void:
 		var r: Ramp = ramps[i]
 		r.z += cur_speed * delta
 		var d := -r.z
-		r.node.position = Vector3(r.x + bend_at(d), rise_at(d), r.z)
-		r.node.rotation = Vector3(atan(grade_at(d)), -atan(slope_at(d)), 0.0)
+		r.node.position = Vector3(r.x + course.bend_at(d), course.rise_at(d), r.z)
+		r.node.rotation = Vector3(atan(course.grade_at(d)), -atan(course.slope_at(d)), 0.0)
 
 		if not r.used and not in_air and absf(r.x - player.position.x) < RAMP_HALF_W + 0.3:
 			var t := (r.z + RAMP_LEN * 0.5) / RAMP_LEN   # 0 = Rampenanfang beim Auto, 1 = Rampenende
@@ -1767,7 +1701,7 @@ func update_air(delta: float) -> void:
 		extra_rot = lerpf(crash_start, signf(crash_start) * TAU, p)
 		hop = sin(p * PI) * 1.2
 	player.position.y = air_y + hop
-	var pitch := atan(grade_at(0.0)) + ramp_pitch
+	var pitch := atan(course.grade_at(0.0)) + ramp_pitch
 	if in_air:
 		pitch += clampf(air_vy * 0.03, -0.35, 0.35)   # Nase hoch beim Steigen, runter beim Fallen
 	player.rotation.x = pitch + extra_rot
@@ -1868,7 +1802,7 @@ func update_hud(delta: float) -> void:
 	var pedal := "GAS" if throttle > 0.0 else ("BREMSE" if throttle < 0.0 else "")
 	if in_air:
 		pedal = "SPRUNG!"
-	var g := grade_at(0.0)
+	var g := course.grade_at(0.0)
 	if g > 0.05:
 		pedal += "  BERGAUF"
 	elif g < -0.05:

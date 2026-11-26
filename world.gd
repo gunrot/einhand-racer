@@ -529,12 +529,12 @@ func scroll(dz: float) -> void:
 		if seg.position.z > 16.0:
 			seg.position.z -= seg_span
 		var d := -seg.position.z
-		var h: float = host.rise_at(d)
-		var pitch := atan(host.grade_at(d))
-		var bx: float = host.bend_at(d)
+		var h: float = host.course.rise_at(d)
+		var pitch := atan(host.course.grade_at(d))
+		var bx: float = host.course.bend_at(d)
 		seg.position.x = bx
 		seg.position.y = h
-		seg.rotation = Vector3(pitch, -atan(host.slope_at(d)), 0.0)
+		seg.rotation = Vector3(pitch, -atan(host.course.slope_at(d)), 0.0)
 		gr.position = Vector3(bx, h, seg.position.z)
 		gr.rotation = Vector3(pitch, 0.0, 0.0)
 		if seg.has_meta("hills"):
@@ -559,8 +559,8 @@ func scroll(dz: float) -> void:
 				_respawn_sign(si, t)
 				t = scenery[si]
 		var td := -t.position.z
-		t.position.x = float(t.get_meta("bx")) + host.bend_at(td)
-		t.position.y = host.rise_at(td) - 0.3
+		t.position.x = float(t.get_meta("bx")) + host.course.bend_at(td)
+		t.position.y = host.course.rise_at(td) - 0.3
 		if Gfx.biome == 4:   # Dinge, die im Berghang stünden, ausblenden
 			var tw := _alpine_wall(host.distance + td)
 			var tbx := float(t.get_meta("bx"))

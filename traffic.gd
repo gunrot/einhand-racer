@@ -48,14 +48,14 @@ func update(delta: float) -> void:
 			e.node.rotation.y += e.spin * delta
 			e.node.rotation.z += e.spin * 0.5 * delta
 		var d := -e.z
-		var ey: float = host.rise_at(d)
+		var ey: float = host.course.rise_at(d)
 		if e.flung:
 			ey += 0.8
 		else:
 			ey += host.ramp_height_at(e.x, e.z)
-		e.node.position = Vector3(e.x + host.bend_at(d), ey, e.z)
+		e.node.position = Vector3(e.x + host.course.bend_at(d), ey, e.z)
 		if not e.flung:
-			e.node.rotation = Vector3(atan(host.grade_at(d)), -atan(host.slope_at(d)), 0.0)
+			e.node.rotation = Vector3(atan(host.course.grade_at(d)), -atan(host.course.slope_at(d)), 0.0)
 
 		if e.z > (45.0 if e.hunter else 14.0) or e.z < host.SPAWN_Z - 40.0 or absf(e.x) > host.ROAD_HALF + 14.0:
 			e.node.queue_free()
@@ -94,7 +94,7 @@ func update_speed(e: Enemy, delta: float) -> void:
 			rel = 17.0 if e.z > host.player.position.z + 9.0 else 3.0
 		e.speed = host.cur_speed + rel
 		return
-	var target: float = e.want - host.grade_at(-e.z) * 40.0   # bergauf langsamer, bergab schneller
+	var target: float = e.want - host.course.grade_at(-e.z) * 40.0   # bergauf langsamer, bergab schneller
 	for o in list:
 		var other: Enemy = o
 		if other == e or other.flung or absf(other.x - e.x) > 2.5:
