@@ -44,6 +44,7 @@ const GAME := [
 	{"k": "ramp_h", "g": "Sprünge", "t": "Rampenhöhe", "min": 0.4, "max": 4.0, "step": 0.1, "d": 1.6, "u": " m", "h": ""},
 	{"k": "ramp_half_w", "g": "Sprünge", "t": "Rampenbreite (halb)", "min": 1.0, "max": 4.0, "step": 0.1, "d": 2.3, "u": " m", "h": ""},
 	# ---- Gegner und Spielfluss
+	{"k": "traffic_level", "g": "Gegner", "t": "Verkehrsdichte", "min": 1.0, "max": 5.0, "step": 1.0, "d": 3.0, "u": "", "h": "1 = fast leer, 3 = normal, 5 = Stau"},
 	{"k": "enemy_gap", "g": "Gegner", "t": "Abstand der Autos", "min": 0.3, "max": 3.0, "step": 0.05, "d": 1.0, "u": " ×", "h": "kleiner = mehr Verkehr"},
 	{"k": "hunter_first", "g": "Gegner", "t": "Erster Jäger nach", "min": 3.0, "max": 60.0, "step": 1.0, "d": 16.0, "u": " s", "h": ""},
 	{"k": "hunter_min", "g": "Gegner", "t": "Jäger frühestens alle", "min": 3.0, "max": 40.0, "step": 0.5, "d": 11.0, "u": " s", "h": ""},

@@ -2099,7 +2099,7 @@ static func _pine_mesh(seed_value: int, tall: bool = false, snowy: bool = false)
 			var half_w := 0.42 + 0.22 * (1.0 - f) - 0.12 * smoothstep(0.7, 1.0, f)
 			var tint := Color(0.50, 0.66, 0.42) * shade * rng.randf_range(0.85, 1.1) * (0.82 + 0.3 * f)
 			if snowy:
-				tint = Color(0.14, 0.28, 0.20).lerp(Color(0.97, 0.98, 1.0), rng.randf_range(0.20, 0.55)) * rng.randf_range(0.92, 1.05)
+				tint = Color(0.14, 0.28, 0.20).lerp(Color(0.97, 0.98, 1.0), rng.randf_range(0.40, 0.80)) * rng.randf_range(0.92, 1.05)
 			tint.a = 1.0
 			var mid := st + fwd * len * 0.5
 			# flacher Zweig und ein zweiter, schräg gedrehter Zweig für Volumen

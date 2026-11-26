@@ -5,6 +5,7 @@ extends RefCounted
 
 const Gfx := preload("res://gfx.gd")
 const Cfg := preload("res://cfg.gd")
+const Rules := preload("res://traffic_rules.gd")
 
 
 class Enemy:
@@ -24,6 +25,11 @@ class Enemy:
 	var blink_t := 0.0
 	var bar_mat: StandardMaterial3D = null
 	var bar_mat2: StandardMaterial3D = null
+	var lane_x := 9999.0      # Ziel-Spur (x); 9999 = noch nicht gesetzt
+	var passing := false      # gerade beim Überholen
+	var pass_from := 0.0      # Spur, in die er nach dem Überholen zurückkehrt
+	var pass_ref = null       # das überholte Auto (Enemy)
+	var pass_cd := 0.0        # Pause bis zum nächsten Überholversuch
 
 
 var host   # Main-Node (untypisiert: Konstanten und Zustand werden dynamisch gelesen)
@@ -40,6 +46,8 @@ func update(delta: float) -> void:
 	for i in range(list.size() - 1, -1, -1):
 		var e: Enemy = list[i]
 		update_speed(e, delta)
+		if not e.hunter and not e.flung:
+			update_overtake(e, delta)
 		e.z += (host.cur_speed - e.speed) * delta
 		if e.hunter and not e.flung:
 			update_hunter(e, delta)
@@ -55,7 +63,8 @@ func update(delta: float) -> void:
 			ey += host.ramps.height_at(e.x, e.z)
 		e.node.position = Vector3(e.x + host.course.bend_at(d), ey, e.z)
 		if not e.flung:
-			e.node.rotation = Vector3(atan(host.course.grade_at(d)), -atan(host.course.slope_at(d)), 0.0)
+			var steer := 0.0 if (e.hunter or e.lane_x > 999.0) else clampf(e.lane_x - e.x, -1.0, 1.0) * 0.2   # Nase zeigt beim Spurwechsel in Fahrtrichtung
+			e.node.rotation = Vector3(atan(host.course.grade_at(d)), -atan(host.course.slope_at(d)) - steer, 0.0)
 
 		if e.z > (45.0 if e.hunter else 14.0) or e.z < host.SPAWN_Z - 40.0 or absf(e.x) > host.ROAD_HALF + 14.0:
 			e.node.queue_free()
@@ -106,6 +115,53 @@ func update_speed(e: Enemy, delta: float) -> void:
 	target = maxf(target, 8.0)
 	var rate := 14.0 if target > e.speed else 30.0
 	e.speed = move_toward(e.speed, target, rate * delta)
+
+
+## Überholen: ein schnelleres Auto hinter einem langsamen wechselt in eine freie Nachbarspur, fährt
+## vorbei und kehrt zurück, sobald hinter ihm genug Platz ist. Der Spieler gilt dabei als Hindernis.
+func update_overtake(e: Enemy, delta: float) -> void:
+	if e.lane_x > 999.0:
+		e.lane_x = e.x
+	e.pass_cd = maxf(e.pass_cd - delta, 0.0)
+	e.x = move_toward(e.x, e.lane_x, 4.0 * delta)
+	var others: Array = []
+	for o in list:
+		var oe: Enemy = o
+		if oe != e and not oe.flung:
+			others.append(Vector3(oe.x, oe.lane_x if oe.lane_x < 999.0 else oe.x, oe.z))
+	others.append(Vector3(host.player.position.x, host.player.position.x, host.player.position.z))
+	if e.passing:
+		var ref = e.pass_ref
+		var gone: bool = ref == null or ref.flung or not list.has(ref)
+		var ahead: bool = not gone and e.z < ref.z - host.CAR_L - 3.0
+		if (gone or ahead) and Rules.lane_free(others, e.pass_from, e.z, 12.0, 14.0):
+			e.lane_x = e.pass_from
+			e.passing = false
+			e.pass_ref = null
+			e.pass_cd = 4.0
+		return
+	if e.pass_cd > 0.0 or absf(e.x - e.lane_x) > 0.3:
+		return
+	var blocker = null
+	var best := 1e9
+	for o in list:
+		var oe: Enemy = o
+		if oe == e or oe.flung or oe.hunter or absf(oe.x - e.x) > 2.5 or oe.z >= e.z:
+			continue
+		var gap: float = e.z - oe.z - host.CAR_L
+		if gap < best:
+			best = gap
+			blocker = oe
+	if blocker == null or not Rules.wants_overtake(best, e.want, blocker.speed):
+		return
+	for lx in Rules.neighbour_lanes(host.LANES, e.lane_x, rng.randi() % 2):
+		if Rules.lane_free(others, lx, e.z, 14.0, 30.0):
+			e.pass_from = e.lane_x
+			e.lane_x = lx
+			e.passing = true
+			e.pass_ref = blocker
+			return
+	e.pass_cd = 0.8   # keine freie Spur: später noch einmal prüfen
 
 
 ## Jäger: taucht von hinten auf, fährt neben dich und steuert dann seitlich in dich hinein.
@@ -168,6 +224,13 @@ func spawn_hunter() -> void:
 
 
 func spawn_enemy() -> void:
+	var count := 0
+	for o in list:
+		var oc: Enemy = o
+		if not oc.hunter and not oc.flung:
+			count += 1
+	if count >= Rules.max_cars(Cfg.i("traffic_level")):
+		return
 	var lane: int = rng.randi() % host.LANES.size()
 	var x: float = host.LANES[lane]
 	for o in list:
@@ -176,6 +239,7 @@ func spawn_enemy() -> void:
 			return
 	var e := Enemy.new()
 	e.x = x
+	e.lane_x = x
 	e.z = host.SPAWN_Z
 	e.want = host.BASE_SPEED * rng.randf_range(0.3, 0.85)   # jedes Auto fährt anders schnell
 	e.speed = e.want

@@ -4,6 +4,7 @@ extends RefCounted
 
 const Cfg := preload("res://cfg.gd")
 const Tracks := preload("res://tracks.gd")
+const Rules := preload("res://traffic_rules.gd")
 
 var host
 var spawn_enemy_t := 0.5
@@ -32,7 +33,7 @@ func update(delta: float) -> void:
 		var gapf := clampf(1.6 - host.distance / 6000.0, 0.6, 1.6)
 		if in_track:
 			gapf = clampf(1.5 - _diff(), 0.45, 1.6) / maxf(Tracks.traffic_at(host.trk["sections"], host.trk_starts, host.distance + 200.0), 0.3)
-		spawn_enemy_t = host.rng.randf_range(0.5, 1.2) * Cfg.f("enemy_gap") * gapf \
+		spawn_enemy_t = host.rng.randf_range(0.5, 1.2) * Cfg.f("enemy_gap") * Rules.gap_factor(Cfg.i("traffic_level")) * gapf \
 			* clampf(40.0 / host.cur_speed, 0.5, 1.2)
 		if not near_end:
 			host.traffic.spawn_enemy()
