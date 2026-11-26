@@ -228,23 +228,37 @@ static func pickup_turbo() -> AudioStreamWAV:
 	return _wav(s)
 
 
+static func _saturate(s: PackedFloat32Array, drive: float) -> void:
+	## weiche Sättigung: macht Töne dichter und „fetter“
+	var n := tanh(drive)
+	for i in s.size():
+		s[i] = tanh(s[i] * drive) / n
+
+
 static func tick() -> AudioStreamWAV:
-	## Countdown-Piep: tief und voll (Grundton + Oktave darunter + Obertöne), wird über pitch_scale höher
-	var s := _buf(0.34)
-	_tone(s, 0.0, 0.26, 620.0, 600.0, 0.70, 5.5, 0.55, 0.003)
-	_tone(s, 0.0, 0.26, 310.0, 300.0, 0.55, 5.0, 0.25, 0.003)
-	_tone(s, 0.0, 0.14, 1240.0, 1200.0, 0.18, 12.0, 0.2, 0.002)
-	return _wav(s)
+	## Countdown-Piep: tief, voll und lang genug zum Klingen. Mehrere leicht verstimmte Schichten
+	## (Schwebung), Oktave und Sub darunter, dazu weiche Sättigung. Höher wird er über pitch_scale.
+	var s := _buf(0.5)
+	_tone(s, 0.0, 0.42, 440.0, 430.0, 0.60, 3.2, 0.85, 0.004)
+	_tone(s, 0.0, 0.42, 444.0, 434.0, 0.50, 3.2, 0.85, 0.004)
+	_tone(s, 0.0, 0.42, 220.0, 215.0, 0.70, 3.0, 0.45, 0.004)
+	_tone(s, 0.0, 0.36, 110.0, 108.0, 0.55, 3.0, 0.0, 0.004)
+	_tone(s, 0.0, 0.12, 1320.0, 1290.0, 0.12, 14.0, 0.2, 0.002)
+	_saturate(s, 1.9)
+	return _wav(s, false, 0.97)
 
 
 static func alarm() -> AudioStreamWAV:
-	## Letzte Sekunden: dringender Doppelpiep, tief und kräftig
-	var s := _buf(0.46)
-	for off in [0.0, 0.2]:
-		_tone(s, off, 0.17, 880.0, 860.0, 0.80, 6.0, 0.9, 0.003)
-		_tone(s, off, 0.17, 440.0, 430.0, 0.55, 5.5, 0.35, 0.003)
-		_tone(s, off, 0.10, 1760.0, 1720.0, 0.20, 12.0, 0.2, 0.002)
-	return _wav(s)
+	## Letzte Sekunden: dringender Doppelpiep im selben fetten Klang, etwas höher
+	var s := _buf(0.62)
+	for off in [0.0, 0.26]:
+		_tone(s, off, 0.21, 660.0, 640.0, 0.60, 4.0, 0.9, 0.003)
+		_tone(s, off, 0.21, 665.0, 645.0, 0.50, 4.0, 0.9, 0.003)
+		_tone(s, off, 0.21, 330.0, 320.0, 0.70, 3.8, 0.45, 0.003)
+		_tone(s, off, 0.18, 165.0, 160.0, 0.55, 3.5, 0.0, 0.003)
+		_tone(s, off, 0.09, 1980.0, 1920.0, 0.12, 14.0, 0.2, 0.002)
+	_saturate(s, 2.0)
+	return _wav(s, false, 0.97)
 
 
 static func pickup_shield() -> AudioStreamWAV:
