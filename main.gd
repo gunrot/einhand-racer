@@ -183,6 +183,7 @@ var end_kind := ""         # "", "time", "finish"
 var time_pop := 0.0
 var time_pop_val := 0.0
 var last_tick := -1
+var last_half := -1
 var combo_y0 := 14.0
 var cheated := false         # Debug-Sprung benutzt: Ergebnis wird nicht gespeichert
 
@@ -1154,6 +1155,7 @@ func _build_audio() -> void:
 	sfx = {
 		"crash": Sfx.crash(), "bump": Sfx.bump(), "explosion": Sfx.explosion(),
 		"turbo": Sfx.pickup_turbo(), "shield": Sfx.pickup_shield(), "repair": Sfx.pickup_repair(),
+		"tick": Sfx.tick(), "alarm": Sfx.alarm(),
 		"launch": Sfx.launch(), "land": Sfx.land(), "salto": Sfx.salto(), "siren": Sfx.siren(),
 	}
 	for i in 8:
@@ -1784,7 +1786,13 @@ func _process(delta: float) -> void:
 		var tk := int(ceil(time_left))
 		if time_left < 10.0 and tk != last_tick and tk > 0:
 			last_tick = tk
-			play_sfx("bump", -8.0, 2.4)
+			if tk > 3:
+				play_sfx("tick", -2.0, 1.0 + float(10 - tk) * 0.035)   # wird mit jeder Sekunde höher
+		if time_left <= 3.0 and time_left > 0.0:
+			var hk := int(ceil(time_left * 2.0))   # ab 3 s alle halbe Sekunde ein Doppelpiep
+			if hk != last_half:
+				last_half = hk
+				play_sfx("alarm", 1.0, 1.0 + float(6 - hk) * 0.02)
 		if time_left <= 0.0:
 			time_left = 0.0
 			end_kind = "time"

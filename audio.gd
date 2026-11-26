@@ -228,6 +228,23 @@ static func pickup_turbo() -> AudioStreamWAV:
 	return _wav(s)
 
 
+static func tick() -> AudioStreamWAV:
+	## Countdown-Piep: kurz, hell, mit Obertönen – schneidet durch Motor und Musik
+	var s := _buf(0.22)
+	_tone(s, 0.0, 0.16, 1180.0, 1180.0, 0.75, 9.0, 0.7, 0.002)
+	_tone(s, 0.0, 0.16, 1770.0, 1770.0, 0.25, 11.0, 0.3, 0.002)
+	return _wav(s)
+
+
+static func alarm() -> AudioStreamWAV:
+	## Letzte Sekunden: dringender Doppelpiep, höher und rauer
+	var s := _buf(0.34)
+	for off in [0.0, 0.16]:
+		_tone(s, off, 0.12, 1650.0, 1650.0, 0.8, 7.0, 0.9, 0.002)
+		_tone(s, off, 0.12, 2480.0, 2480.0, 0.3, 9.0, 0.4, 0.002)
+	return _wav(s)
+
+
 static func pickup_shield() -> AudioStreamWAV:
 	var s := _buf(0.7)
 	_tone(s, 0.0, 0.6, 660.0, 660.0, 0.7, 5.0, 0.15)
