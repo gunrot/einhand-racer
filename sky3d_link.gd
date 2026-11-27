@@ -41,6 +41,14 @@ static func darkness(sun_altitude: float) -> float:
 
 
 ## Goldene Stunde 0..1: Sonne tief über dem Horizont, aber noch nicht untergegangen.
+## Bodenfarbe unter dem Horizont: bei Regen dunkler und grauer. Sie erscheint als schmaler Streifen am Horizont,
+## wo die Grundfläche endet, und muss zum nassen, gedämpft beleuchteten Boden davor passen (sonst leuchtet er orange).
+static func ground_for(base: Color, raining: bool) -> Color:
+	if not raining:
+		return base
+	return base.lerp(Color(0.5, 0.5, 0.52), 0.35) * 0.55
+
+
 static func golden_hour(sun_altitude: float) -> float:
 	return clampf((0.30 - sun_altitude) / 0.25, 0.0, 1.0) * (1.0 - darkness(sun_altitude))
 
@@ -51,6 +59,7 @@ func update(_delta: float) -> void:
 	var elev := elevation(sky.sky.sun_altitude)
 	var d := darkness(elev)
 	var golden := golden_hour(elev)
+	sky.sky.ground_color = ground_for(Gfx.sky3d_ground(), Gfx.rain)
 	if Gfx.rain:   # Regen: dichte Wolkendecke, gedämpftes Sonnenlicht
 		sky.sky.cumulus_coverage = 1.0
 		sky.sky.cumulus_intensity = 0.3

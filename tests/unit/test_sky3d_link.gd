@@ -48,3 +48,15 @@ func test_elevation_from_sky3d_zenith_angle() -> void:
 	assert_true(Link.elevation(2.5) < 0.0)                           # unter dem Horizont
 	assert_eq(Link.darkness(Link.elevation(0.3)), 0.0)               # Sonne hoch = Tag
 	assert_eq(Link.darkness(Link.elevation(2.6)), 1.0)               # Sonne weit darunter = Nacht
+
+
+func test_ground_color_unchanged_in_dry_weather() -> void:
+	var base := Color(0.72, 0.56, 0.38)
+	assert_eq(Link.ground_for(base, false), base)
+
+
+func test_ground_color_darker_and_greyer_in_rain() -> void:
+	var base := Color(0.72, 0.56, 0.38)
+	var wet := Link.ground_for(base, true)
+	assert_true(wet.r < base.r and wet.g < base.g and wet.b < base.b, "dunkler")
+	assert_true((wet.r - wet.b) < (base.r - base.b), "grauer (weniger Farbabstand)")

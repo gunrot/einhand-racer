@@ -29,7 +29,10 @@ func _init(h) -> void:
 
 func build_road() -> void:
 	# Tiefe Grundfläche, damit man in Senken nicht ins Leere schaut.
-	var base = host.make_box(Vector3(4000.0 if Gfx.sky3d else 900.0, 0.1, 4000.0 if Gfx.sky3d else 900.0), (Color(0.40, 0.46, 0.60) if Gfx.night else Color(0.85, 0.88, 0.93)) if Gfx.biome == 2 else ((Color(0.06, 0.07, 0.12) if Gfx.night else Color(0.40, 0.41, 0.44)) if Gfx.biome == 3 else ((Color(0.05, 0.08, 0.10) if Gfx.night else Color(0.25, 0.38, 0.14)) if Gfx.biome == 4 else (Color(0.05, 0.08, 0.12) if Gfx.night else (Color(0.62, 0.48, 0.30) if Gfx.biome == 1 else Color(0.15, 0.21, 0.11))))), Vector3(0, -40.0, -150))
+	var base_col: Color = (Color(0.40, 0.46, 0.60) if Gfx.night else Color(0.85, 0.88, 0.93)) if Gfx.biome == 2 else ((Color(0.06, 0.07, 0.12) if Gfx.night else Color(0.40, 0.41, 0.44)) if Gfx.biome == 3 else ((Color(0.05, 0.08, 0.10) if Gfx.night else Color(0.25, 0.38, 0.14)) if Gfx.biome == 4 else (Color(0.05, 0.08, 0.12) if Gfx.night else (Color(0.62, 0.48, 0.30) if Gfx.biome == 1 else Color(0.15, 0.21, 0.11)))))
+	if Gfx.rain:   # nass: dunkler, wie die Bodenstücke davor (Gfx.ground_mat), sonst leuchtet der Horizont
+		base_col = Color(base_col.r * 0.70, base_col.g * 0.70, base_col.b * 0.72)
+	var base = host.make_box(Vector3(4000.0 if Gfx.sky3d else 900.0, 0.1, 4000.0 if Gfx.sky3d else 900.0), base_col, Vector3(0, -40.0, -150))
 	base.material_override.metallic_specular = 0.0   # kein Glanz: sonst spiegelt der Boden am Horizont den dunklen Himmel
 	host.add_child(base)
 	# Die Straße besteht aus Stücken, die einzeln Kurven und Hügeln folgen.
