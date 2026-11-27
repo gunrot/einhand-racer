@@ -70,8 +70,10 @@ func update(_delta: float) -> void:
 	sky.environment.adjustment_saturation = 0.95 - 0.25 * golden
 	sky.sky.fog_density = lerpf(0.0007, 0.0002, golden)
 	var low := clampf((0.9 - elev) / 0.7, 0.0, 1.0)   # 0 = Sonne hoch, 1 = Sonne tief (aber noch am Himmel)
-	sky.tonemap_exposure = lerpf(lerpf(1.0, 1.5, low), 2.2, d)
-	sky.ambient_energy = lerpf(1.0, 2.4, d)
+	sky.tonemap_exposure = lerpf(lerpf(1.0, 1.75, low), 2.2, d)
+	sky.ambient_energy = lerpf(lerpf(1.0, 2.1, low), 2.4, d)   # tiefe Sonne: Schattenseiten nicht zu dunkel
+	if Gfx.biome == 0 and sky.sun != null:   # Wald: bei tiefer Sonne liegt alles im Baumschatten, Schatten dort weicher
+		sky.sun.shadow_opacity = lerpf(1.0, 0.55, low * (1.0 - d))
 	sky.moon_energy = lerpf(0.3, 1.2, d)
 	if _headlight != null:
 		_headlight.visible = d > 0.05
