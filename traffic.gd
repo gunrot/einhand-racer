@@ -35,6 +35,8 @@ class Enemy:
 var host   # Main-Node (untypisiert: Konstanten und Zustand werden dynamisch gelesen)
 var rng: RandomNumberGenerator
 var list: Array = []   # alle Gegnerautos (Enemy)
+var headless := false     # Simulation: leere Nodes statt 3D-Modelle (schnell)
+var overtaking := true   # Autos überholen sich gegenseitig (für Simulationen abschaltbar)
 
 
 func _init(h) -> void:
@@ -46,7 +48,7 @@ func update(delta: float) -> void:
 	for i in range(list.size() - 1, -1, -1):
 		var e: Enemy = list[i]
 		update_speed(e, delta)
-		if not e.hunter and not e.flung:
+		if overtaking and not e.hunter and not e.flung:
 			update_overtake(e, delta)
 		e.z += (host.cur_speed - e.speed) * delta
 		if e.hunter and not e.flung:
@@ -117,6 +119,30 @@ func update_speed(e: Enemy, delta: float) -> void:
 	e.speed = move_toward(e.speed, target, rate * delta)
 
 
+## Ist die Spur `lane` für Auto `e` frei? Der nötige Abstand wächst mit der Annäherungsgeschwindigkeit:
+## ein schnelles Auto von hinten braucht mehr Platz als ein stehendes. Der Spieler zählt als Auto.
+func lane_clear(e: Enemy, lane: float) -> bool:
+	var others: Array = []   # [x, Ziel-x, z, Tempo]
+	for o in list:
+		var oe: Enemy = o
+		if oe != e and not oe.flung:
+			others.append([oe.x, oe.lane_x if oe.lane_x < 999.0 else oe.x, oe.z, oe.speed])
+	others.append([host.player.position.x, host.player.position.x, host.player.position.z, host.cur_speed])
+	for o in others:
+		if absf(float(o[0]) - lane) > 2.8 and absf(float(o[1]) - lane) > 2.8:
+			continue
+		var dz: float = float(o[2]) - e.z   # > 0: der andere ist hinter e
+		if dz >= 0.0:
+			var closing: float = maxf(float(o[3]) - e.speed, 0.0)
+			if dz < host.CAR_L + 3.0 + closing * 1.8:
+				return false
+		else:
+			var closing: float = maxf(e.want - float(o[3]), 0.0)
+			if -dz < host.CAR_L + 3.0 + closing * 1.5:
+				return false
+	return true
+
+
 ## Überholen: ein schnelleres Auto hinter einem langsamen wechselt in eine freie Nachbarspur, fährt
 ## vorbei und kehrt zurück, sobald hinter ihm genug Platz ist. Der Spieler gilt dabei als Hindernis.
 func update_overtake(e: Enemy, delta: float) -> void:
@@ -124,17 +150,11 @@ func update_overtake(e: Enemy, delta: float) -> void:
 		e.lane_x = e.x
 	e.pass_cd = maxf(e.pass_cd - delta, 0.0)
 	e.x = move_toward(e.x, e.lane_x, 4.0 * delta)
-	var others: Array = []
-	for o in list:
-		var oe: Enemy = o
-		if oe != e and not oe.flung:
-			others.append(Vector3(oe.x, oe.lane_x if oe.lane_x < 999.0 else oe.x, oe.z))
-	others.append(Vector3(host.player.position.x, host.player.position.x, host.player.position.z))
 	if e.passing:
 		var ref = e.pass_ref
 		var gone: bool = ref == null or ref.flung or not list.has(ref)
 		var ahead: bool = not gone and e.z < ref.z - host.CAR_L - 3.0
-		if (gone or ahead) and Rules.lane_free(others, e.pass_from, e.z, 12.0, 14.0):
+		if (gone or ahead) and lane_clear(e, e.pass_from):
 			e.lane_x = e.pass_from
 			e.passing = false
 			e.pass_ref = null
@@ -155,7 +175,7 @@ func update_overtake(e: Enemy, delta: float) -> void:
 	if blocker == null or not Rules.wants_overtake(best, e.want, blocker.speed):
 		return
 	for lx in Rules.neighbour_lanes(host.LANES, e.lane_x, rng.randi() % 2):
-		if Rules.lane_free(others, lx, e.z, 14.0, 30.0):
+		if lane_clear(e, lx):
 			e.pass_from = e.lane_x
 			e.lane_x = lx
 			e.passing = true
@@ -270,7 +290,7 @@ func spawn_enemy() -> void:
 			pal = [Color(0.55, 0.80, 0.62), Color(0.92, 0.62, 0.72), Color(0.55, 0.75, 0.92), Color(0.95, 0.88, 0.45)]
 			style = rng.randi() % 3   # 0 schlicht, 1 Koffer, 2 Wimpel
 	e.speed = e.want
-	e.node = Gfx.build_car(kind, pal[rng.randi() % pal.size()], false, style)
+	e.node = Node3D.new() if headless else Gfx.build_car(kind, pal[rng.randi() % pal.size()], false, style)
 	e.node.position = Vector3(x, 0.0, host.SPAWN_Z)
 	host.add_child(e.node)
 	list.append(e)
