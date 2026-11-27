@@ -2126,7 +2126,8 @@ static func _slab(mb: MB, root: Vector3, dir: Vector3, length: float, width: flo
 
 
 ## Kiefer/Fichte: schlanker rotbrauner Stamm, Astkränze aus Nadelzweigen (Karten mit Nadeltextur).
-static func _pine_mesh(seed_value: int, tall: bool = false, snowy: bool = false) -> ArrayMesh:
+## lod = true: grobe Fernversion mit gleicher Höhe und Breite, aber nur etwa einem Drittel der Dreiecke.
+static func _pine_mesh(seed_value: int, tall: bool = false, snowy: bool = false, lod: bool = false) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var mb := MB.new()
@@ -2135,6 +2136,8 @@ static func _pine_mesh(seed_value: int, tall: bool = false, snowy: bool = false)
 	var whorls := rng.randi_range(11, 13) if tall else rng.randi_range(10, 12)
 	var start := 0.30 if tall else 0.16
 	var r0 := rng.randf_range(1.8, 2.3)
+	if lod:
+		whorls = maxi(5, whorls / 2 + 1)   # halb so viele Astkränze, dafür breitere Zweige
 	var trunk_c := Color(0.20, 0.145, 0.10) if snowy else Color(0.22, 0.14, 0.09)
 	_tube(mb, Vector3(0, -0.25, 0), Vector3(0, h * 0.97, 0), 0.24 if tall else 0.2, 0.05, trunk_c, 6, 0.22, trunk_c.darkened(0.2))   # endet im Grün: keine kahle Holzspitze
 	var shade := rng.randf_range(0.85, 1.12)
@@ -2143,7 +2146,7 @@ static func _pine_mesh(seed_value: int, tall: bool = false, snowy: bool = false)
 		var f := float(w) / float(whorls - 1)
 		var y0 := h * (start + (0.97 - start) * f)
 		var r := r0 * (1.0 - f * 0.93) + 0.10
-		var nb := 9 if f < 0.85 else 6
+		var nb := (6 if f < 0.85 else 4) if lod else (9 if f < 0.85 else 6)
 		var twist := rng.randf() * TAU
 		for j in nb:
 			var ang := twist + TAU * float(j) / float(nb) + rng.randf_range(-0.2, 0.2)
@@ -2154,7 +2157,7 @@ static func _pine_mesh(seed_value: int, tall: bool = false, snowy: bool = false)
 			var fwd := (dir + Vector3(0, -droop, 0)).normalized()
 			var st := Vector3(0, y0 + rng.randf_range(-0.1, 0.25), 0) + dir * 0.12
 			var side := Vector3.UP.cross(fwd).normalized()
-			var half_w := 0.42 + 0.22 * (1.0 - f) - 0.12 * smoothstep(0.7, 1.0, f)
+			var half_w := (0.42 + 0.22 * (1.0 - f) - 0.12 * smoothstep(0.7, 1.0, f)) * (1.3 if lod else 1.0)
 			var tint := Color(0.50, 0.66, 0.42) * shade * rng.randf_range(0.85, 1.1) * (0.82 + 0.3 * f)
 			if snowy:
 				# Sky3D beleuchtet Nadeln dunkler: dort mehr Schneeanteil, im eigenen Himmel wie bisher
@@ -2167,8 +2170,9 @@ static func _pine_mesh(seed_value: int, tall: bool = false, snowy: bool = false)
 			var tilt := side.rotated(fwd, deg_to_rad(rng.randf_range(50.0, 70.0)))
 			cards.add_card(mid + Vector3(0, 0.05, 0), tilt * half_w * 0.9, fwd * len * 0.46, crown, 0.4, tint * 0.95)
 	# Gipfeltrieb: steil nach oben stehende Nadelzweige bilden die Spitze
-	for k in 9:
-		var tang := TAU * float(k) / 9.0 + rng.randf_range(-0.3, 0.3)
+	var spikes := 3 if lod else 9
+	for k in spikes:
+		var tang := TAU * float(k) / float(spikes) + rng.randf_range(-0.3, 0.3)
 		var tdir := Vector3(cos(tang), 0.0, sin(tang))
 		var tf := (tdir * 0.16 + Vector3.UP).normalized()
 		var tl := h * 0.11 + rng.randf_range(0.0, 0.3)
@@ -2681,6 +2685,8 @@ static func _variants(kind: String, count: int) -> Array:
 		match kind:
 			"pine":
 				arr.append(_pine_mesh(100 + i * 17, i % 2 == 0))
+			"pine_lod":
+				arr.append(_pine_mesh(100 + i * 17, i % 2 == 0, false, true))
 			"spine":
 				arr.append(_pine_mesh(150 + i * 17, i % 2 == 0, true))
 			"cliff":
@@ -3597,6 +3603,12 @@ static func _alpine_item(rng: RandomNumberGenerator, force: String) -> Node3D:
 	return mi
 
 
+## Entfernung (m), ab der Kiefern durch ihre grobe Fernversion ersetzt werden, und Sichtgrenze fürs Kleinzeug
+## (Farne, Blumen, Pilze, Büsche): dahinter ist es auf dem Bild nur ein paar Pixel groß.
+const PINE_LOD_DIST := 70.0
+const SMALL_VIS_DIST := 95.0
+
+
 static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node3D:
 	var tree_mat := shared("tree_mat", Color.WHITE, 0.0, 0.88)
 	(tree_mat as StandardMaterial3D).vertex_color_use_as_albedo = true
@@ -3609,6 +3621,7 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		frmi.scale = Vector3.ONE * rng.randf_range(1.0, 1.8)
 		frmi.rotation.y = rng.randf() * TAU
 		frmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		frmi.visibility_range_end = SMALL_VIS_DIST
 		return frmi
 	if force == "flower" or force == "mushroom":
 		var fv := _variants(force, 5 if force == "flower" else 3)
@@ -3618,6 +3631,7 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		fmi.scale = Vector3.ONE * rng.randf_range(1.0, 1.7)
 		fmi.rotation.y = rng.randf() * TAU
 		fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fmi.visibility_range_end = SMALL_VIS_DIST
 		return fmi
 	if force == "sign":
 		return _sign_node(rng)
@@ -3657,9 +3671,12 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		"sign": r = 0.99
 	var s := rng.randf_range(0.85, 1.5)
 	var mesh: Mesh = null
+	var lod_mesh: Mesh = null
 	if r < 0.36:
 		var v := _variants("pine", 6)
-		mesh = v[rng.randi() % v.size()]
+		var pick := rng.randi() % v.size()
+		mesh = v[pick]
+		lod_mesh = _variants("pine_lod", 6)[pick]
 	elif r < 0.64:
 		var v2 := _variants("leaf", 8)
 		mesh = v2[rng.randi() % v2.size()]
@@ -3681,6 +3698,14 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 			mi.material_override = tree_mat
 		mi.scale = Vector3.ONE * s
 		mi.rotation.y = rng.randf() * TAU
+		if lod_mesh != null:   # Kiefer: nah die volle Version, weiter weg die grobe
+			mi.visibility_range_end = PINE_LOD_DIST
+			var far := MeshInstance3D.new()
+			far.mesh = lod_mesh
+			far.visibility_range_begin = PINE_LOD_DIST
+			mi.add_child(far)
+		elif r >= 0.82:   # Busch
+			mi.visibility_range_end = SMALL_VIS_DIST * 1.3
 		return mi
 	# Wegweiser
 	var n := Node3D.new()

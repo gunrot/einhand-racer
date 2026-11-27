@@ -107,7 +107,7 @@ func setup(h) -> void:
 	layer.add_child(fps_label)
 	fps_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	fps_label.offset_left = 16.0
-	fps_label.offset_top = -48.0
+	fps_label.offset_top = -80.0   # zwei Zeilen: FPS und Zeichenaufrufe
 	fps_label.offset_right = 700.0
 	fps_label.offset_bottom = -12.0
 	_style_label(fps_label, 20)
@@ -321,7 +321,10 @@ func update_fps(delta: float) -> void:
 		_fps_hitches += 1
 	if _fps_t >= 1.0:
 		if fps_label.visible:
-			fps_label.text = "Qualität: %s   %d FPS   längster Frame %.0f ms   Ruckler gesamt: %d" % [Cfg.active["quality"], roundi(float(_fps_n) / _fps_t), _fps_worst * 1000.0, _fps_hitches]
+			var calls := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+			var objs := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME))
+			var tris := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+			fps_label.text = "Qualität: %s   %d FPS   längster Frame %.0f ms   Ruckler gesamt: %d\nZeichenaufrufe %d   Objekte %d   Dreiecke %dk" % [Cfg.active["quality"], roundi(float(_fps_n) / _fps_t), _fps_worst * 1000.0, _fps_hitches, calls, objs, tris / 1000]
 		_fps_t = 0.0
 		_fps_n = 0
 		_fps_worst = 0.0
