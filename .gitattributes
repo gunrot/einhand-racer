@@ -1,0 +1,2 @@
+# Zeilenenden: im Repo immer LF, damit Windows, macOS und Linux gleich committen.
+* text=auto eol=lf
