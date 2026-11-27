@@ -70,7 +70,7 @@ func handle_key(ke: InputEventKey) -> bool:
 				return false
 			host.power.ghost = 15.0   # Geist-Modus
 		KEY_F7:
-			Gfx.sky3d = not Gfx.sky3d   # Himmel von Sky3D an/aus (lädt die Szene neu)
+			Gfx.sky3d = not Gfx.sky3d and ResourceLoader.exists(Gfx.SKY3D_PATH)   # Sky3D / eigene Umgebung (lädt die Szene neu)
 			host.get_tree().reload_current_scene()
 		KEY_PERIOD:
 			var s = host.get_node_or_null("Sky3D")   # Sky3D: nächste Tageszeit (Morgen, Tag, Abend, Nacht), nur Himmel

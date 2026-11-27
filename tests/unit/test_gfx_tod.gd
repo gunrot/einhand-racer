@@ -55,3 +55,7 @@ func test_dusk_only_in_morning_and_evening_weaker_in_rain() -> void:
 	Gfx.rain = true
 	assert_gt(dry, Gfx.dusk_amount())
 	assert_gt(Gfx.dusk_amount(), 0.0)
+
+
+func test_sky3d_default_follows_addon_presence() -> void:
+	assert_eq(Gfx.sky3d, ResourceLoader.exists(Gfx.SKY3D_PATH))

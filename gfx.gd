@@ -16,7 +16,10 @@ const TOD_NAMES := ["Morgen", "Tag", "Abend", "Nacht"]
 static var tod := TOD_DAY
 static var cockpit := false  # Ansicht aus dem Fahrerraum statt Verfolgerkamera (Taste V)
 static var rain := false    # Regen in der jeweiligen Umgebung (grauer Himmel, nasse Straße, Regenstriche, Blitze)
-static var sky3d := false    # Test: Himmel und Licht vom Addon Sky3D statt der eigenen Umgebung (Debug-Taste F7)
+const SKY3D_PATH := "res://addons/sky_3d/src/Sky3D.gd"
+## Himmel und Licht vom Addon Sky3D (Standard, wenn das Addon vorhanden ist), sonst die eigene Umgebung.
+## Debug-Taste F7 wechselt zwischen beiden.
+static var sky3d := ResourceLoader.exists(SKY3D_PATH)
 ## Tageszeit setzen (hält `night` in Takt).
 static func set_tod(t: int) -> void:
 	tod = clampi(t, TOD_MORNING, TOD_NIGHT)
@@ -1381,7 +1384,7 @@ static func build_sky_and_light(parent: Node3D) -> void:
 
 ## Himmel, Sonne, Mond und Tageszeit vom Addon Sky3D (nur Test). Ohne das Addon bleibt es bei der eigenen Umgebung.
 static func _build_sky3d(parent: Node3D) -> bool:
-	var path := "res://addons/sky_3d/src/Sky3D.gd"
+	var path := SKY3D_PATH
 	if not ResourceLoader.exists(path):
 		push_warning("Sky3D-Addon fehlt: eigene Umgebung wird benutzt")
 		return false
