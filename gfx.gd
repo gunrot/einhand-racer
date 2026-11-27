@@ -919,6 +919,9 @@ static func build_car(kind: int, color: Color, _stripes: bool = false, style: in
 	return car
 
 
+static var warmed := {}   # Kombinationen, die in dieser Sitzung schon einmal angewärmt wurden (siehe main.gd)
+
+
 ## Zeichnet jede Fahrzeugart (und den Geist-Lack) einmal winzig vor der Kamera, solange der Rennstart noch hinter dem
 ## schwarzen Bild läuft: so werden die Pipelines jetzt übersetzt und nicht erst, wenn das erste Auto erscheint.
 static func warmup_cars(cam: Node3D) -> void:

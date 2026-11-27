@@ -296,8 +296,14 @@ func _ready() -> void:
 		audio.eng_lo.volume_db = -80.0
 	weather.build()
 	if not in_menu:
-		Gfx.warmup_cars(cam)
-		_begin_warmup()
+		# Das schwarze Bild gibt es bei jedem Start: die Szene wird neu gebaut und ihre Meshes müssen zur Grafikkarte, das
+		# ruckelte auch ohne neue Shader gemessen etwa 0,6 s lang (beim allerersten Start etwa 1 s). Nur die Autos
+		# müssen pro Landschaft/Tageszeit/Wetter/Qualität einmal angewärmt werden.
+		var wkey := "%d_%d_%s_%s" % [Gfx.biome, Gfx.tod, str(Gfx.rain), str(Cfg.active["quality"])]
+		if not Gfx.warmed.has(wkey):
+			Gfx.warmed[wkey] = true
+			Gfx.warmup_cars(cam)
+		_begin_warmup(1.0, 15)
 	# Explosionslicht gibt es von Anfang an (aus). Würde es erst bei der Explosion erzeugt, müssten alle
 	# Materialien neu übersetzt werden: das Bild ruckelt kurz und der Ton stockt.
 	boom_light = OmniLight3D.new()
@@ -499,10 +505,15 @@ func update_steering(delta: float) -> void:
 var warm_done := true
 var _warm_t := 0.0
 var _warm_calm := 0
+var _warm_min_t := 1.0     # frühestens nach so vielen Sekunden aufblenden
+var _warm_need := 15       # so viele ruhige Bilder hintereinander
+var _warm_floor := 1.0     # kürzeste Bildzeit seit dem Start (Maß für "ruhig", unabhängig von Auflösung und Grafikkarte)
 var _cover: ColorRect
 
 
-func _begin_warmup() -> void:
+func _begin_warmup(min_t: float, need: int) -> void:
+	_warm_min_t = min_t
+	_warm_need = need
 	warm_done = false
 	var cl := CanvasLayer.new()
 	cl.layer = 100
@@ -519,12 +530,20 @@ func _warmup_step(raw_delta: float) -> bool:
 	if warm_done:
 		return false
 	_warm_t += raw_delta
-	_warm_calm = _warm_calm + 1 if raw_delta < 0.022 else 0
+	# ruhig = nahe an der kürzesten Bildzeit (eine langsame Grafikkarte läuft stetig langsam, das ist kein Ruckeln).
+	# Wird die kürzeste Zeit noch deutlich kürzer, ist das Bild noch nicht eingeschwungen: Zähler von vorn.
+	if raw_delta < _warm_floor * 0.9:
+		_warm_floor = raw_delta
+		_warm_calm = 0
+	elif raw_delta < _warm_floor * 1.5 + 0.004:
+		_warm_calm += 1
+	else:
+		_warm_calm = 0
 	# Staub und Turbo-Flammen einmal anwerfen: ihre Shader werden sonst erst bei der ersten Fahrt übersetzt (Ruckler).
 	weather.update_dust(true, player.position, 30.0)
 	for f in flames:
 		(f as CPUParticles3D).emitting = true
-	if (_warm_t > 1.0 and _warm_calm >= 15) or _warm_t > 3.0:
+	if (_warm_t > _warm_min_t and _warm_calm >= _warm_need) or _warm_t > 3.0:
 		warm_done = true
 		weather.update_dust(false, player.position, 0.0)
 		for f in flames:
