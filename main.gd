@@ -238,8 +238,6 @@ func _setup_track() -> void:
 		trk_starts = Tracks.starts_of(trk["sections"])
 		trk_len = trk_starts[trk_starts.size() - 1]
 		Gfx.biome = int(trk["biome"])
-		Gfx.set_tod(int(trk.get("tod", Gfx.TOD_NIGHT if bool(trk.get("night", false)) else Gfx.TOD_DAY)))
-		Gfx.rain = bool(trk.get("rain", false))
 		time_left = float(trk["start_time"]) * Cfg.f("time_factor")
 		combo_y0 = 112.0
 	in_menu = Tracks.menu_pending
@@ -392,13 +390,10 @@ func _start_track(i: int) -> void:
 	Tracks.menu_pending = false
 	if Tracks.current >= 0:
 		Gfx.biome = int(Tracks.LIST[Tracks.current]["biome"])
-		var cur: Dictionary = Tracks.LIST[Tracks.current]
-		Gfx.set_tod(int(cur.get("tod", Gfx.TOD_NIGHT if bool(cur.get("night", false)) else Gfx.TOD_DAY)))
-		Gfx.rain = bool(Tracks.LIST[Tracks.current].get("rain", false))
-	else:   # Endlos: gewählte Umgebung
+	else:   # Endlos: gewählte Landschaft
 		Gfx.biome = hud.track_menu.env_biome()
-		Gfx.set_tod(hud.track_menu.env_tod())
-		Gfx.rain = hud.track_menu.env_rain()
+	Gfx.set_tod(hud.track_menu.env_tod())   # Tageszeit und Wetter gelten für jede Strecke
+	Gfx.rain = hud.track_menu.env_rain()
 	get_tree().reload_current_scene()
 
 
@@ -513,9 +508,13 @@ func _process(delta: float) -> void:
 
 	update_steering(delta)
 	update_powerups(delta)
+	if DebugTools.immortal:
+		health = MAX_HEALTH   # Testfahrt (Taste Z): Treffer kosten kein Leben
 	if not trk.is_empty() and not finishing:
 		run_time += delta
 		time_left -= delta
+		if DebugTools.immortal:
+			time_left = maxf(time_left, 10.0)   # Testfahrt: die Zeit läuft nicht ab
 		var tk := int(ceil(time_left))
 		if time_left < 10.0 and tk != last_tick and tk > 0:
 			last_tick = tk
@@ -650,7 +649,11 @@ func track_diff() -> float:
 
 # ---------------------------------------------------------------- HUD / Ende
 ## Letztes Leben verloren: erst explodiert das Auto, dann kommt Game Over.
-func end_game() -> void:
+## `forced`: auch im Unsterblichkeits-Modus (Testtaste K).
+func end_game(forced := false) -> void:
+	if not forced and DebugTools.immortal:
+		health = MAX_HEALTH   # Testfahrt: kein Leben geht verloren
+		return
 	weather.stop_trail()
 	if boom_t < 0.0:
 		explode()
@@ -696,8 +699,8 @@ func show_game_over() -> void:
 	bonus += r["tbonus"]
 	best = r["best"]
 	if not trk.is_empty():
-		if not cheated:
+		if not cheated and not DebugTools.immortal:
 			Tracks.save_result(trk["id"], run_time if r["finished"] else 0.0, score, maxi(r["stars"], 0), r["finished"])
-	elif r["record"]:
+	elif r["record"] and not cheated and not DebugTools.immortal:
 		Records.save_best(best)
 	hud.show_result(r["title"], r["sub"], score, r["record"], r["rank"], r["rows"], r["stars"], r["extra"], r["good"])

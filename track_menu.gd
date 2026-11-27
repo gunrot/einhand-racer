@@ -7,7 +7,7 @@ const Tracks := preload("res://tracks.gd")
 const Records := preload("res://records.gd")
 const Gfx := preload("res://gfx.gd")
 
-## Umgebung für Endlos: Landschaft (← →), Tageszeit (T) und Wetter (G).
+## Umgebung: Landschaft (← →, nur Endlos), Tageszeit (T) und Wetter (G) gelten für jede Strecke.
 const BIOMES := [1, 2, 3, 4, 0]
 const BIOME_NAMES := {0: "Wald", 1: "Wüste", 2: "Schnee", 3: "Stadt", 4: "Alpen"}
 const WEATHER := ["trocken", "Regen"]
@@ -186,7 +186,7 @@ func _draw() -> void:
 		var on := i == sel
 		var pulse := 0.5 + 0.5 * sin(_t * 6.0)
 		var bc: Color = biome_cols[int(it["biome"])]
-		var sub_txt := str(it["sub"])
+		var sub_txt := "%s  ·  %s · %s" % [str(it["sub"]), Gfx.TOD_NAMES[tod], WEATHER[1 if raining else 0]]
 		var sub_col := Color(0.7, 0.8, 1.0)
 		if i == 0:
 			bc = biome_cols[env_biome()]

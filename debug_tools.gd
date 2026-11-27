@@ -4,11 +4,12 @@ extends RefCounted
 ##
 ## Tasten: K Auto sprengen · O Fotomodus · T Landschaft ansehen · I Fahrzeuge ansehen · Y nächstes Objekt ·
 ## G Goodies aufreihen · H Bombe · U Geist · L kurz vor das Ziel · X Rampe · J auf ein Auto springen ·
-## P Autos aufreihen · F4 Darstellung wechseln
+## P Autos aufreihen · F4 Darstellung wechseln · Z Unsterblichkeit
 
 const Gfx := preload("res://gfx.gd")
 
 var host   # Main-Node (untypisiert: Zustand und Methoden werden dynamisch genutzt)
+static var immortal := false     # (bleibt über Neustarts und F7 bestehen) Unsterblichkeit für Testfahrten (Z): keine Leben verlieren, Zeit läuft nicht ab
 var photo_mode := false          # Kamera kreist um das Auto oder das gezeigte Objekt
 var show_items: Array = []       # einzelne Objekte zum Anschauen (Fahrzeuge oder Landschaft)
 var show_idx := 0
@@ -35,7 +36,12 @@ func handle_key(ke: InputEventKey) -> bool:
 		KEY_K:
 			if not running:
 				return false
-			host.end_game()   # Auto sofort explodieren lassen
+			host.end_game(true)   # Auto sofort explodieren lassen (auch im Unsterblichkeits-Modus)
+		KEY_Z:
+			immortal = not immortal   # Testfahrt: Leben und Zeit bleiben; Ergebnisse werden dann nicht gespeichert
+			host.cheated = host.cheated or immortal
+			host.health = host.MAX_HEALTH
+			host.show_msg("UNSTERBLICH AN" if immortal else "UNSTERBLICH AUS")
 		KEY_O:
 			photo_mode = not photo_mode   # Kamera kreist um das Auto
 		KEY_T:

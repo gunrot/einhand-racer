@@ -138,3 +138,14 @@ func test_set_env_roundtrip() -> void:
 	assert_eq(menu.env_biome(), 2)
 	assert_true(menu.env_night())
 	assert_false(menu.env_rain())
+
+
+func test_time_of_day_and_rain_can_be_chosen_on_fixed_tracks() -> void:
+	menu.sel = 3   # feste Strecke statt Endlos
+	menu.tod = 1
+	menu.raining = false
+	menu.handle_input(_key(KEY_T))
+	menu.handle_input(_key(KEY_G))
+	assert_eq(menu.env_tod(), 2)
+	assert_true(menu.env_rain())
+	assert_eq(menu.sel, 3)

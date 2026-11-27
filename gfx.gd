@@ -29,6 +29,15 @@ static func sky3d_start_time() -> float:
 	return [6.6, 14.0, 17.4, 0.5][clampi(tod, 0, 3)]
 
 
+## Straßenlaternen brennen abends und nachts, die Fenster der Stadt leuchten abends halb und nachts voll.
+static func lamps_on() -> bool:
+	return tod == TOD_EVENING or tod == TOD_NIGHT
+
+
+static func window_glow() -> float:
+	return 1.0 if night else (0.55 if tod == TOD_EVENING else 0.0)
+
+
 ## Wie stark die Morgen-/Abendstimmung der eigenen Umgebung wirkt (0 = Tag oder Nacht, bei Regen schwächer).
 static func dusk_amount() -> float:
 	if tod != TOD_MORNING and tod != TOD_EVENING:
@@ -3102,7 +3111,7 @@ const C_METAL := Color(0, 0, 0, 0)
 
 
 static func _city_mat(pal: int, sd: float) -> ShaderMaterial:
-	var key := "city_mat2_%d_%d%s" % [pal, int(sd), "n" if night else ""]
+	var key := "city_mat2_%d_%d_%d" % [pal, int(sd), int(window_glow() * 100.0)]
 	if _cache.has(key):
 		return _cache[key]
 	var walls := [Color(0.74, 0.71, 0.66), Color(0.56, 0.59, 0.64), Color(0.62, 0.38, 0.30), Color(0.80, 0.80, 0.82), Color(0.26, 0.34, 0.46), Color(0.72, 0.64, 0.50)]
@@ -3114,7 +3123,7 @@ static func _city_mat(pal: int, sd: float) -> ShaderMaterial:
 	m.set_shader_parameter("wall", walls[pal % walls.size()])
 	m.set_shader_parameter("glass", Color(0.26, 0.36, 0.48) if pal % 6 == 4 else Color(0.30, 0.42, 0.54))
 	m.set_shader_parameter("awn", awns[int(sd) % awns.size()])
-	m.set_shader_parameter("night", 1.0 if night else 0.0)
+	m.set_shader_parameter("night", window_glow())
 	m.set_shader_parameter("seed", sd)
 	_cache[key] = m
 	return m
@@ -3351,10 +3360,10 @@ static func _lamp_node() -> Node3D:
 	arm.position = Vector3(1.6, 6.95, 0)
 	arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(arm)
-	var hkey := "lamp_head" + ("n" if night else "")
+	var hkey := "lamp_head" + ("n" if lamps_on() else "")
 	if not _cache.has(hkey):
 		var hmat := mat(Color(0.88, 0.88, 0.82), 0.0, 0.5)
-		if night:
+		if lamps_on():
 			hmat.emission_enabled = true
 			hmat.emission = Color(1.0, 0.82, 0.50)
 			hmat.emission_energy_multiplier = 4.0
@@ -3365,7 +3374,7 @@ static func _lamp_node() -> Node3D:
 	head.position = Vector3(3.1, 6.86, 0)
 	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(head)
-	if night:   # heller Fleck auf der Straße unter der Lampe
+	if lamps_on():   # heller Fleck auf der Straße unter der Lampe
 		if not _cache.has("lamp_pool"):
 			var pimg := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 			for py in 64:
