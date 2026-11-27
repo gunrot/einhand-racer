@@ -248,6 +248,7 @@ func _ready() -> void:
 	fx = Fx.new(self)
 	goodies = Goodies.new(self)
 	traffic = Traffic.new(self)
+	Gfx.prewarm_cars()   # Fahrzeugvorlagen jetzt bauen statt später mitten im Rennen
 	course = Course.new()
 	combo = Combo.new()
 	flight = Flight.new()
@@ -294,6 +295,9 @@ func _ready() -> void:
 	if in_menu:   # im Startmenü fährt noch niemand: kein Motorleerlauf (audio.update läuft erst im Rennen)
 		audio.eng_lo.volume_db = -80.0
 	weather.build()
+	if not in_menu:
+		Gfx.warmup_cars(cam)
+		_begin_warmup()
 	# Explosionslicht gibt es von Anfang an (aus). Würde es erst bei der Explosion erzeugt, müssten alle
 	# Materialien neu übersetzt werden: das Bild ruckelt kurz und der Ton stockt.
 	boom_light = OmniLight3D.new()
@@ -409,6 +413,8 @@ func _input(event: InputEvent) -> void:
 	if in_menu:
 		hud.track_menu.handle_input(event)
 		return
+	if not warm_done:
+		return   # hinter dem schwarzen Bild noch keine Eingaben
 	var ke := event as InputEventKey
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_M:
 		var mute := not AudioServer.is_bus_mute(0)
@@ -487,8 +493,51 @@ func update_steering(delta: float) -> void:
 	debug.update_camera(delta)
 
 # ---------------------------------------------------------------- Spiel-Schleife
+## Rennstart: Die ersten Bilder einer neuen Szene ruckeln, weil Shader und Pipelines erst beim ersten Zeichnen übersetzt
+## werden. Das passiert deshalb hinter einem schwarzen Bild, solange das Spiel noch steht. Sobald die Bilder ruhig laufen
+## (oder nach spätestens 3 s) wird aufgeblendet und das Rennen beginnt.
+var warm_done := true
+var _warm_t := 0.0
+var _warm_calm := 0
+var _cover: ColorRect
+
+
+func _begin_warmup() -> void:
+	warm_done = false
+	var cl := CanvasLayer.new()
+	cl.layer = 100
+	add_child(cl)
+	_cover = ColorRect.new()
+	_cover.color = Color.BLACK
+	_cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cl.add_child(_cover)
+
+
+## true, solange das Spiel noch hinter dem schwarzen Bild wartet.
+func _warmup_step(raw_delta: float) -> bool:
+	if warm_done:
+		return false
+	_warm_t += raw_delta
+	_warm_calm = _warm_calm + 1 if raw_delta < 0.022 else 0
+	# Staub und Turbo-Flammen einmal anwerfen: ihre Shader werden sonst erst bei der ersten Fahrt übersetzt (Ruckler).
+	weather.update_dust(true, player.position, 30.0)
+	for f in flames:
+		(f as CPUParticles3D).emitting = true
+	if (_warm_t > 1.0 and _warm_calm >= 15) or _warm_t > 3.0:
+		warm_done = true
+		weather.update_dust(false, player.position, 0.0)
+		for f in flames:
+			(f as CPUParticles3D).emitting = false
+		var tw := create_tween()
+		tw.tween_property(_cover, "color:a", 0.0, 0.35)
+		tw.tween_callback(_cover.get_parent().queue_free)
+	return not warm_done
+
+
 func _process(delta: float) -> void:
 	hud.update_fps(delta)
+	var raw_delta := delta
 	delta = minf(delta, 0.03)   # bei Rucklern nicht durch Gegner hindurchspringen
 	for c in clouds:
 		var cn: Node3D = c
@@ -499,6 +548,8 @@ func _process(delta: float) -> void:
 	camrig.apply_view()
 	if sky3d_link != null:
 		sky3d_link.update(delta)
+	if _warmup_step(raw_delta):
+		return
 	if in_menu:
 		return
 	if boom_t >= 0.0 and not game_over:

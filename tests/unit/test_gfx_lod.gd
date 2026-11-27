@@ -32,6 +32,27 @@ func test_pine_lod_has_far_fewer_vertices_but_same_size() -> void:
 		assert_almost_eq(hl, hf, hf * 0.15, "Variante %d: gleiche Höhe, damit nichts springt" % i)
 
 
+func test_leaf_tree_lod_keeps_the_crown_but_draws_far_fewer_cards() -> void:
+	for kind in [0, 1, 2]:
+		var full: ArrayMesh = Gfx._leaf_mesh(200, kind)
+		var far: ArrayMesh = Gfx._leaf_mesh(200, kind, true)
+		assert_lt(_verts(far), int(_verts(full) * 0.55), "Art %d: deutlich weniger Eckpunkte" % kind)
+		var sf := full.get_aabb().size
+		var sl := far.get_aabb().size
+		assert_almost_eq(sl.y, sf.y, sf.y * 0.15, "Art %d: gleiche Höhe" % kind)
+		assert_almost_eq(sl.x, sf.x, sf.x * 0.2, "Art %d: gleiche Breite" % kind)
+
+
+func test_leaf_and_birch_items_have_a_far_version_too() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for kind in ["leaf", "birch"]:
+		var item := Gfx.scenery_item(rng, kind)
+		autofree(item)
+		assert_eq((item as GeometryInstance3D).visibility_range_end, Gfx.PINE_LOD_DIST, kind)
+		assert_eq(item.get_child_count(), 1, kind)
+
+
 func test_pine_item_switches_to_the_far_mesh_at_the_lod_distance() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -54,10 +75,10 @@ func test_small_plants_have_a_view_limit() -> void:
 		assert_gt((item as GeometryInstance3D).visibility_range_end, 0.0, kind)
 
 
-func test_rocks_and_leaf_trees_keep_unlimited_view() -> void:
+func test_rocks_keep_unlimited_view() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 13
-	for kind in ["rock", "leaf"]:
+	for kind in ["rock"]:
 		var item := Gfx.scenery_item(rng, kind)
 		autofree(item)
 		assert_eq((item as GeometryInstance3D).visibility_range_end, 0.0, kind)

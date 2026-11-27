@@ -107,8 +107,8 @@ func setup(h) -> void:
 	layer.add_child(fps_label)
 	fps_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	fps_label.offset_left = 16.0
-	fps_label.offset_top = -80.0   # zwei Zeilen: FPS und Zeichenaufrufe
-	fps_label.offset_right = 700.0
+	fps_label.offset_top = -112.0   # drei Zeilen: FPS, Zeichenaufrufe, Aufschlüsselung
+	fps_label.offset_right = 1200.0
 	fps_label.offset_bottom = -12.0
 	_style_label(fps_label, 20)
 	fps_label.visible = false
@@ -324,10 +324,56 @@ func update_fps(delta: float) -> void:
 			var calls := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 			var objs := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME))
 			var tris := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
-			fps_label.text = "Qualität: %s   %d FPS   längster Frame %.0f ms   Ruckler gesamt: %d\nZeichenaufrufe %d   Objekte %d   Dreiecke %dk" % [Cfg.active["quality"], roundi(float(_fps_n) / _fps_t), _fps_worst * 1000.0, _fps_hitches, calls, objs, tris / 1000]
+			fps_label.text = "Qualität: %s   %d FPS   längster Frame %.0f ms   Ruckler gesamt: %d\nZeichenaufrufe %d   Objekte %d   Dreiecke %dk\n%s" % [Cfg.active["quality"], roundi(float(_fps_n) / _fps_t), _fps_worst * 1000.0, _fps_hitches, calls, objs, tris / 1000, _surface_breakdown()]
 		_fps_t = 0.0
 		_fps_n = 0
 		_fps_worst = 0.0
+
+
+## Dritte Zeile der F3-Anzeige: wie viele sichtbare Mesh-Flächen aus welcher Gruppe stammen (grobe Schätzung ohne
+## Schatten- und Vorlauf-Durchgänge: jede Fläche ist ein Zeichenaufruf).
+func _surface_breakdown() -> String:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or host.world == null:
+		return ""
+	var w = host.world
+	var g := {"Straße": 0, "Bäume": 0, "Kleinzeug": 0, "Felsen+Stämme": 0, "Waldtiefe": 0, "Autos": 0, "Sonstiges": 0}
+	for n in w.segments:
+		g["Straße"] += _surfaces(n, cam, true)
+	for n in w.grass:
+		g["Straße"] += _surfaces(n, cam, true)
+	for n in w.scenery:
+		var kind := str(n.get_meta("kind", ""))
+		var key := "Sonstiges"
+		if kind in ["pine", "leaf", "birch", "spine"]:
+			key = "Bäume"
+		elif kind in ["bush", "fern", "flower", "mushroom"]:
+			key = "Kleinzeug"
+		elif kind in ["rock", "stump", "log"]:
+			key = "Felsen+Stämme"
+		elif kind == "slab":
+			key = "Waldtiefe"
+		g[key] += _surfaces(n, cam, kind != "slab")
+	for e in host.traffic.list:
+		g["Autos"] += _surfaces(e.node, cam, true)
+	var parts: PackedStringArray = []
+	for k in g:
+		parts.append("%s %d" % [k, g[k]])
+	return "Sichtbare Flächen: " + "   ".join(parts)
+
+
+func _surfaces(n: Node, cam: Camera3D, cull: bool) -> int:
+	var total := 0
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		if mi.is_visible_in_tree() and mi.mesh != null:
+			var d := cam.global_position.distance_to(mi.global_position)
+			var in_range := d >= mi.visibility_range_begin and (mi.visibility_range_end <= 0.0 or d <= mi.visibility_range_end)
+			if in_range and (not cull or cam.is_position_in_frustum(mi.global_position)):
+				total += mi.mesh.get_surface_count()
+	for c in n.get_children():
+		total += _surfaces(c, cam, cull)
+	return total
 
 
 func toggle_fps() -> void:

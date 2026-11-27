@@ -435,15 +435,15 @@ func build_scenery() -> void:
 			var count := 0
 			var radius := 7.0
 			if roll < 0.55:
-				kinds = ["pine", "pine", "pine", "pine", "pine", "birch", "bush", "bush", "fern", "fern", "fern"]
+				kinds = ["pine", "pine", "pine", "pine", "pine", "birch", "bush", "bush", "fern", "fern", "fern", "stump"]
 				count = rng.randi_range(13, 19)
 				radius = rng.randf_range(8.0, 12.0)
 			elif roll < 0.78:
-				kinds = ["leaf", "leaf", "birch", "bush", "bush", "pine", "pine", "fern", "fern"]
+				kinds = ["leaf", "leaf", "birch", "bush", "bush", "pine", "pine", "fern", "fern", "log"]
 				count = rng.randi_range(11, 15)
 				radius = rng.randf_range(7.0, 10.0)
 			elif roll < 0.94:
-				kinds = ["rock", "rock", "bush", "bush"]
+				kinds = ["rock", "rock", "bush", "bush", "stump", "log"]
 				count = rng.randi_range(3, 5)
 				radius = rng.randf_range(3.0, 5.0)
 			else:
@@ -481,6 +481,7 @@ func build_scenery() -> void:
 				if _skip_plant(kind):
 					continue
 				var item := Gfx.scenery_item(rng, kind)
+				item.set_meta("kind", kind)
 				item.set_meta("bx", px)
 				var pz: float = fposmod(z + o.y, 196.0) - 196.0
 				item.position = Vector3(px, 0, pz)
@@ -501,6 +502,7 @@ func build_scenery() -> void:
 				for fi in rng.randi_range(5, 9):
 					var fk := "mushroom" if rng.randf() < 0.18 else "flower"
 					var fitem := Gfx.scenery_item(rng, fk)
+					fitem.set_meta("kind", fk)
 					var fpx: float = fcx + rng.randf_range(-1.6, 1.6)
 					if absf(fpx) < ROAD_HALF + 3.2:
 						continue
@@ -509,6 +511,25 @@ func build_scenery() -> void:
 					host.add_child(fitem)
 					scenery.append(fitem)
 			z -= rng.randf_range(5.0, 11.0) + radius * 0.4
+	_build_forest_backdrop()
+
+
+## Wald in der Tiefe: hinter dem Baumstreifen am Straßenrand steht Wald bis weit nach außen. Je Seite 8 Stücke
+## à 24,5 m (zusammen der Ring von 196 m), jedes ein einziges verschmolzenes Mesh aus groben Bäumen.
+func _build_forest_backdrop() -> void:
+	var dens := clampf(Cfg.f("plant_density"), 0.3, 1.0)
+	for side in [-1.0, 1.0]:
+		var sd: float = side
+		for k in 8:
+			var item := MeshInstance3D.new()
+			item.mesh = Gfx.forest_slab_mesh(1000 + rng.randi() % 6, dens)
+			item.scale.x = sd   # linke Seite gespiegelt
+			item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			item.set_meta("bx", 0.0)
+			item.set_meta("kind", "slab")
+			item.position = Vector3(0.0, 0.0, -(float(k) + 0.5) * Gfx.SLAB_LEN)
+			host.add_child(item)
+			scenery.append(item)
 
 
 ## Berghang-Abschnitte der Alpen: (Seite -1/+1/0, Höhenfaktor 0..1) an der Streckenposition s.

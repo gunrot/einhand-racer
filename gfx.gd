@@ -445,16 +445,21 @@ static func _paint_mat(color: Color) -> Material:
 	var key := "paint2_%s" % color.to_html()
 	if _cache.has(key):
 		return _cache[key]
+	# Alle Lackfarben teilen EIN Shader-Objekt (nur der Parameter base_color unterscheidet sich): ein eigenes Shader-Objekt
+	# je Farbe wurde jeweils neu übersetzt, das gab einen Ruckler, sobald eine neue Farbe zum ersten Mal im Bild war.
+	if not _cache.has("paint_shader"):
+		var sh0 := Shader.new()
+		sh0.code = PAINT_SHADER
+		_cache["paint_shader"] = sh0
+		var gsh0 := Shader.new()
+		gsh0.code = PAINT_SHADER.replace("shader_type spatial;", "shader_type spatial;\nrender_mode blend_mix, depth_draw_opaque;\nuniform float alpha = 1.0;").replace("ROUGHNESS = mix(0.50, 0.42, gl);", "ROUGHNESS = mix(0.50, 0.42, gl);\n\tALPHA = alpha;")
+		_cache["paint_shader_ghost"] = gsh0
 	var m := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = PAINT_SHADER
-	m.shader = sh
+	m.shader = _cache["paint_shader"]
 	m.set_shader_parameter("base_color", color)
 	# Variante für den Geist-Modus (durchsichtig), wird von main.gd bei Bedarf eingesetzt
 	var gm := ShaderMaterial.new()
-	var gsh := Shader.new()
-	gsh.code = PAINT_SHADER.replace("shader_type spatial;", "shader_type spatial;\nrender_mode blend_mix, depth_draw_opaque;\nuniform float alpha = 1.0;").replace("ROUGHNESS = mix(0.50, 0.42, gl);", "ROUGHNESS = mix(0.50, 0.42, gl);\n\tALPHA = alpha;")
-	gm.shader = gsh
+	gm.shader = _cache["paint_shader_ghost"]
 	gm.set_shader_parameter("base_color", color)
 	gm.set_shader_parameter("alpha", 0.35)
 	m.set_meta("ghost", gm)
@@ -889,10 +894,64 @@ static func _car_meshes(kind: int) -> Array:
 const CAR_SCALE := 1.45
 
 
-static func build_car(kind: int, color: Color, stripes: bool = false, style: int = 0) -> Node3D:
-	var car := Node3D.new()
-	var meshes := _car_meshes(kind)
+## Auto: Das verschmolzene Modell gibt es je Art und Stil nur einmal als Vorlage (mit einem Platzhalter-Lack), jedes
+## Auto ist eine Kopie, die Meshes und Materialien teilt und nur den Lack tauscht. Das Verschmelzen kostet beim Bauen
+## einige Millisekunden und darf nicht bei jedem neuen Gegner passieren (siehe prewarm_cars).
+static func build_car(kind: int, color: Color, _stripes: bool = false, style: int = 0) -> Node3D:
+	var key := "car_tpl_%d_%d" % [kind, style]
+	if not _cache.has(key):
+		_cache[key] = _build_car_uncached(kind, _paint_mat(Color(0.5, 0.5, 0.5)), style)
+	var tpl: Node3D = _cache[key]
+	var car := tpl.duplicate() as Node3D
+	var placeholder: Material = tpl.get_meta("paint")
 	var paint := _paint_mat(color)
+	var wheels: Array = []
+	for c in car.get_children():
+		if c.name.begins_with("Wheel"):
+			wheels.append(c)
+		elif c is MeshInstance3D and (c as MeshInstance3D).mesh != null:
+			var mi := c as MeshInstance3D
+			for k in mi.mesh.get_surface_count():
+				if mi.mesh.surface_get_material(k) == placeholder:
+					mi.set_surface_override_material(k, paint)
+	car.set_meta("wheels", wheels)
+	car.set_meta("tail_mat", tpl.get_meta("tail_mat"))
+	return car
+
+
+## Zeichnet jede Fahrzeugart (und den Geist-Lack) einmal winzig vor der Kamera, solange der Rennstart noch hinter dem
+## schwarzen Bild läuft: so werden die Pipelines jetzt übersetzt und nicht erst, wenn das erste Auto erscheint.
+static func warmup_cars(cam: Node3D) -> void:
+	var holder := Node3D.new()
+	holder.position = Vector3(0.0, 0.0, -4.0)
+	cam.add_child(holder)
+	for kind in 6:
+		var car := build_car(mini(kind, 4), Color(0.8, 0.2, 0.2), false, 0)
+		car.scale *= 0.02
+		car.position = Vector3((float(kind) - 2.5) * 0.06, 0.0, 0.0)
+		if kind == 5:   # Geist-Lack
+			for c in car.get_children():
+				if c is MeshInstance3D and (c as MeshInstance3D).mesh != null:
+					var mi := c as MeshInstance3D
+					for k in mi.mesh.get_surface_count():
+						var m := mi.get_active_material(k)
+						if m != null and m.has_meta("ghost"):
+							mi.set_surface_override_material(k, m.get_meta("ghost"))
+		holder.add_child(car)
+	cam.get_tree().create_timer(1.0).timeout.connect(holder.queue_free)
+
+
+## Baut alle Fahrzeugvorlagen im Voraus (beim Streckenstart), damit sie nicht mitten im Rennen ruckeln.
+static func prewarm_cars() -> void:
+	for ks in [[0, 3], [1, 2], [2, 4], [3, 3], [4, 3]]:
+		for st in int(ks[1]):
+			build_car(int(ks[0]), Color(0.5, 0.5, 0.5), false, st).free()
+
+
+static func _build_car_uncached(kind: int, paint: Material, style: int = 0) -> Node3D:
+	var car := Node3D.new()
+	car.set_meta("paint", paint)
+	var meshes := _car_meshes(kind)
 	var body := MeshInstance3D.new()
 	body.mesh = meshes[0]
 	body.material_override = paint
@@ -989,6 +1048,7 @@ static func build_car(kind: int, color: Color, stripes: bool = false, style: int
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var pivot := Node3D.new()
+			pivot.name = "Wheel%d" % wheels.size()
 			pivot.position = Vector3(sx * 0.79, WHEEL_R, sz * WHEEL_Z)
 			var tire := cylinder(WHEEL_R, WHEEL_R, 0.25, rubber, Vector3.ZERO, 28)
 			tire.rotation.z = PI * 0.5
@@ -1007,9 +1067,11 @@ static func build_car(kind: int, color: Color, stripes: bool = false, style: int
 			var cap := cylinder(0.06, 0.06, 0.275, chrome_cap, Vector3.ZERO, 14)   # Nabenkappe
 			cap.rotation.z = PI * 0.5
 			pivot.add_child(cap)
+			merge_static_children(pivot, true)   # 9 Teile je Rad -> eine Fläche je Material
 			car.add_child(pivot)
 			wheels.append(pivot)
 	car.set_meta("wheels", wheels)
+	merge_static_children(car, true)   # ~80 Einzelteile -> eine Fläche je Material (Räder bleiben eigene Knoten)
 	car.scale = Vector3.ONE * CAR_SCALE   # alle Autos etwas größer
 	return car
 
@@ -1773,7 +1835,43 @@ static func _puddle_mat() -> StandardMaterial3D:
 	return m
 
 
+## Straßenstück: die vielen einfachen Teile (Fahrbahn, Linien, Schotter, Zaun) werden zu wenigen Meshes verschmolzen.
 static func make_road_piece(seg_len: float, road_half: float, idx: int) -> Node3D:
+	var n := _build_road_piece(seg_len, road_half, idx)
+	merge_static_children(n)
+	return n
+
+
+## Fasst alle einfachen Kinder (mit eigenem Material, ohne eigene Kinder) zusammen: ein Mesh ohne Schatten, eines mit
+## Schatten, je eine Fläche pro Material. Ohne `any_mesh` nur Ebenen und Boxen; Hügel mit Shader-Parametern und
+## Knoten mit Kindern (Radnaben) bleiben unverändert.
+static func merge_static_children(n: Node3D, any_mesh: bool = false) -> void:
+	var parts := {false: [], true: []}   # Schlüssel: wirft Schatten?
+	var merged: Array[Node] = []
+	for c in n.get_children():
+		var mi := c as MeshInstance3D
+		if mi == null or mi.get_child_count() > 0 or mi.material_override == null or not mi.visible:
+			continue
+		if mi.mesh == null or not (any_mesh or mi.mesh is PlaneMesh or mi.mesh is BoxMesh):
+			continue
+		var casts: bool = mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parts[casts].append([mi.mesh, mi.transform, mi.material_override])
+		merged.append(mi)
+	for c in merged:
+		n.remove_child(c)
+		c.free()
+	for casts in [false, true]:
+		var list: Array = parts[casts]
+		if list.is_empty():
+			continue
+		var out := MeshInstance3D.new()
+		out.mesh = _merge_meshes(list)
+		if not casts:
+			out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(out)
+
+
+static func _build_road_piece(seg_len: float, road_half: float, idx: int) -> Node3D:
 	var n := Node3D.new()
 	var l := seg_len + 0.6
 	var tint := Color(0.19, 0.19, 0.20) if idx % 2 == 0 else Color(0.175, 0.175, 0.185)
@@ -1932,6 +2030,19 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled, shadows_disa
 uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform float cutoff = 0.42;
 uniform float snow = 0.0;
+uniform float wind = 1.0;
+// Windschwanken auf der GPU: der Wipfel schwingt stärker als der Fuß, die Blätter flattern zusätzlich.
+// Die Phase hängt nur von x ab (z wandert mit dem Laufband und würde flimmern).
+void vertex() {
+	float h = max(VERTEX.y, 0.0);
+	float ph = TIME * 1.6 + NODE_POSITION_WORLD.x * 0.31;
+	float sway = sin(ph) * 0.6 + sin(ph * 2.3 + 1.7) * 0.4;
+	VERTEX.x += sway * h * 0.018 * wind;
+	VERTEX.z += sin(ph * 0.8 + 0.9) * h * 0.010 * wind;
+	float rad = length(VERTEX.xz);
+	float flutter = sin(TIME * 4.2 + VERTEX.x * 3.1 + VERTEX.z * 2.7 + VERTEX.y * 1.9);
+	VERTEX += vec3(flutter, flutter * 0.6, -flutter) * 0.014 * rad * wind;
+}
 void fragment() {
 	vec4 t = texture(tex, UV);
 	vec3 lum = vec3(dot(t.rgb, vec3(0.3, 0.5, 0.2)));
@@ -1945,6 +2056,16 @@ void fragment() {
 	BACKLIGHT = ALBEDO * 0.3;
 }
 """
+
+
+## Sammelt die Eckpunkte aller Teile mit demselben Material (für _merge_meshes).
+class MergeGroup:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var u := PackedVector2Array()
+	var i := PackedInt32Array()
+	var has_color := false
 
 
 class CardMB:
@@ -2196,9 +2317,149 @@ static func _pine_mesh(seed_value: int, tall: bool = false, snowy: bool = false,
 	return m
 
 
+## Winzige Nadelbaum-Silhouette für den fernen Wald: 4 Astkränze mit je 4 Karten, kein Stamm (etwa 40 Dreiecke).
+## Höhe und Breite wie bei _pine_mesh mit demselben Startwert.
+static func _pine_far_mesh(seed_value: int, tall: bool = false) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var cards := CardMB.new()
+	var h := rng.randf_range(10.0, 13.0) if tall else rng.randf_range(6.0, 8.0)
+	var whorls_unused := rng.randi_range(11, 13) if tall else rng.randi_range(10, 12)   # verbraucht dieselben Zufallszahlen
+	var start := 0.30 if tall else 0.16
+	var r0 := rng.randf_range(1.8, 2.3)
+	var crown := Vector3(0, h * 0.5 + 0.6, 0)
+	var shade := rng.randf_range(0.85, 1.12) * 0.8
+	for w in 4:
+		var f := float(w) / 3.0
+		var y0 := h * (start + (0.97 - start) * f)
+		var r := r0 * (1.0 - f * 0.93) + 0.10
+		var twist := rng.randf() * TAU
+		for j in 4:
+			var ang := twist + TAU * float(j) / 4.0
+			var dir := Vector3(cos(ang), 0.0, sin(ang))
+			var len := r + 0.5
+			var droop := 0.4 - smoothstep(0.6, 1.0, f) * 0.9
+			var fwd := (dir + Vector3(0, -droop, 0)).normalized()
+			var side := Vector3.UP.cross(fwd).normalized()
+			var tint := Color(0.40, 0.55, 0.36) * shade * (0.85 + 0.3 * f)
+			tint.a = 1.0
+			cards.add_card(Vector3(0, y0, 0) + dir * 0.12 + fwd * len * 0.5, side * (1.1 + 0.4 * (1.0 - f)), fwd * len * 0.5, crown, 0.4, tint)
+	var tip := Color(0.50, 0.65, 0.42) * shade
+	tip.a = 1.0
+	cards.add_card(Vector3(0, h * 0.9, 0), Vector3(0.35, 0, 0), Vector3(0, h * 0.12, 0), crown, 0.4, tip)
+	var m := ArrayMesh.new()
+	cards.add_to(m, _foliage_mat("frond"))
+	return m
+
+
+## Verschmilzt mehrere Meshes zu einem: parts = Liste von [Mesh, Transform3D]. Teile mit demselben Material
+## landen in derselben Fläche, die Zeichenaufrufe hängen also nur an der Zahl der Materialien, nicht der Bäume.
+static func _merge_meshes(parts: Array) -> ArrayMesh:
+	var groups := {}
+	for part in parts:
+		var mesh: Mesh = part[0]
+		var xf: Transform3D = part[1]
+		for si in mesh.get_surface_count():
+			var mat: Material = part[2] if part.size() > 2 else mesh.surface_get_material(si)
+			var arr: Array = mesh.surface_get_arrays(si)
+			if not groups.has(mat):
+				groups[mat] = MergeGroup.new()
+			var g: MergeGroup = groups[mat]
+			var base := g.v.size()
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			g.v.append_array(xf * verts)
+			var norms = arr[Mesh.ARRAY_NORMAL]
+			if norms != null:
+				var nb := xf.basis.inverse().transposed()   # stimmt auch bei ungleichmäßiger Skalierung
+				var nt: PackedVector3Array = Transform3D(nb, Vector3.ZERO) * (norms as PackedVector3Array)
+				if not nb.get_scale().is_equal_approx(Vector3.ONE):
+					for ni in nt.size():
+						nt[ni] = nt[ni].normalized()
+				g.n.append_array(nt)
+			var cols = arr[Mesh.ARRAY_COLOR]
+			if cols != null:
+				g.c.append_array(cols as PackedColorArray)
+				g.has_color = true
+			else:
+				var white := PackedColorArray()
+				white.resize(verts.size())
+				white.fill(Color.WHITE)
+				g.c.append_array(white)   # Teile ohne Vertexfarbe: weiß, damit die Felder gleich lang bleiben
+			var uvs = arr[Mesh.ARRAY_TEX_UV]
+			if uvs != null:
+				g.u.append_array(uvs as PackedVector2Array)
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX].duplicate()
+			for ii in idx.size():
+				idx[ii] += base
+			g.i.append_array(idx)
+	var out := ArrayMesh.new()
+	for mat in groups:
+		var g: MergeGroup = groups[mat]
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = g.v
+		if g.n.size() == g.v.size():
+			arrays[Mesh.ARRAY_NORMAL] = g.n
+		if g.has_color and g.c.size() == g.v.size():
+			arrays[Mesh.ARRAY_COLOR] = g.c
+		if g.u.size() == g.v.size():
+			arrays[Mesh.ARRAY_TEX_UV] = g.u
+		arrays[Mesh.ARRAY_INDEX] = g.i
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		out.surface_set_material(out.get_surface_count() - 1, mat)
+	return out
+
+
+## Wald in der Tiefe: ein 24,5 m langes Stück Wald hinter dem Baumstreifen am Straßenrand, aus vielen groben
+## Bäumen zu einem einzigen Mesh verschmolzen. x läuft von der Straßenmitte nach rechts (links wird gespiegelt).
+## Nah (SLAB_NEAR) stehen grobe Nadel- und Laubbäume, dahinter (SLAB_FAR) nur noch winzige Nadelbaum-Silhouetten.
+## density (0..1) lichtet den Wald aus (Einstellung "Bewuchsdichte").
+static func forest_slab_mesh(seed_value: int, density: float = 1.0) -> ArrayMesh:
+	var key := "slab_%d_%d" % [seed_value, int(density * 100.0)]
+	if _cache.has(key):
+		return _cache[key]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var pines := _variants("pine_lod", PINE_VARIANTS)
+	var leafs := _variants("leaf_lod", LEAF_VARIANTS)
+	var fars := _variants("pine_far", PINE_VARIANTS)
+	var parts := []
+	for band in 2:
+		var range_x: Vector2 = SLAB_NEAR if band == 0 else SLAB_FAR
+		var step := 7.5 if band == 0 else 11.0
+		var cols := maxi(1, roundi((range_x.y - range_x.x) / step))
+		var rows := maxi(1, roundi(SLAB_LEN / step))
+		var cw := (range_x.y - range_x.x) / float(cols)
+		var rh := SLAB_LEN / float(rows)
+		for cx in cols:
+			for rz in rows:
+				var px := range_x.x + (float(cx) + 0.5) * cw + rng.randf_range(-0.4, 0.4) * cw
+				var pz := -SLAB_LEN * 0.5 + (float(rz) + 0.5) * rh + rng.randf_range(-0.4, 0.4) * rh
+				var roll := rng.randf()
+				var pick := rng.randi()
+				var s := rng.randf_range(0.85, 1.5) if band == 0 else rng.randf_range(1.0, 1.8)
+				var yaw := rng.randf() * TAU
+				if rng.randf() > density:
+					continue
+				var mesh: Mesh
+				if band == 1:
+					mesh = fars[pick % fars.size()]
+				elif roll < 0.3:
+					mesh = leafs[pick % leafs.size()]
+				else:
+					mesh = pines[pick % pines.size()]
+				var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s)
+				parts.append([mesh, Transform3D(basis, Vector3(px, 0.0, pz))])
+	var m := _merge_meshes(parts)
+	_cache[key] = m
+	return m
+
+
 ## Laubbaum mit gegabeltem Stamm und einer Krone aus vielen Blattkarten.
 ## kind: 0 = Grün, 1 = Herbst, 2 = Birke
-static func _leaf_mesh(seed_value: int, kind: int) -> ArrayMesh:
+## lod = true: grobe Fernversion. Krone und Äste bleiben identisch (die Zufallszahlen werden gleich verbraucht),
+## nur jede dritte Blattkarte wird gezeichnet, dafür größer.
+static func _leaf_mesh(seed_value: int, kind: int, lod: bool = false) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var mb := MB.new()
@@ -2229,6 +2490,7 @@ static func _leaf_mesh(seed_value: int, kind: int) -> ArrayMesh:
 		if rad > 0.55 * spread:
 			_tube(mb, Vector3(0, height - 0.3, 0), cpos * 0.8 + Vector3(0, -0.2, 0), 0.12 if kind != 2 else 0.07, 0.05, trunk_top, 5)
 		var bsize := rng.randf_range(0.7, 1.1) * (1.0 if kind != 2 else 0.85)
+		var card_scale := 1.6 if lod else 1.0
 		for k in 26:
 			var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.8, 1.0), rng.randf_range(-1, 1)).limit_length(1.0) * bsize
 			var b := _rand_basis(rng)
@@ -2237,11 +2499,51 @@ static func _leaf_mesh(seed_value: int, kind: int) -> ArrayMesh:
 			var up_amt := clampf((p.y - height) / 1.8 + 0.4, 0.0, 1.0)
 			var v := rng.randf_range(0.85, 1.12) * (0.62 + 0.5 * up_amt)
 			var col := Color(base.r * v, base.g * v, base.b * v, 1.0)
-			cards.add_card(p, b.x * half, b.y * half, crown, 0.5, col)
+			if lod and k % 3 != 0:
+				continue
+			cards.add_card(p, b.x * half * card_scale, b.y * half * card_scale, crown, 0.5, col)
 	var m := mb.build()
 	m.surface_set_material(0, _wood_mat())
 	cards.add_to(m, _foliage_mat("leaf"))
 	return m
+
+
+## Baumstumpf mit Wurzelanlauf und hellem Schnitt oben.
+static func _stump_mesh(seed_value: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var mb := MB.new()
+	var r := rng.randf_range(0.30, 0.52)
+	var h := rng.randf_range(0.35, 0.8)
+	var bark := Color(0.26, 0.17, 0.10)
+	var top := Vector3(rng.randf_range(-0.04, 0.04), h, rng.randf_range(-0.04, 0.04))
+	_tube(mb, Vector3(0, -0.15, 0), top, r, r * 0.88, bark, 9, 0.18, bark)
+	_tube(mb, top - Vector3(0, 0.03, 0), top + Vector3(0, 0.005, 0), r * 0.86, r * 0.86, Color(0.74, 0.56, 0.34), 9)   # heller Schnitt
+	return mb.build()
+
+
+## Umgestürzter Stamm mit hellen Schnittflächen und ein paar Aststummeln.
+static func _log_mesh(seed_value: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var mb := MB.new()
+	var length := rng.randf_range(3.0, 4.4)
+	var r := rng.randf_range(0.22, 0.38)
+	var bark := Color(0.25, 0.17, 0.11)
+	var cut := Color(0.74, 0.56, 0.34)
+	var a := Vector3(-length * 0.5, r * 0.85, 0)
+	var b := Vector3(length * 0.5, r * 0.85 + rng.randf_range(-0.05, 0.12), rng.randf_range(-0.15, 0.15))
+	var mid := (a + b) * 0.5
+	_tube(mb, mid, a, r, r * 0.92, bark, 8, 0.0, bark)
+	_tube(mb, mid, b, r, r * 0.80, bark, 8, 0.0, bark)
+	var da := (a - mid).normalized()
+	var db := (b - mid).normalized()
+	_tube(mb, a - da * 0.03, a + da * 0.005, r * 0.90, r * 0.90, cut, 8)
+	_tube(mb, b - db * 0.03, b + db * 0.005, r * 0.78, r * 0.78, cut, 8)
+	for k in rng.randi_range(1, 3):
+		var p := mid + (b - a) * rng.randf_range(-0.35, 0.35) + Vector3(0, r * 0.7, 0)
+		_tube(mb, p, p + Vector3(rng.randf_range(-0.3, 0.3), rng.randf_range(0.35, 0.7), rng.randf_range(-0.4, 0.4)), 0.07, 0.03, bark, 5)
+	return mb.build()
 
 
 static func _bush_mesh(seed_value: int) -> ArrayMesh:
@@ -2694,9 +2996,19 @@ static func _variants(kind: String, count: int) -> Array:
 			"srock":
 				arr.append(_rock_mesh(550 + i * 5, false, true))
 			"leaf":
-				arr.append(_leaf_mesh(200 + i * 13, 0 if i < 7 else 1))
+				arr.append(_leaf_mesh(200 + i * 13, 0 if i < 9 else 1))
 			"birch":
 				arr.append(_leaf_mesh(300 + i * 11, 2))
+			"pine_far":
+				arr.append(_pine_far_mesh(100 + i * 17, i % 2 == 0))
+			"stump":
+				arr.append(_stump_mesh(900 + i * 7))
+			"log":
+				arr.append(_log_mesh(950 + i * 11))
+			"leaf_lod":
+				arr.append(_leaf_mesh(200 + i * 13, 0 if i < 9 else 1, true))
+			"birch_lod":
+				arr.append(_leaf_mesh(300 + i * 11, 2, true))
 			"bush":
 				arr.append(_bush_mesh(400 + i * 7))
 			"fern":
@@ -3606,6 +3918,12 @@ static func _alpine_item(rng: RandomNumberGenerator, force: String) -> Node3D:
 ## Entfernung (m), ab der Kiefern durch ihre grobe Fernversion ersetzt werden, und Sichtgrenze fürs Kleinzeug
 ## (Farne, Blumen, Pilze, Büsche): dahinter ist es auf dem Bild nur ein paar Pixel groß.
 const PINE_LOD_DIST := 70.0
+const SLAB_LEN := 24.5   # Länge eines Waldstücks; 8 davon ergeben den Szenerie-Ring von 196 m
+const SLAB_NEAR := Vector2(56.0, 100.0)   # Abstand von der Straßenmitte: grobe Bäume
+const SLAB_FAR := Vector2(100.0, 150.0)   # dahinter: nur Silhouetten
+const PINE_VARIANTS := 10   # Anzahl verschiedener Kiefern, Laubbäume und Birken im Wald
+const LEAF_VARIANTS := 12
+const BIRCH_VARIANTS := 5
 const SMALL_VIS_DIST := 95.0
 
 
@@ -3633,6 +3951,16 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		fmi.visibility_range_end = SMALL_VIS_DIST
 		return fmi
+	if force == "stump" or force == "log":
+		var sv := _variants(force, 4)
+		var smi := MeshInstance3D.new()
+		smi.mesh = sv[rng.randi() % sv.size()]
+		smi.material_override = tree_mat
+		smi.scale = Vector3.ONE * rng.randf_range(0.9, 1.4)
+		smi.rotation.y = rng.randf() * TAU
+		smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		smi.visibility_range_end = SMALL_VIS_DIST * 1.3
+		return smi
 	if force == "sign":
 		return _sign_node(rng)
 	if biome == 3:
@@ -3665,7 +3993,7 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 	match force:
 		"pine": r = 0.1
 		"leaf": r = 0.5
-		"birch": r = 0.68
+		"birch": r = 0.66   # (0.68 lag schon im Felsen-Bereich: erzwungene Birken wurden zu Felsen)
 		"rock": r = 0.77
 		"bush": r = 0.88
 		"sign": r = 0.99
@@ -3673,16 +4001,20 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 	var mesh: Mesh = null
 	var lod_mesh: Mesh = null
 	if r < 0.36:
-		var v := _variants("pine", 6)
+		var v := _variants("pine", PINE_VARIANTS)
 		var pick := rng.randi() % v.size()
 		mesh = v[pick]
-		lod_mesh = _variants("pine_lod", 6)[pick]
+		lod_mesh = _variants("pine_lod", PINE_VARIANTS)[pick]
 	elif r < 0.64:
-		var v2 := _variants("leaf", 8)
-		mesh = v2[rng.randi() % v2.size()]
+		var v2 := _variants("leaf", LEAF_VARIANTS)
+		var pick2 := rng.randi() % v2.size()
+		mesh = v2[pick2]
+		lod_mesh = _variants("leaf_lod", LEAF_VARIANTS)[pick2]
 	elif r < 0.68:
-		var v3 := _variants("birch", 3)
-		mesh = v3[rng.randi() % v3.size()]
+		var v3 := _variants("birch", BIRCH_VARIANTS)
+		var pick3 := rng.randi() % v3.size()
+		mesh = v3[pick3]
+		lod_mesh = _variants("birch_lod", BIRCH_VARIANTS)[pick3]
 	elif r < 0.82:
 		var v4 := _variants("rock", 4)
 		mesh = v4[rng.randi() % v4.size()]
@@ -3698,7 +4030,7 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 			mi.material_override = tree_mat
 		mi.scale = Vector3.ONE * s
 		mi.rotation.y = rng.randf() * TAU
-		if lod_mesh != null:   # Kiefer: nah die volle Version, weiter weg die grobe
+		if lod_mesh != null:   # Bäume: nah die volle Version, weiter weg die grobe
 			mi.visibility_range_end = PINE_LOD_DIST
 			var far := MeshInstance3D.new()
 			far.mesh = lod_mesh
