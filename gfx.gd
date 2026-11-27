@@ -6,11 +6,34 @@ extends RefCounted
 static var _cache := {}
 ## Umgebung: 0 = Wald und Berge, 1 = staubige Wüste. Wird in main.gd vor dem Aufbau gesetzt.
 static var biome := 1
-static var night := false   # Nachtvariante der jeweiligen Umgebung (Mond, Sterne, Scheinwerfer)
+static var night := false   # Nachtvariante der jeweiligen Umgebung (Mond, Sterne, Scheinwerfer); immer tod == TOD_NIGHT
+## Tageszeit: 0 Morgen, 1 Tag, 2 Abend, 3 Nacht. `night` folgt daraus (set_tod), der Rest des Codes fragt weiter nur `night`.
+const TOD_MORNING := 0
+const TOD_DAY := 1
+const TOD_EVENING := 2
+const TOD_NIGHT := 3
+const TOD_NAMES := ["Morgen", "Tag", "Abend", "Nacht"]
+static var tod := TOD_DAY
 static var cockpit := false  # Ansicht aus dem Fahrerraum statt Verfolgerkamera (Taste V)
 static var rain := false    # Regen in der jeweiligen Umgebung (grauer Himmel, nasse Straße, Regenstriche, Blitze)
 static var sky3d := false    # Test: Himmel und Licht vom Addon Sky3D statt der eigenen Umgebung (Debug-Taste F7)
-static var sky3d_time := 14.0   # Startuhrzeit bei Sky3D (Punkt-Taste stellt um 3 Stunden vor)
+## Tageszeit setzen (hält `night` in Takt).
+static func set_tod(t: int) -> void:
+	tod = clampi(t, TOD_MORNING, TOD_NIGHT)
+	night = tod == TOD_NIGHT
+
+
+## Uhrzeit bei Sky3D passend zur Tageszeit (Morgen 6:35, Tag 14:00, Abend 17:25, Nacht 0:30). Die Uhr läuft nicht:
+## die Tageszeit gehört zur Auswahl im Menü und soll sich im Rennen nicht ändern.
+static func sky3d_start_time() -> float:
+	return [6.6, 14.0, 17.4, 0.5][clampi(tod, 0, 3)]
+
+
+## Wie stark die Morgen-/Abendstimmung der eigenen Umgebung wirkt (0 = Tag oder Nacht, bei Regen schwächer).
+static func dusk_amount() -> float:
+	if tod != TOD_MORNING and tod != TOD_EVENING:
+		return 0.0
+	return 0.5 if rain else 1.0
 const Cfg := preload("res://cfg.gd")
 
 
@@ -1297,6 +1320,14 @@ static func build_sky_and_light(parent: Node3D) -> void:
 			env.ambient_light_energy = 0.95
 			env.fog_light_color = Color(0.58, 0.61, 0.65)
 			env.fog_density = 0.012
+	var dusk := dusk_amount()
+	if dusk > 0.0:   # Morgen: kühles Blau oben, rosa-goldener Horizont; Abend: violett oben, orangeroter Horizont
+		var ev := tod == TOD_EVENING
+		sky_mat.sky_top_color = sky_mat.sky_top_color.lerp(Color(0.26, 0.22, 0.46) if ev else Color(0.36, 0.50, 0.78), 0.55 * dusk)
+		sky_mat.sky_horizon_color = sky_mat.sky_horizon_color.lerp(Color(1.0, 0.50, 0.26) if ev else Color(1.0, 0.76, 0.64), 0.85 * dusk)
+		sky_mat.ground_horizon_color = sky_mat.ground_horizon_color.lerp(Color(0.85, 0.42, 0.30) if ev else Color(0.92, 0.72, 0.62), 0.65 * dusk)
+		env.fog_light_color = env.fog_light_color.lerp(Color(0.95, 0.50, 0.32) if ev else Color(0.95, 0.78, 0.66), 0.6 * dusk)
+		env.ambient_light_energy *= 1.0 - (0.28 if ev else 0.15) * dusk
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
@@ -1331,6 +1362,11 @@ static func build_sky_and_light(parent: Node3D) -> void:
 		sun.shadow_enabled = false
 		if not night:
 			sun.light_color = Color(0.78, 0.84, 0.95)
+	if dusk > 0.0:   # tiefe, warme Sonne: lange Schatten
+		var ev2 := tod == TOD_EVENING
+		sun.rotation_degrees.x = lerpf(sun.rotation_degrees.x, -6.0 if ev2 else -9.0, dusk)
+		sun.light_color = sun.light_color.lerp(Color(1.0, 0.48, 0.24) if ev2 else Color(1.0, 0.72, 0.55), 0.8 * dusk)
+		sun.light_energy *= 1.0 - (0.22 if ev2 else 0.12) * dusk
 	parent.add_child(sun)
 
 
@@ -1345,8 +1381,8 @@ static func _build_sky3d(parent: Node3D) -> bool:
 	parent.add_child(s)
 	s.tod.month = 5   # Frühsommer: hohe Sonne, weißes Licht, langer Tag (Sky3D startet sonst im Januar)
 	s.tod.day = 15
-	s.current_time = sky3d_time
-	s.minutes_per_day = 6.0   # ein ganzer Tag in 6 Minuten, damit man den Wechsel sieht
+	s.current_time = sky3d_start_time()
+	s.game_time_enabled = false   # feste Tageszeit, die Uhr läuft nicht weiter
 	s.sun.shadow_enabled = Cfg.b("shadows")
 	s.sun.directional_shadow_max_distance = Cfg.f("shadow_dist")
 	s.sun.directional_shadow_pancake_size = 160.0
@@ -1554,6 +1590,10 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 	mtn_mat.set_shader_parameter("sh_steps", Cfg.i("mtn_sh_steps"))
 	mtn_mat.set_shader_parameter("step_k", Cfg.f("mtn_step_k"))
 	mtn_mat.set_shader_parameter("haze_c", (Vector3(0.06, 0.08, 0.13) if rain else Vector3(0.05, 0.08, 0.18)) if night else (Vector3(0.56, 0.59, 0.63) if rain else (Vector3(0.84, 0.88, 0.94) if biome == 2 else (Vector3(0.70, 0.80, 0.92) if biome == 4 else Vector3(0.78, 0.74, 0.58)))))
+	if dusk_amount() > 0.0 and not night:   # Dunst in Morgen-/Abendfarbe
+		var hz: Vector3 = mtn_mat.get_shader_parameter("haze_c")
+		var warm := Vector3(0.95, 0.50, 0.34) if tod == TOD_EVENING else Vector3(0.95, 0.74, 0.66)
+		mtn_mat.set_shader_parameter("haze_c", hz.lerp(warm, 0.6 * dusk_amount()))
 	var mtn := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(3600.0, 1800.0)
@@ -1644,6 +1684,9 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 	cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	cloud_mat.vertex_color_use_as_albedo = true
 	cloud_mat.albedo_color = (Color(0.10, 0.12, 0.18, 0.85) if rain else Color(0.20, 0.26, 0.44, 0.55)) if night else (Color(0.42, 0.44, 0.48, 0.92) if rain else (Color(1.0, 0.93, 0.84, 0.42) if biome == 1 else (Color(0.93, 0.95, 0.99, 0.88) if biome == 2 else Color(1.0, 1.0, 1.0, 0.78))))
+	if dusk_amount() > 0.0 and not night:   # Wolken fangen das warme Licht
+		var cw := Color(1.0, 0.62, 0.45) if tod == TOD_EVENING else Color(1.0, 0.80, 0.72)
+		cloud_mat.albedo_color = cloud_mat.albedo_color.lerp(Color(cw.r, cw.g, cw.b, cloud_mat.albedo_color.a), 0.6 * dusk_amount())
 	cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cloud_mat.disable_fog = true
 	var cloud_meshes := []
@@ -1690,8 +1733,11 @@ static func make_ground_piece(seg_len: float, idx: int) -> Node3D:
 			tint = Color(0.26, 0.28, 0.38) if idx % 2 == 0 else Color(0.24, 0.26, 0.35)
 		elif biome == 4:
 			tint = Color(0.12, 0.21, 0.24) if idx % 2 == 0 else Color(0.11, 0.19, 0.22)
-	var m := ground_mat("grass%d" % (idx % 2), tint, Vector2(160.0 / 6.0, (seg_len + 0.6) / 6.0))
-	n.add_child(plane(Vector2(160.0, seg_len + 0.6), m, Vector3(0, -0.34, 0)))
+	# Bei Sky3D (dünner Nebel) darf man den Rand des Bodens nicht sehen: sonst steht links und rechts eine Kante
+	# über der tiefen Grundfläche. Die eigene Umgebung versteckt sie im Nebel.
+	var w := 1400.0 if sky3d else 160.0
+	var m := ground_mat("grass%d_w%d" % [idx % 2, int(w)], tint, Vector2(w / 6.0, (seg_len + 0.6) / 6.0))
+	n.add_child(plane(Vector2(w, seg_len + 0.6), m, Vector3(0, -0.34, 0)))
 	return n
 
 

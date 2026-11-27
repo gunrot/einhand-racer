@@ -65,13 +65,17 @@ func handle_key(ke: InputEventKey) -> bool:
 			host.power.ghost = 15.0   # Geist-Modus
 		KEY_F7:
 			Gfx.sky3d = not Gfx.sky3d   # Himmel von Sky3D an/aus (lädt die Szene neu)
-			if Gfx.sky3d:
-				Gfx.night = false   # die Nacht kommt dann von Sky3D
 			host.get_tree().reload_current_scene()
 		KEY_PERIOD:
-			var s = host.get_node_or_null("Sky3D")   # Sky3D: Uhrzeit um 3 Stunden vorstellen
+			var s = host.get_node_or_null("Sky3D")   # Sky3D: nächste Tageszeit (Morgen, Tag, Abend, Nacht), nur Himmel
 			if s != null:
-				s.current_time = fposmod(s.current_time + 3.0, 24.0)
+				var zeiten := [6.6, 14.0, 17.4, 0.5]
+				var nah := 0
+				for i in zeiten.size():
+					if absf(zeiten[i] - s.current_time) < absf(zeiten[nah] - s.current_time):
+						nah = i
+				var nxt: int = (nah + 1) % zeiten.size()
+				s.current_time = zeiten[nxt]
 		KEY_COMMA:
 			var s2 = host.get_node_or_null("Sky3D")   # Sky3D: Uhrzeit anhalten / weiterlaufen lassen
 			if s2 != null:

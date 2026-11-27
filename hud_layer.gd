@@ -158,7 +158,7 @@ func setup(h) -> void:
 	layer.add_child(track_menu)
 	track_menu.setup()
 	track_menu.sel = clampi(Tracks.current + 1, 0, track_menu.items.size() - 1)
-	track_menu.set_env(Gfx.biome, Gfx.night, Gfx.rain)
+	track_menu.set_env(Gfx.biome, Gfx.tod, Gfx.rain)
 	track_menu.visible = host.in_menu
 	arcade_hud.visible = not host.in_menu
 

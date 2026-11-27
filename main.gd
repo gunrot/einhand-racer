@@ -150,7 +150,7 @@ var throttle := 0.0     # +1 Gas, -1 Bremse, 0 Ausrollen
 func restart_run() -> void:
 	if trk.is_empty() and Gfx.sky3d:
 		# Sky3D-Test: die Nacht kommt von der Tageszeit; B wechselt nur zwischen trocken, Regen und dem nächsten Biom
-		Gfx.night = false
+		Gfx.set_tod(Gfx.TOD_DAY)
 		if Gfx.rain:
 			Gfx.rain = false
 			Gfx.biome = (Gfx.biome + 1) % 5
@@ -163,7 +163,7 @@ func restart_run() -> void:
 		else:
 			md = 0
 			Gfx.biome = (Gfx.biome + 1) % 5
-		Gfx.night = md % 2 == 1
+		Gfx.set_tod(Gfx.TOD_NIGHT if md % 2 == 1 else Gfx.TOD_DAY)
 		Gfx.rain = md >= 2
 	get_tree().reload_current_scene()
 
@@ -238,7 +238,7 @@ func _setup_track() -> void:
 		trk_starts = Tracks.starts_of(trk["sections"])
 		trk_len = trk_starts[trk_starts.size() - 1]
 		Gfx.biome = int(trk["biome"])
-		Gfx.night = bool(trk.get("night", false))
+		Gfx.set_tod(int(trk.get("tod", Gfx.TOD_NIGHT if bool(trk.get("night", false)) else Gfx.TOD_DAY)))
 		Gfx.rain = bool(trk.get("rain", false))
 		time_left = float(trk["start_time"]) * Cfg.f("time_factor")
 		combo_y0 = 112.0
@@ -392,11 +392,12 @@ func _start_track(i: int) -> void:
 	Tracks.menu_pending = false
 	if Tracks.current >= 0:
 		Gfx.biome = int(Tracks.LIST[Tracks.current]["biome"])
-		Gfx.night = bool(Tracks.LIST[Tracks.current].get("night", false))
+		var cur: Dictionary = Tracks.LIST[Tracks.current]
+		Gfx.set_tod(int(cur.get("tod", Gfx.TOD_NIGHT if bool(cur.get("night", false)) else Gfx.TOD_DAY)))
 		Gfx.rain = bool(Tracks.LIST[Tracks.current].get("rain", false))
 	else:   # Endlos: gewählte Umgebung
 		Gfx.biome = hud.track_menu.env_biome()
-		Gfx.night = hud.track_menu.env_night()
+		Gfx.set_tod(hud.track_menu.env_tod())
 		Gfx.rain = hud.track_menu.env_rain()
 	get_tree().reload_current_scene()
 

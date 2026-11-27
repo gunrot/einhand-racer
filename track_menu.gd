@@ -5,18 +5,20 @@ extends Control
 
 const Tracks := preload("res://tracks.gd")
 const Records := preload("res://records.gd")
+const Gfx := preload("res://gfx.gd")
 
-## Umgebung für Endlos: Landschaft (← →) und Wetter/Tageszeit (T).
+## Umgebung für Endlos: Landschaft (← →), Tageszeit (T) und Wetter (G).
 const BIOMES := [1, 2, 3, 4, 0]
 const BIOME_NAMES := {0: "Wald", 1: "Wüste", 2: "Schnee", 3: "Stadt", 4: "Alpen"}
-const MODES := ["Tag", "Nacht", "Regen", "Regen · Nacht"]
+const WEATHER := ["trocken", "Regen"]
 
 signal start_requested(index: int)   # Eintrag 0 = Endlos, 1.. = Strecken
 signal config_requested
 signal mute_requested
 
 var bio := 0    # Index in BIOMES
-var mode := 0   # 0 Tag, 1 Nacht, 2 Regen, 3 Regen + Nacht
+var tod := 1        # Tageszeit: 0 Morgen, 1 Tag, 2 Abend, 3 Nacht (Gfx.TOD_*)
+var raining := false
 var items: Array = []   # je Eintrag: {name, sub, biome, length, cps, diff, best_time, stars}
 var sel := 0
 var _t := 0.0
@@ -44,24 +46,29 @@ func setup() -> void:
 	queue_redraw()
 
 
-func set_env(biome: int, night: bool, rain: bool) -> void:
+func set_env(biome: int, time_of_day: int, rain: bool) -> void:
 	bio = maxi(BIOMES.find(biome), 0)
-	mode = (1 if night else 0) + (2 if rain else 0)
+	tod = clampi(time_of_day, 0, 3)
+	raining = rain
 
 
 func env_biome() -> int:
 	return int(BIOMES[bio])
 
 
+func env_tod() -> int:
+	return tod
+
+
 func env_night() -> bool:
-	return mode % 2 == 1
+	return tod == 3
 
 
 func env_rain() -> bool:
-	return mode >= 2
+	return raining
 
 
-## Klick auf die Umgebungszeile des Endlos-Eintrags: 1 = Landschaft wechseln, 2 = Wetter wechseln, 0 = nichts.
+## Klick auf die Umgebungszeile des Endlos-Eintrags: 1 = Landschaft wechseln, 2 = Tageszeit wechseln, 3 = Wetter wechseln, 0 = nichts.
 func env_zone(p: Vector2) -> int:
 	if _rects.is_empty():
 		return 0
@@ -71,8 +78,10 @@ func env_zone(p: Vector2) -> int:
 		return 0
 	if p.x < r.position.x + r.size.x * 0.28:
 		return 1
-	if p.x < r.position.x + r.size.x * 0.62:
+	if p.x < r.position.x + r.size.x * 0.50:
 		return 2
+	if p.x < r.position.x + r.size.x * 0.72:
+		return 3
 	return 0
 
 
@@ -99,8 +108,10 @@ func handle_input(event: InputEvent) -> void:
 			KEY_RIGHT, KEY_D:
 				if sel == 0:
 					bio = posmod(bio + 1, BIOMES.size())
-			KEY_T:   # Tag / Nacht / Regen / Regen + Nacht
-				mode = (mode + 1) % MODES.size()
+			KEY_T:   # Tageszeit: Morgen, Tag, Abend, Nacht
+				tod = (tod + 1) % Gfx.TOD_NAMES.size()
+			KEY_G:   # Wetter: trocken / Regen
+				raining = not raining
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 				start_requested.emit(sel)
 			KEY_R:
@@ -125,7 +136,10 @@ func handle_input(event: InputEvent) -> void:
 			bio = posmod(bio + 1, BIOMES.size())
 		elif ez == 2:
 			sel = 0
-			mode = (mode + 1) % MODES.size()
+			tod = (tod + 1) % Gfx.TOD_NAMES.size()
+		elif ez == 3:
+			sel = 0
+			raining = not raining
 		elif ci >= 0:
 			sel = ci
 			start_requested.emit(ci)
@@ -176,7 +190,7 @@ func _draw() -> void:
 		var sub_col := Color(0.7, 0.8, 1.0)
 		if i == 0:
 			bc = biome_cols[env_biome()]
-			sub_txt = "◄ %s ►   ·   %s   (T)" % [BIOME_NAMES[env_biome()], MODES[mode]]
+			sub_txt = "◄ %s ►  ·  %s (T)  ·  %s (G)" % [BIOME_NAMES[env_biome()], Gfx.TOD_NAMES[tod], WEATHER[1 if raining else 0]]
 			sub_col = Color(1.0, 0.92, 0.55) if on else Color(0.8, 0.85, 1.0)
 		draw_rect(Rect2(r.position - Vector2(4, 4), r.size + Vector2(8, 8)),
 			Color(1.0, 0.85, 0.3, 0.7 + 0.3 * pulse) if on else Color(0.05, 0.03, 0.10, 0.85))
@@ -201,5 +215,5 @@ func _draw() -> void:
 			draw_circle(Vector2(r.position.x + 34.0 * k + 18.0 * k * float(d), r.position.y + ch - 8.0 * k), 5.0 * k, Color(1.0, 0.45, 0.15) if d < dn else Color(0.25, 0.22, 0.35))
 
 	var hy := y0 + (ch + gap) * float(items.size()) + 20.0 * k
-	_txt("↑ ↓ wählen    ← → Umgebung    T Tag/Nacht/Regen    Enter = Start    C = Einstellungen    R = Rekorde löschen    F11 = Vollbild", Vector2(0, hy), int(20 * k), Color(0.85, 0.9, 1.0), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+	_txt("↑ ↓ wählen    ← → Umgebung    T Tageszeit    G Wetter    Enter = Start    C = Einstellungen    R = Rekorde löschen    F11 = Vollbild", Vector2(0, hy), int(20 * k), Color(0.85, 0.9, 1.0), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	_txt("Auf der Strecke: Checkpoints geben Zeit, Stoppuhren auch. Kommst du vor Zeitablauf ins Ziel?", Vector2(0, hy + 32.0 * k), int(18 * k), Color(0.7, 0.75, 0.9), int(6 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)

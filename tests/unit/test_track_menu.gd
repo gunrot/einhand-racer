@@ -74,13 +74,6 @@ func test_scenery_selection_wraps() -> void:
 	assert_eq(menu.bio, menu.BIOMES.size() - 1)
 
 
-func test_t_cycles_through_weather_modes() -> void:
-	menu.mode = 0
-	for expected in [1, 2, 3, 0]:
-		menu.handle_input(_key(KEY_T))
-		assert_eq(menu.mode, expected)
-
-
 func test_enter_starts_the_selected_entry() -> void:
 	menu.sel = 3
 	menu.handle_input(_key(KEY_ENTER))
@@ -111,20 +104,37 @@ func test_key_release_and_echo_are_ignored() -> void:
 	assert_eq(menu.sel, 0)
 
 
-func test_env_helpers_follow_mode() -> void:
-	menu.mode = 3
+func test_env_helpers_follow_tod_and_weather() -> void:
+	menu.tod = 3
+	menu.raining = true
 	assert_true(menu.env_night())
 	assert_true(menu.env_rain())
-	menu.mode = 2
-	assert_false(menu.env_night())
-	assert_true(menu.env_rain())
-	menu.mode = 0
+	menu.tod = 2
+	menu.raining = false
 	assert_false(menu.env_night())
 	assert_false(menu.env_rain())
+	assert_eq(menu.env_tod(), 2)
+
+
+func test_t_cycles_time_of_day_and_g_toggles_rain() -> void:
+	menu.tod = 1
+	menu.handle_input(_key(KEY_T))
+	assert_eq(menu.tod, 2)   # Abend
+	menu.handle_input(_key(KEY_T))
+	assert_eq(menu.tod, 3)   # Nacht
+	menu.handle_input(_key(KEY_T))
+	assert_eq(menu.tod, 0)   # Morgen
+	menu.handle_input(_key(KEY_T))
+	assert_eq(menu.tod, 1)   # Tag
+	assert_false(menu.raining)
+	menu.handle_input(_key(KEY_G))
+	assert_true(menu.raining)
+	menu.handle_input(_key(KEY_G))
+	assert_false(menu.raining)
 
 
 func test_set_env_roundtrip() -> void:
-	menu.set_env(2, true, false)
+	menu.set_env(2, 3, false)
 	assert_eq(menu.env_biome(), 2)
 	assert_true(menu.env_night())
 	assert_false(menu.env_rain())
