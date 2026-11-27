@@ -158,7 +158,7 @@ func update_overtake(e: Enemy, delta: float) -> void:
 			e.lane_x = e.pass_from
 			e.passing = false
 			e.pass_ref = null
-			e.pass_cd = 4.0
+			e.pass_cd = Rules.pass_pause(Cfg.i("traffic_level"))
 		return
 	if e.pass_cd > 0.0 or absf(e.x - e.lane_x) > 0.3:
 		return
@@ -255,7 +255,7 @@ func spawn_enemy() -> void:
 	var x: float = host.LANES[lane]
 	for o in list:
 		var other: Enemy = o
-		if not other.flung and absf(other.z - host.SPAWN_Z) < 20.0 and absf(other.x - x) < 2.5:
+		if not other.flung and absf(other.z - host.SPAWN_Z) < Rules.spawn_spacing(Cfg.i("traffic_level")) and absf(other.x - x) < 2.5:
 			return
 	var e := Enemy.new()
 	e.x = x

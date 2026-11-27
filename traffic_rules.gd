@@ -2,10 +2,14 @@ extends RefCounted
 ## Reine Regeln für den Verkehr (ohne Szene, daher testbar): Dichtestufen und Überholen.
 ## Positionen: z ist die Entfernung zum Spieler, kleiner (negativer) = weiter vorn.
 
-## Dichtestufen 1 (fast leer) bis 5 (Stau): Faktor für den Abstand zwischen neuen Autos und Obergrenze
+## Dichtestufen 1 (fast leer) bis 5 (schwer): Faktor für den Abstand zwischen neuen Autos und Obergrenze
 ## der gleichzeitig fahrenden Autos (ohne Jäger).
 const GAP := [3.0, 1.9, 1.4, 1.0, 0.7]
 const MAX_CARS := [3, 5, 7, 10, 14]
+## Mindestabstand (m) zum nächsten Auto in derselben Spur beim Erscheinen: je höher die Stufe, desto enger.
+const SPACING := [20.0, 20.0, 20.0, 18.0, 15.0]
+## Pause (s) zwischen zwei Überholmanövern eines Autos: auf hohen Stufen wechseln sie öfter die Spur.
+const PASS_PAUSE := [4.0, 4.0, 4.0, 3.0, 1.5]
 const LEVELS := 5
 
 
@@ -21,6 +25,16 @@ static func gap_factor(level: int) -> float:
 ## Wie viele Autos höchstens gleichzeitig unterwegs sind.
 static func max_cars(level: int) -> int:
 	return MAX_CARS[clamp_level(level) - 1]
+
+
+## Mindestabstand in derselben Spur beim Erscheinen eines neuen Autos.
+static func spawn_spacing(level: int) -> float:
+	return SPACING[clamp_level(level) - 1]
+
+
+## Wartezeit nach einem Überholmanöver, bevor dasselbe Auto wieder überholt.
+static func pass_pause(level: int) -> float:
+	return PASS_PAUSE[clamp_level(level) - 1]
 
 
 ## Ist ein Auto so viel schneller als sein Vordermann, dass es überholen will?

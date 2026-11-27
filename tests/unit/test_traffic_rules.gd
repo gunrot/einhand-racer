@@ -38,3 +38,12 @@ func test_neighbour_lanes_at_edge_and_middle() -> void:
 	assert_eq(Rules.neighbour_lanes(LANES, 0.0, 0), [-5.0, 5.0])
 	assert_eq(Rules.neighbour_lanes(LANES, 0.0, 1), [5.0, -5.0])
 	assert_eq(Rules.neighbour_lanes(LANES, 123.0, 0), [])
+
+
+func test_hard_level_is_tighter_and_changes_lanes_more() -> void:
+	for l in range(1, Rules.LEVELS):
+		assert_true(Rules.spawn_spacing(l) >= Rules.spawn_spacing(l + 1), "Abstand beim Erscheinen sinkt nicht")
+		assert_true(Rules.pass_pause(l) >= Rules.pass_pause(l + 1), "Überholpause steigt nicht")
+	assert_true(Rules.spawn_spacing(5) < Rules.spawn_spacing(3))
+	assert_true(Rules.pass_pause(5) < Rules.pass_pause(3))
+	assert_eq(Rules.spawn_spacing(99), Rules.spawn_spacing(5))

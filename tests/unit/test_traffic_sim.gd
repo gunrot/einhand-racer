@@ -139,6 +139,7 @@ func _report(level: int) -> void:
 		fa.seek_end()
 		fa.store_string(line)
 	assert_true(r["max"] <= Rules.max_cars(level), "Limit eingehalten")
+	assert_eq(r["overlaps"], 0, "Stufe %d: Autos dürfen sich nicht überlappen" % level)
 
 
 func test_level_1() -> void: _report(1)
