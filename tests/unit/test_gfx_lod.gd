@@ -22,11 +22,11 @@ func _verts(m: Mesh) -> int:
 	return n
 
 
-func test_pine_lod_has_far_fewer_vertices_but_same_size() -> void:
+func test_pine_lod_has_fewer_vertices_but_same_size() -> void:
 	for i in 6:
 		var full: ArrayMesh = Gfx._pine_mesh(100 + i * 17, i % 2 == 0)
 		var far: ArrayMesh = Gfx._pine_mesh(100 + i * 17, i % 2 == 0, false, true)
-		assert_lt(_verts(far), int(_verts(full) * 0.6), "Variante %d: deutlich weniger Eckpunkte" % i)
+		assert_lt(_verts(far), int(_verts(full) * 0.7), "Variante %d: weniger Eckpunkte (aber nicht zu dünn)" % i)
 		var hf := full.get_aabb().size.y
 		var hl := far.get_aabb().size.y
 		assert_almost_eq(hl, hf, hf * 0.15, "Variante %d: gleiche Höhe, damit nichts springt" % i)
@@ -63,7 +63,23 @@ func test_pine_item_switches_to_the_far_mesh_at_the_lod_distance() -> void:
 	var far := item.get_child(0) as MeshInstance3D
 	assert_not_null(far)
 	assert_eq(far.visibility_range_begin, Gfx.PINE_LOD_DIST, "Fernversion beginnt genau dort, wo die Nahversion endet")
-	assert_eq(far.visibility_range_end, 0.0, "Fernversion hat keine Obergrenze")
+	assert_eq(far.visibility_range_end, Gfx.RING_FADE_END, "Fernversion blendet am Ringende aus statt aufzupoppen")
+	assert_eq(far.visibility_range_end_margin, Gfx.RING_FADE_LEN)
+	assert_eq(far.visibility_range_fade_mode, GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF)
+	assert_eq(item.visibility_range_fade_mode, GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF, "weicher Wechsel Nah -> Fern")
+	assert_lte(Gfx.RING_FADE_END + Gfx.RING_FADE_LEN, 196.0, "unsichtbar spätestens am Umsetzpunkt des Rings")
+
+
+func test_far_pine_is_not_much_thinner_than_the_near_one() -> void:
+	var near := Gfx._pine_mesh(100, true)
+	var far := Gfx._pine_mesh(100, true, false, true)
+	var near_tris := 0
+	var far_tris := 0
+	for si in near.get_surface_count():
+		near_tris += (near.surface_get_arrays(si)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	for si in far.get_surface_count():
+		far_tris += (far.surface_get_arrays(si)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	assert_gt(far_tris, near_tris * 0.5, "Fernversion hat mindestens halb so viele Dreiecke")
 
 
 func test_small_plants_have_a_view_limit() -> void:

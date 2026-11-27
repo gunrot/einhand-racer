@@ -2261,7 +2261,7 @@ static func _pine_mesh(seed_value: int, tall: bool = false, snowy: bool = false,
 	var start := 0.30 if tall else 0.16
 	var r0 := rng.randf_range(1.8, 2.3)
 	if lod:
-		whorls = maxi(5, whorls / 2 + 1)   # halb so viele Astkränze, dafür breitere Zweige
+		whorls = maxi(7, whorls * 3 / 4)   # ein Viertel weniger Astkränze, dafür breitere Zweige (sonst wirkt er in der Ferne zu dünn)
 	var trunk_c := Color(0.20, 0.145, 0.10) if snowy else Color(0.22, 0.14, 0.09)
 	_tube(mb, Vector3(0, -0.25, 0), Vector3(0, h * 0.97, 0), 0.24 if tall else 0.2, 0.05, trunk_c, 6, 0.22, trunk_c.darkened(0.2))   # endet im Grün: keine kahle Holzspitze
 	var shade := rng.randf_range(0.85, 1.12)
@@ -2270,7 +2270,7 @@ static func _pine_mesh(seed_value: int, tall: bool = false, snowy: bool = false,
 		var f := float(w) / float(whorls - 1)
 		var y0 := h * (start + (0.97 - start) * f)
 		var r := r0 * (1.0 - f * 0.93) + 0.10
-		var nb := (6 if f < 0.85 else 4) if lod else (9 if f < 0.85 else 6)
+		var nb := (8 if f < 0.85 else 5) if lod else (9 if f < 0.85 else 6)
 		var twist := rng.randf() * TAU
 		for j in nb:
 			var ang := twist + TAU * float(j) / float(nb) + rng.randf_range(-0.2, 0.2)
@@ -2281,7 +2281,7 @@ static func _pine_mesh(seed_value: int, tall: bool = false, snowy: bool = false,
 			var fwd := (dir + Vector3(0, -droop, 0)).normalized()
 			var st := Vector3(0, y0 + rng.randf_range(-0.1, 0.25), 0) + dir * 0.12
 			var side := Vector3.UP.cross(fwd).normalized()
-			var half_w := (0.42 + 0.22 * (1.0 - f) - 0.12 * smoothstep(0.7, 1.0, f)) * (1.3 if lod else 1.0)
+			var half_w := (0.42 + 0.22 * (1.0 - f) - 0.12 * smoothstep(0.7, 1.0, f)) * (1.22 if lod else 1.0)
 			var tint := Color(0.50, 0.66, 0.42) * shade * rng.randf_range(0.85, 1.1) * (0.82 + 0.3 * f)
 			if snowy:
 				# Sky3D beleuchtet Nadeln dunkler: dort mehr Schneeanteil, im eigenen Himmel wie bisher
@@ -2294,7 +2294,7 @@ static func _pine_mesh(seed_value: int, tall: bool = false, snowy: bool = false,
 			var tilt := side.rotated(fwd, deg_to_rad(rng.randf_range(50.0, 70.0)))
 			cards.add_card(mid + Vector3(0, 0.05, 0), tilt * half_w * 0.9, fwd * len * 0.46, crown, 0.4, tint * 0.95)
 	# Gipfeltrieb: steil nach oben stehende Nadelzweige bilden die Spitze
-	var spikes := 3 if lod else 9
+	var spikes := 5 if lod else 9
 	for k in spikes:
 		var tang := TAU * float(k) / float(spikes) + rng.randf_range(-0.3, 0.3)
 		var tdir := Vector3(cos(tang), 0.0, sin(tang))
@@ -3921,6 +3921,9 @@ static func _alpine_item(rng: RandomNumberGenerator, force: String) -> Node3D:
 ## Entfernung (m), ab der Kiefern durch ihre grobe Fernversion ersetzt werden, und Sichtgrenze fürs Kleinzeug
 ## (Farne, Blumen, Pilze, Büsche): dahinter ist es auf dem Bild nur ein paar Pixel groß.
 const PINE_LOD_DIST := 70.0
+const LOD_FADE := 10.0   # Überblendzone (m) zwischen Nah- und Fernversion
+const RING_FADE_END := 176.0   # ab hier blenden Bäume am fernen Ende des Szenerie-Rings aus ...
+const RING_FADE_LEN := 20.0   # ... und sind bei 196 m (Umsetzpunkt) unsichtbar
 const SLAB_LEN := 24.5   # Länge eines Waldstücks; 8 davon ergeben den Szenerie-Ring von 196 m
 const SLAB_NEAR := Vector2(56.0, 100.0)   # Abstand von der Straßenmitte: grobe Bäume
 const SLAB_FAR := Vector2(100.0, 150.0)   # dahinter: nur Silhouetten
@@ -4035,9 +4038,16 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		mi.rotation.y = rng.randf() * TAU
 		if lod_mesh != null:   # Bäume: nah die volle Version, weiter weg die grobe
 			mi.visibility_range_end = PINE_LOD_DIST
+			mi.visibility_range_end_margin = LOD_FADE
+			mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			var far := MeshInstance3D.new()
 			far.mesh = lod_mesh
 			far.visibility_range_begin = PINE_LOD_DIST
+			far.visibility_range_begin_margin = LOD_FADE
+			# am fernen Ende des Rings blendet die grobe Version aus, statt beim Umsetzen aufzupoppen
+			far.visibility_range_end = RING_FADE_END
+			far.visibility_range_end_margin = RING_FADE_LEN
+			far.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			mi.add_child(far)
 		elif r >= 0.82:   # Busch
 			mi.visibility_range_end = SMALL_VIS_DIST * 1.3
