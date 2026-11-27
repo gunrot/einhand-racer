@@ -55,9 +55,14 @@ Beim Start wählst du mit ↑/↓ und Enter/Leertaste/Klick **Endlos** oder eine
 - **Rekord** wird gespeichert (`user://einhand_racer.cfg`). Game Over zeigt Rang, Strecke und abgeschossene Gegner.
 
 ## Aufbau
-Der Ton (Motor, Wind, Reifen, Crash, Explosion, Goodies, Musik) wird in `audio.gd` beim Start im Code erzeugt. Die Spiellogik steckt in `main.gd`, die gesamte Grafik (Autos, Straße, Landschaft, Himmel, Goodies, Rampen) wird in `gfx.gd` im Code erzeugt – es gibt keine externen Bilder oder Modelle. Die Szene `main.tscn` enthält nur den Wurzelknoten.
+Der Ton (Motor, Wind, Reifen, Crash, Explosion, Goodies, Musik) wird in `audio.gd` beim Start im Code erzeugt. Die Spiellogik steckt in `main.gd`, die gesamte Grafik (Autos, Straße, Landschaft, Himmel, Goodies, Rampen) wird in `gfx.gd` im Code erzeugt – es gibt keine eigenen Bilder oder Modelle. Nur der Himmel kommt vom Addon Sky3D (siehe Credits). Die Szene `main.tscn` enthält nur den Wurzelknoten.
 Wichtige Stellschrauben stehen oben als Konstanten (Tempo, Spuren, Dauer der Goodies).
 Kollisionen sind bewusst einfache Rechteck-Prüfungen, keine Physik-Engine.
+
+## Credits
+- **Sky3D** (Himmel, Sonne, Mond, Tageszeit): Addon von Cory Petkovsek und Mitwirkenden, MIT-Lizenz, <https://github.com/TokisanGames/Sky3D>. Liegt in `addons/sky_3d`, Lizenz und Drittquellen stehen dort in `LICENSE.txt` und `ThirdParty.md`.
+- **Milchstraßen-Panorama** (Sternenhimmel bei Nacht, über Sky3D): „The Milky Way panorama“ von ESO/S. Brunier, <https://www.eso.org/public/images/eso0932a/>, Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- **Mondtextur** (über Sky3D): Copyright (c) 2019 GPoSM, MIT-Lizenz.
 
 ## Nächste Schritte
 - Eigene 3D-Modelle statt Boxen
