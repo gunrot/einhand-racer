@@ -291,6 +291,8 @@ func _ready() -> void:
 	audio = AudioMixer.new()
 	add_child(audio)
 	audio.setup(self)
+	if in_menu:   # im Startmenü fährt noch niemand: kein Motorleerlauf (audio.update läuft erst im Rennen)
+		audio.eng_lo.volume_db = -80.0
 	weather.build()
 	# Explosionslicht gibt es von Anfang an (aus). Würde es erst bei der Explosion erzeugt, müssten alle
 	# Materialien neu übersetzt werden: das Bild ruckelt kurz und der Ton stockt.

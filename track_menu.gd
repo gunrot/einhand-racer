@@ -69,11 +69,16 @@ func env_rain() -> bool:
 
 
 ## Klick auf die Umgebungszeile des Endlos-Eintrags: 1 = Landschaft wechseln, 2 = Tageszeit wechseln, 3 = Wetter wechseln, 0 = nichts.
+## Skalierung der Darstellung: bei vielen Strecken etwas kleiner, damit die Hilfszeilen unten noch ins Bild passen.
+func _scale(height: float) -> float:
+	return clampf(height / maxf(720.0, 216.0 + 94.0 * float(items.size())), 0.75, 2.2)
+
+
 func env_zone(p: Vector2) -> int:
 	if _rects.is_empty():
 		return 0
 	var r: Rect2 = _rects[0]
-	var k := clampf(size.y / 720.0, 0.75, 2.2)
+	var k := _scale(size.y)
 	if p.y < r.position.y + 44.0 * k or p.y > r.position.y + 74.0 * k:
 		return 0
 	if p.x < r.position.x + r.size.x * 0.28:
@@ -167,7 +172,7 @@ func _star(c: Vector2, r: float, col: Color) -> void:
 
 func _draw() -> void:
 	var vs := size
-	var k := clampf(vs.y / 720.0, 0.75, 2.2)
+	var k := _scale(vs.y)
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.03, 0.02, 0.08, 0.62))
 	_txt("EINHAND RACER", Vector2(0, 70.0 * k), int(64 * k), Color(1.0, 0.88, 0.3), int(14 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	_txt("STRECKE WÄHLEN", Vector2(0, 108.0 * k), int(26 * k), Color(0.65, 0.85, 1.0), int(8 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)

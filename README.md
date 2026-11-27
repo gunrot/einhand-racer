@@ -40,7 +40,7 @@ Fun-Racer in 3D von hinten, spielbar mit **einer Hand**. Gebaut mit **Godot 4.3+
 
 ## Strecken (Startmenü)
 Beim Start wählst du mit ↑/↓ und Enter/Leertaste/Klick **Endlos** oder eine von drei handgebauten Strecken (Daten in `tracks.gd`):
-- **Staubtal-Sprint** (Wüste, leicht, 4,5 km), **Schneepass** (Schnee, mittel, 6 km), **Waldrausch** (Wald, schwer, 8 km).
+- **Staubtal-Sprint** (Wüste, leicht, 4,5 km), **Schneepass** (Schnee, mittel, 6 km), **Waldrausch** (Wald, schwer, 8 km), **Alpenpass** (Alpen, schwer, 7 km).
 - Ein **Zeitlimit** läuft herunter. Jeder **Checkpoint-Bogen** gibt Zusatzzeit (später etwas weniger) und Punkte, Stoppuhr-Goodies geben noch mehr.
 - Der **Verkehr wird entlang der Strecke dichter** und die Jäger häufiger. Ist die Zeit um, ist die Fahrt vorbei.
 - Im **Ziel** gibt es Zeitbonus, bis zu 3 Sterne (nach Zielzeit) und die Bestzeit wird gespeichert.

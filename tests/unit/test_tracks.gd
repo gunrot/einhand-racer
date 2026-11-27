@@ -84,6 +84,25 @@ func test_all_tracks_are_well_formed() -> void:
 			assert_gt(float(sec[0]), 0.0)
 
 
+func test_alpine_track_exists_and_uses_the_alps() -> void:
+	var found := false
+	for tr in Tracks.LIST:
+		if tr["id"] == "alpenpass":
+			found = true
+			assert_eq(int(tr["biome"]), 4, "Alpen-Umgebung")
+			var st := Tracks.starts_of(tr["sections"])
+			assert_almost_eq(st[st.size() - 1], 7000.0, 0.01)
+			assert_almost_eq(Tracks.height_val(tr["sections"], st, 9999.0), 0.0, 0.01, "endet auf Starthöhe")
+	assert_true(found)
+
+
+func test_track_ids_are_unique() -> void:
+	var seen := {}
+	for tr in Tracks.LIST:
+		assert_false(seen.has(tr["id"]), tr["id"])
+		seen[tr["id"]] = true
+
+
 func test_checkpoint_bonus_decreases_but_has_a_floor() -> void:
 	assert_almost_eq(Tracks.checkpoint_bonus(15.0, 1.0, 1), 15.0, 0.0001)
 	assert_almost_eq(Tracks.checkpoint_bonus(15.0, 1.0, 2), 15.0 * 0.97, 0.0001)
