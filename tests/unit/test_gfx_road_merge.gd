@@ -60,6 +60,18 @@ func test_alpine_piece_keeps_hills_separate() -> void:
 	seg.free()
 
 
+func test_hill_height_follows_the_valley_profile() -> void:
+	assert_eq(Gfx.hill_height(5.0), 0.0, "an der Straße kein Hang")
+	assert_almost_eq(Gfx.hill_height(float(Gfx.HILL_U[4])), float(Gfx.HILL_H[4]), 0.001)
+	var prev := -1.0
+	for i in range(1, 11):   # bis zum Kamm steigt der Hang stetig
+		var h := Gfx.hill_height(float(Gfx.HILL_U[i]))
+		assert_gt(h, prev, "Stützpunkt %d" % i)
+		prev = h
+	assert_gt(Gfx.hill_height(float(Gfx.HILL_U[10])), 40.0, "echtes Tal: der Kamm ist hoch")
+	assert_lt(Gfx.hill_height(20.0), Gfx.HILL_TREE_LINE, "am Hangfuß wachsen Bäume")
+
+
 func test_city_piece_still_builds() -> void:
 	Gfx.biome = 3
 	var seg := Gfx.make_road_piece(8.0, 6.0, 1)

@@ -60,3 +60,10 @@ func test_ground_color_darker_and_greyer_in_rain() -> void:
 	var wet := Link.ground_for(base, true)
 	assert_true(wet.r < base.r and wet.g < base.g and wet.b < base.b, "dunkler")
 	assert_true((wet.r - wet.b) < (base.r - base.b), "grauer (weniger Farbabstand)")
+
+
+func test_lamp_level_is_on_at_dusk_and_in_rain_but_off_in_dry_daylight() -> void:
+	assert_eq(Link.lamp_level(0.0, 0.0, false), 0.0, "trockener Tag: aus")
+	assert_gt(Link.lamp_level(0.0, 1.0, false), 0.3, "tiefe Sonne: an")
+	assert_gt(Link.lamp_level(0.0, 0.0, true), 0.3, "Regen: an")
+	assert_eq(Link.lamp_level(1.0, 1.0, true), 1.0, "Nacht: voll")

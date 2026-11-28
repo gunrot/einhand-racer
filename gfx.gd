@@ -1524,7 +1524,7 @@ float vnoise(vec2 p) {
 }
 
 float terrain(vec2 p, int oct) {
-	float m = smoothstep(900.0, 3300.0, length(p));
+	float m = alpine > 0.5 ? smoothstep(520.0, 2000.0, length(p)) : smoothstep(900.0, 3300.0, length(p));   // Alpen: Flanken beginnen viel näher
 	vec2 q = p + vec2(137.0, 311.0);
 	float massif = 0.25 + 0.75 * smoothstep(0.25, 0.75, vnoise(q * 0.0006));
 	float h = 0.0;
@@ -2588,9 +2588,26 @@ static func _rock_mesh(seed_value: int, red: bool = false, snowy: bool = false) 
 # ---------------------------------------------------------------- Alpen: Berghang
 ## Ein 8-m-Stück Berghang neben der Straße. Alle Stücke haben an den Z-Rändern dasselbe Querprofil und
 ## schließen daher nahtlos aneinander. Der Hang steigt direkt aus der Wiese auf: Gras -> Geröll -> Fels -> Schnee.
+## Querprofil des Talhangs: Abstand von der Straßenmitte (m) und Höhe (m). Sanfter Fuß mit Wiese, dann Geröll, Fels, Schnee.
+const HILL_U := [10.2, 14.0, 19.0, 25.0, 32.0, 40.0, 49.0, 58.0, 68.0, 79.0, 91.0, 104.0, 120.0]
+const HILL_H := [-0.1, 0.8, 2.6, 6.0, 11.0, 18.0, 27.0, 37.0, 47.0, 55.0, 58.0, 48.0, -8.0]
+const HILL_TREE_LINE := 11.5   # bis zu dieser Hanghöhe (m) wachsen Bäume
+
+
+## Höhe des Talhangs (ohne Rippen) im Abstand u von der Straßenmitte, bei voller Ausprägung.
+static func hill_height(u: float) -> float:
+	if u <= float(HILL_U[0]):
+		return 0.0
+	for i in range(1, HILL_U.size()):
+		if u <= float(HILL_U[i]):
+			var f := (u - float(HILL_U[i - 1])) / (float(HILL_U[i]) - float(HILL_U[i - 1]))
+			return lerpf(float(HILL_H[i - 1]), float(HILL_H[i]), f)
+	return float(HILL_H[HILL_H.size() - 1])
+
+
 static func _hill_mesh(side: float, idx: int, l: float) -> ArrayMesh:
-	var us := [10.2, 11.4, 12.8, 14.2, 15.6, 17.2, 19.2, 21.4, 24.0, 28.0, 33.0, 40.0, 52.0]
-	var hs := [-0.1, 0.7, 1.9, 4.2, 8.2, 13.2, 18.8, 23.8, 28.0, 30.5, 29.0, 18.0, -6.0]
+	var us: Array = HILL_U
+	var hs: Array = HILL_H
 	var nz := 7
 	var waves: Array = [[0.0, 1.0, -0.6, 1.0, -0.6, 1.0, 0.0], [0.0, -0.6, 1.0, -0.6, 1.0, -0.6, 0.0], [0.0, 0.8, -0.5, -0.5, 0.9, -0.4, 0.0]]
 	var wave: Array = waves[idx % 3]
@@ -2608,24 +2625,24 @@ static func _hill_mesh(side: float, idx: int, l: float) -> ArrayMesh:
 			var edge := (j == 0 or j == nz - 1)
 			var rib := 0.0
 			if not edge and i > 0 and i < us.size() - 1:
-				var f := clampf((h - 1.5) / 9.0, 0.0, 1.0)
+				var f := clampf((h - 4.0) / 16.0, 0.0, 1.0)
 				rib = float(wave[j]) * rng.randf_range(0.7, 1.3) * f
-				u += -rib * 2.2 + rng.randf_range(-0.7, 0.7) * f
-				h += rng.randf_range(-1.8, 1.8) * f + rib * 0.6
+				u += -rib * 3.5 + rng.randf_range(-1.2, 1.2) * f
+				h += rng.randf_range(-3.0, 3.0) * f + rib * 1.0
 				z += rng.randf_range(-0.4, 0.4)
 			row.append(Vector3(side * u, h, z))
 			# Farben (linear): Gras am Fuß, Geröll, geschichteter Fels, Schnee ganz oben
 			var c: Color
 			var hh := float(hs[i])
 			var jit := 0.88 + 0.24 * float((int(hash(Vector2i(i, j + idx * 7))) & 255)) / 255.0
-			if hh < 0.9:
+			if hh < 9.0:
 				c = Color(0.045, 0.12, 0.02)
-			elif hh < 2.6:
-				c = Color(0.07, 0.10, 0.045).lerp(Color(0.10, 0.09, 0.075), clampf((hh - 0.9) / 1.7, 0.0, 1.0))
+			elif hh < 20.0:
+				c = Color(0.06, 0.10, 0.04).lerp(Color(0.10, 0.09, 0.075), clampf((hh - 9.0) / 11.0, 0.0, 1.0))
 			else:
-				var band := 0.80 + 0.30 * float(int(hh / 2.6) % 2)
+				var band := 0.80 + 0.30 * float(int(hh / 5.0) % 2)
 				c = Color(0.115, 0.10, 0.085) * band
-				if i >= 9 and hh > 26.0:
+				if i >= 9 and hh > 40.0:
 					c = Color(0.50, 0.53, 0.60).lerp(c, 0.25 if (j + i) % 2 == 0 else 0.0)
 			var shade := 1.0 + 0.30 * clampf(rib, -1.0, 1.0)   # Rippen heller, Rinnen dunkler
 			crow.append(Color(c.r * jit * shade, c.g * jit * shade, c.b * jit * shade, 1.0))
@@ -2702,6 +2719,19 @@ void fragment() {
 	ROUGHNESS = 0.95;
 }
 """
+
+
+## Blendet ein Szenerie-Objekt (samt Kindern) am fernen Ende des Rings weich aus, damit es beim Umsetzen nicht aufpoppt.
+## Teile mit eigener Sichtgrenze (Fernversion der Bäume, Kleinzeug) bleiben unverändert.
+static func apply_ring_fade(n: Node) -> void:
+	if n is GeometryInstance3D:
+		var g := n as GeometryInstance3D
+		if g.visibility_range_end == 0.0:
+			g.visibility_range_end = RING_FADE_END
+			g.visibility_range_end_margin = RING_FADE_LEN
+			g.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	for ch in n.get_children():
+		apply_ring_fade(ch)
 
 
 ## Berghang-Stück. k_far/k_near (pro Instanz) skalieren die Höhe am hinteren/vorderen Rand,
@@ -3922,8 +3952,8 @@ static func _alpine_item(rng: RandomNumberGenerator, force: String) -> Node3D:
 ## (Farne, Blumen, Pilze, Büsche): dahinter ist es auf dem Bild nur ein paar Pixel groß.
 const PINE_LOD_DIST := 70.0
 const LOD_FADE := 10.0   # Überblendzone (m) zwischen Nah- und Fernversion
-const RING_FADE_END := 176.0   # ab hier blenden Bäume am fernen Ende des Szenerie-Rings aus ...
-const RING_FADE_LEN := 20.0   # ... und sind bei 196 m (Umsetzpunkt) unsichtbar
+const RING_FADE_END := 170.0   # ab hier blenden Bäume am fernen Ende des Szenerie-Rings aus ...
+const RING_FADE_LEN := 26.0   # ... und sind bei 196 m (Umsetzpunkt) unsichtbar
 const SLAB_LEN := 24.5   # Länge eines Waldstücks; 8 davon ergeben den Szenerie-Ring von 196 m
 const SLAB_NEAR := Vector2(56.0, 100.0)   # Abstand von der Straßenmitte: grobe Bäume
 const SLAB_FAR := Vector2(100.0, 150.0)   # dahinter: nur Silhouetten

@@ -238,16 +238,17 @@ func _build_alpine_scenery() -> void:
 			var count := 0
 			var radius := 6.0
 			var cx: float = sd * (ROAD_HALF + rng.randf_range(10.0, 26.0))
-			if roll < 0.22:
+			if roll < 0.34:
 				kinds = ["pine", "pine", "pine", "pine", "bush", "rock"]
 				count = rng.randi_range(8, 12)
 				radius = rng.randf_range(6.0, 9.0)
-			elif roll < 0.58:
+				cx = sd * (ROAD_HALF + rng.randf_range(10.0, 34.0))   # auch weiter hinten: dort steht der Wald am Hang
+			elif roll < 0.62:
 				kinds = ["flower", "flower", "flower", "flower", "cow", "cow", "bush"]
 				count = rng.randi_range(8, 12)
 				radius = rng.randf_range(6.0, 9.0)
 				cx = sd * (ROAD_HALF + rng.randf_range(8.0, 20.0))
-			elif roll < 0.72:
+			elif roll < 0.74:
 				kinds = ["chalet"]
 				count = 1
 				cx = sd * (ROAD_HALF + rng.randf_range(12.0, 22.0))
@@ -295,6 +296,7 @@ func _build_alpine_scenery() -> void:
 				if kind == "chalet":   # Giebelseite mit Balkon zur Straße
 					item.rotation.y = (PI * 0.5 if sd < 0.0 else -PI * 0.5) + rng.randf_range(-0.2, 0.2)
 				item.set_meta("bx", px)
+				item.set_meta("kind", kind)
 				item.position = Vector3(px, 0, fposmod(z + o.y, 196.0) - 196.0)
 				host.add_child(item)
 				scenery.append(item)
@@ -378,6 +380,7 @@ func _make_sign(px: float, pos: Vector3, visible_now: bool) -> Node3D:
 	var item := Gfx.scenery_item(rng, "sign")
 	item.set_meta("bx", px)
 	item.set_meta("sign", true)
+	Gfx.apply_ring_fade(item)
 	item.position = pos
 	item.visible = visible_now
 	host.add_child(item)
@@ -412,6 +415,13 @@ func _respawn_sign(i: int, old: Node3D) -> void:
 
 
 func build_scenery() -> void:
+	_build_scenery_items()
+	for t in scenery:
+		if str(t.get_meta("kind", "")) != "slab":   # Waldkulissen verstecken sich im Nebel
+			Gfx.apply_ring_fade(t)
+
+
+func _build_scenery_items() -> void:
 	_place_signs()
 	if Gfx.biome == 1:
 		_build_desert_scenery()
@@ -532,20 +542,34 @@ func _build_forest_backdrop() -> void:
 			scenery.append(item)
 
 
-## Berghang-Abschnitte der Alpen: (Seite -1/+1/0, Höhenfaktor 0..1) an der Streckenposition s.
-func _alpine_wall(s: float) -> Vector2:
-	var blk := floorf(s / 170.0)
-	var hsh := fposmod(sin(blk * 12.9898 + 4.1) * 43758.5453, 1.0)
-	var side := 0.0
-	if hsh < 0.34:
-		side = -1.0
-	elif hsh < 0.68:
-		side = 1.0
-	if side == 0.0 or s < 200.0:
-		return Vector2.ZERO
-	var loc := s - blk * 170.0
-	var k := clampf(minf(loc, 170.0 - loc) / 45.0, 0.0, 1.0) * clampf((s - 200.0) / 60.0, 0.0, 1.0)
-	return Vector2(side, k)
+const WALL_BLK := 200.0    # Länge eines Talabschnitts der Alpen
+const WALL_RAMP := 60.0    # so lang läuft ein Hang am Ende des Abschnitts aus
+
+
+## Hat der Talabschnitt blk an dieser Seite (-1/+1) einen Hang? Etwa 45 % beidseitig (Tal), je 20 % einseitig, 15 % offen.
+func _wall_has(blk: int, side: float) -> bool:
+	if blk < 1:
+		return false
+	var hsh := fposmod(sin(float(blk) * 12.9898 + 4.1) * 43758.5453, 1.0)
+	if hsh < 0.15:
+		return false
+	if hsh < 0.35:
+		return side < 0.0
+	if hsh < 0.55:
+		return side > 0.0
+	return true
+
+
+## Ausprägung (0..1) des Hangs an Streckenposition s auf der Seite side. Zusammenhängende Abschnitte gehen ineinander über.
+func _alpine_k(s: float, side: float) -> float:
+	var blk := int(floorf(s / WALL_BLK))
+	if not _wall_has(blk, side):
+		return 0.0
+	var loc := s - float(blk) * WALL_BLK
+	var kl := 1.0 if _wall_has(blk - 1, side) else clampf(loc / WALL_RAMP, 0.0, 1.0)
+	var kr := 1.0 if _wall_has(blk + 1, side) else clampf((WALL_BLK - loc) / WALL_RAMP, 0.0, 1.0)
+	var k := minf(kl, kr) * clampf((s - 200.0) / 60.0, 0.0, 1.0)
+	return smoothstep(0.0, 1.0, k)
 
 
 func scroll(dz: float) -> void:
@@ -567,12 +591,12 @@ func scroll(dz: float) -> void:
 		gr.rotation = Vector3(pitch, 0.0, 0.0)
 		if seg.has_meta("hills"):
 			var hills: Array = seg.get_meta("hills")
-			var hwf := _alpine_wall(host.distance + d + SEG_LEN * 0.5 + 0.3)   # hinterer (ferner) Rand
-			var hwn := _alpine_wall(host.distance + d - SEG_LEN * 0.5 - 0.3)   # vorderer (naher) Rand
+			var sf: float = host.distance + d + SEG_LEN * 0.5 + 0.3   # hinterer (ferner) Rand
+			var sn: float = host.distance + d - SEG_LEN * 0.5 - 0.3   # vorderer (naher) Rand
 			for hi in 2:
 				var hside := -1.0 if hi == 0 else 1.0
-				var kf: float = hwf.y if hwf.x == hside else 0.0
-				var kn: float = hwn.y if hwn.x == hside else 0.0
+				var kf: float = _alpine_k(sf, hside)
+				var kn: float = _alpine_k(sn, hside)
 				var hnode: GeometryInstance3D = hills[hi]
 				hnode.visible = maxf(kf, kn) > 0.01
 				if hnode.visible:
@@ -589,7 +613,15 @@ func scroll(dz: float) -> void:
 		var td := -t.position.z
 		t.position.x = float(t.get_meta("bx")) + host.course.bend_at(td)
 		t.position.y = host.course.rise_at(td) - 0.3
-		if Gfx.biome == 4:   # Dinge, die im Berghang stünden, ausblenden
-			var tw := _alpine_wall(host.distance + td)
+		if Gfx.biome == 4:   # im Talhang: Bäume und Büsche wachsen am unteren Hang, alles andere verschwindet darin
 			var tbx := float(t.get_meta("bx"))
-			t.visible = not (tw.y > 0.08 and signf(tbx) == tw.x and absf(tbx) > 9.9)
+			var kk := _alpine_k(host.distance + td, signf(tbx))
+			var vis := true
+			if kk > 0.01 and absf(tbx) > 9.9:
+				var hh := Gfx.hill_height(absf(tbx)) * kk
+				var kd := str(t.get_meta("kind", ""))
+				if kd in ["chalet", "cow", "cliff", "sign"] or hh > Gfx.HILL_TREE_LINE:
+					vis = false
+				else:
+					t.position.y += hh - 0.3
+			t.visible = vis

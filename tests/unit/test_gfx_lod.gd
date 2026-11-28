@@ -98,3 +98,27 @@ func test_rocks_keep_unlimited_view() -> void:
 		var item := Gfx.scenery_item(rng, kind)
 		autofree(item)
 		assert_eq((item as GeometryInstance3D).visibility_range_end, 0.0, kind)
+
+
+func test_ring_fade_covers_every_mesh_of_an_item_and_keeps_own_limits() -> void:
+	Gfx.biome = 4
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var chalet := Gfx.scenery_item(rng, "chalet")
+	autofree(chalet)
+	Gfx.apply_ring_fade(chalet)
+	var n := 0
+	var stack: Array = [chalet]
+	while not stack.is_empty():
+		var nd: Node = stack.pop_back()
+		stack.append_array(nd.get_children())
+		if nd is GeometryInstance3D:
+			n += 1
+			assert_eq((nd as GeometryInstance3D).visibility_range_end, Gfx.RING_FADE_END)
+			assert_eq((nd as GeometryInstance3D).visibility_range_fade_mode, GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF)
+	assert_gt(n, 0, "Hütte besteht aus Meshes")
+	var bush := Gfx.scenery_item(rng, "bush")
+	autofree(bush)
+	var own: float = (bush as GeometryInstance3D).visibility_range_end
+	Gfx.apply_ring_fade(bush)
+	assert_eq((bush as GeometryInstance3D).visibility_range_end, own, "eigene Sichtgrenze bleibt")

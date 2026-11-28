@@ -8,6 +8,10 @@ const Tracks := preload("res://tracks.gd")
 const BEND_STEP := 2.5   # Abtastschritt der Kurven-Vorausberechnung
 const BEND_N := 100      # Anzahl Abtastpunkte nach vorn
 const ALPS := 4          # Nummer der Alpen-Umgebung (dort stärkere Kurven und Hügel)
+const ALPS_RISE_TRACK := 4.5    # Alpenpass: Höhenprofil der Strecke wird so gestreckt (echte Passstraße statt Hügel)
+const ALPS_WAVE := 3.5          # dazu kurze Wellen (m): die Straße geht ständig rauf und runter
+const ALPS_WAVE_K := 0.021
+const ALPS_CURVE_TRACK := 1.5   # und die Kurven etwas enger
 
 var curve_amp := 0.0040   # Kurvenstärke (größer = engere Kurven)
 var hill_amp := 12.0      # Höhe der Hügel (größer = steilere Berge)
@@ -38,7 +42,7 @@ func set_track(track: Dictionary, starts: PackedFloat32Array) -> void:
 ## Die ersten ~400 Einheiten sind gerade, danach werden die Kurven stärker.
 func curvature(s: float) -> float:
 	if not trk.is_empty():
-		return curve_amp * 0.45 * Tracks.curve_val(trk["sections"], trk_starts, s)
+		return curve_amp * 0.45 * (ALPS_CURVE_TRACK if biome == ALPS else 1.0) * Tracks.curve_val(trk["sections"], trk_starts, s)
 	var ramp := clampf(s / 400.0, 0.0, 1.0)
 	return curve_amp * (1.4 if biome == ALPS else 1.0) * ramp * (0.7 * sin(s * 0.012) + 0.3 * sin(s * 0.031 + 2.0) + 0.25 * sin(s * 0.057 + 0.7))
 
@@ -46,7 +50,10 @@ func curvature(s: float) -> float:
 ## Höhenprofil der Strecke an der Streckenposition s (Hügel rauf und runter).
 func elevation(s: float) -> float:
 	if not trk.is_empty():
-		return Tracks.height_val(trk["sections"], trk_starts, s) * hill_amp / 12.0
+		var th := Tracks.height_val(trk["sections"], trk_starts, s) * hill_amp / 12.0
+		if biome == ALPS:
+			th = th * ALPS_RISE_TRACK + clampf(s / 150.0, 0.0, 1.0) * ALPS_WAVE * (hill_amp / 12.0) * sin(s * ALPS_WAVE_K)
+		return th
 	var ramp := clampf(s / 150.0, 0.0, 1.0)
 	return ramp * hill_amp * (1.6 if biome == ALPS else 1.0) * (sin(s * 0.008) + 0.5 * sin(s * 0.019 + 1.0))
 
