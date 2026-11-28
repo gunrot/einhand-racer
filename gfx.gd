@@ -2015,6 +2015,25 @@ static func _feature_finish(n: Node3D) -> Node3D:
 	return n
 
 
+## Fels mit echter Textur (dreiseitig projiziert, braucht keine UV-Koordinaten). tile = Kantenlänge einer Kachel in m.
+static func _rock_mat(key: String, tint: Color, tile: float) -> StandardMaterial3D:
+	var k := "rockmat_%s_%d" % [key, int(tile * 10.0)]
+	if _cache.has(k):
+		return _cache[k]
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://textures/alp_rock_color.jpg")
+	m.albedo_color = tint
+	m.normal_enabled = true
+	m.normal_texture = load("res://textures/alp_rock_normal.jpg")
+	m.normal_scale = 1.0
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE / tile
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.roughness = 0.95
+	_cache[k] = m
+	return m
+
+
 static func _rot_box(size: Vector3, m: Material, pos: Vector3, rz: float) -> MeshInstance3D:
 	var mi := box(size, m, pos)
 	mi.rotation.z = rz
@@ -2024,7 +2043,7 @@ static func _rot_box(size: Vector3, m: Material, pos: Vector3, rz: float) -> Mes
 ## Tunnelportal an der Kante z = 0 des Knotens, Blickrichtung +z: Rahmen über der Öffnung und gestufte Stirnflächen.
 static func _tunnel_portal(sl: float) -> Node3D:
 	var conc := shared("tunnel_concrete_lt", Color(0.66, 0.66, 0.64), 0.0, 0.9)
-	var rock := shared("tunnel_rock", Color(0.46, 0.45, 0.43), 0.0, 0.95)
+	var rock := _rock_mat("portal", Color(1.5, 1.45, 1.4), 3.0)
 	var n := Node3D.new()
 	for sx in [-1.0, 1.0]:
 		n.add_child(box(Vector3(1.6, 7.6, 1.0), conc, Vector3(sx * (TUN_HALF + 0.6), 3.5, 0.0)))
@@ -2083,7 +2102,7 @@ static func _alpine_feature_nodes(n: Node3D, road_half: float, seg_len: float) -
 	_feature_finish(brg)
 	n.add_child(brg)
 	# Widerlager: Felswand an der Kante der Wiese zur Schlucht (vorn und hinten)
-	var cliff := shared("gorge_rock", Color(0.42, 0.40, 0.37), 0.0, 0.95)
+	var cliff := _rock_mat("gorge", Color(1.4, 1.35, 1.3), 6.0)
 	var abut_far := Node3D.new()
 	abut_far.add_child(box(Vector3(1400.0, 70.0, 0.6), cliff, Vector3(0.0, -35.34, -seg_len * 0.5 - 0.6)))
 	_feature_finish(abut_far)
@@ -2914,12 +2933,32 @@ shader_type spatial;
 render_mode cull_disabled;
 instance uniform float k_far = 1.0;
 instance uniform float k_near = 1.0;
+uniform sampler2D rock_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float rock_strength = 1.0;
+varying vec3 lpos;
+varying vec3 lnrm;
 void vertex() {
 	float t = clamp((VERTEX.z + 4.3) / 8.6, 0.0, 1.0);
 	VERTEX.y *= mix(k_far, k_near, t);
+	lpos = VERTEX;
+	lnrm = NORMAL;
 }
 void fragment() {
-	ALBEDO = COLOR.rgb;
+	// Felsstruktur: Farbe der Vertices bleibt, die Textur liefert nur die Struktur darauf (um 1 gemittelt).
+	// Koordinaten im Stück (Kachel 4 m, teilt die 8-m-Stücke): Nachbarstücke schließen ohne Naht aneinander.
+	vec3 wn = abs(normalize(lnrm));
+	wn = wn * wn;
+	vec3 tx = texture(rock_tex, lpos.zy * 0.25).rgb;
+	vec3 ty = texture(rock_tex, lpos.xz * 0.25).rgb;
+	vec3 tz = texture(rock_tex, lpos.xy * 0.25).rgb;
+	vec3 tex = (tx * wn.x + ty * wn.y + tz * wn.z) / max(wn.x + wn.y + wn.z, 0.001);
+	vec3 avg = textureLod(rock_tex, vec2(0.5), 9.0).rgb;
+	vec3 detail = clamp(tex / max(avg, vec3(0.05)), 0.35, 2.2);
+	// Nur auf Fels: Gras (grünlich) und Schnee (hell, bläulich) behalten ihre Farbe
+	float grass = smoothstep(0.0, 0.04, COLOR.g - COLOR.r * 1.35);
+	float snow = smoothstep(0.30, 0.55, COLOR.b);
+	float amt = (1.0 - grass) * (1.0 - snow) * rock_strength;
+	ALBEDO = COLOR.rgb * mix(vec3(1.0), detail, amt);
 	ROUGHNESS = 0.95;
 }
 """
@@ -2946,6 +2985,7 @@ static func make_hill_pair(l: float, idx: int) -> Array:
 		sh.code = HILL_SHADER
 		var sm := ShaderMaterial.new()
 		sm.shader = sh
+		sm.set_shader_parameter("rock_tex", load("res://textures/alp_rock_color.jpg"))
 		_cache["hill_shader_mat"] = sm
 	var m: ShaderMaterial = _cache["hill_shader_mat"]
 	var out: Array = []

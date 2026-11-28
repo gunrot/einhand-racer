@@ -80,3 +80,21 @@ func test_pier_is_hidden_and_merged() -> void:
 	assert_false(p.visible)
 	assert_lte(p.get_child_count(), 2, "Boxen zu wenigen Meshes verschmolzen")
 	p.free()
+
+
+func test_rock_material_uses_the_texture_and_is_shared() -> void:
+	var a: StandardMaterial3D = Gfx._rock_mat("t", Color.WHITE, 6.0)
+	var b: StandardMaterial3D = Gfx._rock_mat("t", Color.WHITE, 6.0)
+	assert_same(a, b, "gleiches Material wird wiederverwendet")
+	assert_not_null(a.albedo_texture, "Fels-Textur geladen")
+	assert_not_null(a.normal_texture, "Normalenkarte geladen")
+	assert_true(a.uv1_triplanar, "dreiseitige Projektion: keine UV nötig")
+	assert_almost_eq(a.uv1_scale.x, 1.0 / 6.0, 0.0001)
+
+
+func test_hill_material_has_the_rock_texture() -> void:
+	var hills := Gfx.make_hill_pair(8.6, 0)
+	var m: ShaderMaterial = (hills[0] as MeshInstance3D).material_override
+	assert_not_null(m.get_shader_parameter("rock_tex"), "Hang-Shader bekommt die Fels-Textur")
+	for h in hills:
+		(h as Node).free()
