@@ -634,6 +634,16 @@ func _alpine_k_base(s: float, side: float) -> float:
 	return smoothstep(0.0, 1.0, k)
 
 
+## Stadt: alle CITY_X_PERIOD m eine Querstraße (die erste bei CITY_X_OFF). Abstand eines Weltpunkts zur nächsten.
+const CITY_X_PERIOD := 300.0
+const CITY_X_OFF := 160.0
+
+
+func city_x_dist(s: float) -> float:
+	var k := maxf(roundf((s - CITY_X_OFF) / CITY_X_PERIOD), 0.0)
+	return absf(s - (CITY_X_OFF + k * CITY_X_PERIOD))
+
+
 func _set_vis(n: Node3D, v: bool) -> void:
 	if n.visible != v:
 		n.visible = v
@@ -675,6 +685,12 @@ func scroll(dz: float) -> void:
 				if fc == 2:
 					pr.position = Vector3(bx, h - 1.0, seg.position.z)
 					pr.rotation.y = -atan(host.course.slope_at(d))
+		if seg.has_meta("xing"):   # Stadt: dieses Stück ist (oder ist nicht) eine Kreuzung
+			var is_x: bool = city_x_dist(host.distance + d) < SEG_LEN * 0.5
+			_set_vis(seg.get_meta("xing"), is_x)
+			_set_vis(seg.get_meta("sidew"), not is_x)
+			if seg.has_meta("zebra"):
+				_set_vis(seg.get_meta("zebra"), not is_x)
 		if seg.has_meta("hills"):
 			var hills: Array = seg.get_meta("hills")
 			var sf: float = host.distance + d + SEG_LEN * 0.5 + 0.3   # hinterer (ferner) Rand
@@ -699,6 +715,16 @@ func scroll(dz: float) -> void:
 		var td := -t.position.z
 		t.position.x = float(t.get_meta("bx")) + host.course.bend_at(td)
 		t.position.y = host.course.rise_at(td) - 0.3
+		if Gfx.biome == 3 and not t.has_meta("sign"):   # an der Querstraße Häuser, Laternen und Bäume weglassen
+			var cbx: float = t.get_meta("bx")
+			var gone: bool = absf(cbx) < ROAD_HALF + Gfx.CITY_X_REACH \
+					and city_x_dist(host.distance + td) < 8.5 + float(t.get_meta("hd", 0.0)) * 0.5
+			if gone != t.has_meta("xh"):
+				t.visible = not gone
+				if gone:
+					t.set_meta("xh", true)
+				else:
+					t.remove_meta("xh")
 		if Gfx.biome == 4:   # im Talhang: Bäume und Büsche wachsen am unteren Hang, alles andere verschwindet darin
 			var tbx := float(t.get_meta("bx"))
 			var kk := _alpine_k(host.distance + td, signf(tbx))

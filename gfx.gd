@@ -3518,6 +3518,9 @@ static func _pavement_texture() -> ImageTexture:
 	return tex
 
 
+const CITY_X_REACH := 40.0   # Länge der Querstraße ab dem Fahrbahnrand (bis vor die zweite Häuserreihe)
+
+
 ## Gehweg mit Bordstein, durchgehenden Randlinien und gelegentlichem Zebrastreifen statt Zaun.
 static func _city_roadside(n: Node3D, road_half: float, seg_len: float, idx: int) -> void:
 	var l := seg_len + 0.6
@@ -3535,15 +3538,42 @@ static func _city_roadside(n: Node3D, road_half: float, seg_len: float, idx: int
 		pm.roughness = 0.35 if rain else 0.9
 		_cache[pk] = pm
 	var line := shared("line", Color(0.80, 0.80, 0.77), 0.0, 0.8)
+	# Gehweg und Zebrastreifen liegen in eigenen Gruppen: an einer Kreuzung (World.scroll) werden sie ausgeblendet.
+	var sw := Node3D.new()
 	for sx in [-1.0, 1.0]:
-		n.add_child(box(Vector3(0.3, 0.2, l), kerb, Vector3(sx * (road_half + 1.65), 0.1, 0.0)))
-		n.add_child(plane(Vector2(12.35, l), _cache[pk], Vector3(sx * (road_half + 1.8 + 6.175), 0.2, 0.0)))
+		sw.add_child(box(Vector3(0.3, 0.2, l), kerb, Vector3(sx * (road_half + 1.65), 0.1, 0.0)))
+		sw.add_child(plane(Vector2(12.35, l), _cache[pk], Vector3(sx * (road_half + 1.8 + 6.175), 0.2, 0.0)))
 		n.add_child(plane(Vector2(0.15, l), line, Vector3(sx * (road_half - 0.35), 0.03, 0.0)))
+	merge_static_children(sw)
+	n.add_child(sw)
+	n.set_meta("sidew", sw)
 	if idx % 16 == 5:   # Zebrastreifen mit Ampeln (abwechselnd Grün und Rot)
+		var zb := Node3D.new()
 		for i in range(-7, 8):
-			n.add_child(plane(Vector2(0.5, 4.0), line, Vector3(float(i), 0.035, 0.0)))
+			zb.add_child(plane(Vector2(0.5, 4.0), line, Vector3(float(i), 0.035, 0.0)))
 		for sx2 in [-1.0, 1.0]:
-			_traffic_light(n, road_half, sx2, idx % 32 == 5)
+			_traffic_light(zb, road_half, sx2, idx % 32 == 5)
+		merge_static_children(zb)
+		n.add_child(zb)
+		n.set_meta("zebra", zb)
+	var xn := _city_crossing(road_half, seg_len, idx)
+	n.add_child(xn)
+	n.set_meta("xing", xn)
+
+
+## Kreuzung (Querstraße) für ein Straßenstück: Asphalt nach beiden Seiten, gestrichelte Mittellinie, Ampeln an den
+## fernen Ecken. Bleibt verborgen, bis World.scroll das Stück an eine Kreuzung stellt.
+static func _city_crossing(road_half: float, seg_len: float, idx: int) -> Node3D:
+	var n := Node3D.new()
+	var tint := Color(0.30, 0.31, 0.38) if night else Color(0.16, 0.16, 0.18)
+	var asph := ground_mat("xasphalt", tint, Vector2(CITY_X_REACH / 3.0, seg_len / 3.0), 0.8)
+	var line := shared("line", Color(0.80, 0.80, 0.77), 0.0, 0.8)
+	for sx in [-1.0, 1.0]:
+		n.add_child(plane(Vector2(CITY_X_REACH, seg_len), asph, Vector3(sx * (road_half + CITY_X_REACH * 0.5), 0.005, 0.0)))
+		for j in 5:   # Mittellinie der Querstraße
+			n.add_child(plane(Vector2(3.0, 0.18), line, Vector3(sx * (road_half + 3.0 + 7.0 * float(j)), 0.015, 0.0)))
+		_traffic_light(n, road_half, sx, idx % 2 == 0, -(seg_len * 0.5 + 0.8))
+	return _feature_finish(n)
 
 
 static func _pbox(parent: Node3D, size: Vector3, m: Material, pos: Vector3) -> void:
@@ -3565,13 +3595,13 @@ static func _parked_car(rng: RandomNumberGenerator) -> Node3D:
 
 
 ## Ampel am Zebrastreifen: Mast auf dem Gehweg, Ausleger über die Fahrbahn, Signalkopf zum Fahrer.
-static func _traffic_light(n: Node3D, road_half: float, sx: float, green: bool) -> void:
+static func _traffic_light(n: Node3D, road_half: float, sx: float, green: bool, z0: float = 0.0) -> void:
 	var metal := shared("lamp_pole", Color(0.30, 0.32, 0.35), 0.3, 0.5)
 	var px := sx * (road_half + 2.6)
 	var parts := [
-		[Vector3(0.14, 4.2, 0.14), Vector3(px, 2.3, 0.0), metal],
-		[Vector3(5.0, 0.10, 0.10), Vector3(px - sx * 2.5, 4.3, 0.0), metal],
-		[Vector3(0.38, 1.05, 0.34), Vector3(px - sx * 5.0, 3.7, 0.0), shared("tl_head", Color(0.10, 0.10, 0.11), 0.0, 0.6)]]
+		[Vector3(0.14, 4.2, 0.14), Vector3(px, 2.3, z0), metal],
+		[Vector3(5.0, 0.10, 0.10), Vector3(px - sx * 2.5, 4.3, z0), metal],
+		[Vector3(0.38, 1.05, 0.34), Vector3(px - sx * 5.0, 3.7, z0), shared("tl_head", Color(0.10, 0.10, 0.11), 0.0, 0.6)]]
 	for p in parts:
 		var b := box(p[0], p[2], p[1])
 		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -3581,7 +3611,7 @@ static func _traffic_light(n: Node3D, road_half: float, sx: float, green: bool) 
 		var on: bool = (i == 2 and green) or (i == 0 and not green)
 		var key := "tl_%d_%s" % [i, "on" if on else "off"]
 		var lm := shared(key, (cols[i] as Color) if on else (cols[i] as Color).darkened(0.8), 0.0, 0.4, 3.0 if on else 0.0)
-		var lb := box(Vector3(0.22, 0.22, 0.06), lm, Vector3(px - sx * 5.0, 4.05 - 0.32 * float(i), 0.19))
+		var lb := box(Vector3(0.22, 0.22, 0.06), lm, Vector3(px - sx * 5.0, 4.05 - 0.32 * float(i), z0 + 0.19))
 		lb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(lb)
 
