@@ -1974,6 +1974,7 @@ static func _build_road_piece(seg_len: float, road_half: float, idx: int) -> Nod
 		for hnode in hills:
 			n.add_child(hnode)
 		n.set_meta("hills", hills)
+		n.set_meta("feat", _alpine_feature_nodes(n, road_half, seg_len))
 		return n
 	if biome == 3:   # Stadt: Gehweg statt Zaun
 		_city_roadside(n, road_half, seg_len, idx)
@@ -1993,6 +1994,118 @@ static func _build_road_piece(seg_len: float, road_half: float, idx: int) -> Nod
 			for pz2 in [-3.0, -1.0, 1.0, 3.0]:
 				n.add_child(box(Vector3(0.17, 0.07, 0.17), cap, Vector3(gx2 + sx * 0.08, 0.90, pz2)))
 	return n
+
+
+# ---------------------------------------------------------------- Alpen: Tunnel, Brücke (Bauteile je Straßenstück)
+const TUN_HALF := 8.6      # halbe lichte Breite des Tunnels
+const TUN_H := 6.4         # lichte Höhe
+const FEAT_FADE_END := 215.0   # Bauteile blenden zwischen 195 und 215 m weich ein und aus
+
+
+## Fertiges Bauteil: Boxen zusammenfassen, weiche Sichtgrenze setzen, zunächst verborgen.
+static func _feature_finish(n: Node3D) -> Node3D:
+	merge_static_children(n)
+	for c in n.get_children():
+		var g := c as GeometryInstance3D
+		if g != null:
+			g.visibility_range_end = FEAT_FADE_END
+			g.visibility_range_end_margin = 20.0
+			g.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	n.visible = false
+	return n
+
+
+static func _rot_box(size: Vector3, m: Material, pos: Vector3, rz: float) -> MeshInstance3D:
+	var mi := box(size, m, pos)
+	mi.rotation.z = rz
+	return mi
+
+
+## Tunnelportal an der Kante z = 0 des Knotens, Blickrichtung +z: Rahmen über der Öffnung und gestufte Stirnflächen.
+static func _tunnel_portal(sl: float) -> Node3D:
+	var conc := shared("tunnel_concrete_lt", Color(0.66, 0.66, 0.64), 0.0, 0.9)
+	var rock := shared("tunnel_rock", Color(0.46, 0.45, 0.43), 0.0, 0.95)
+	var n := Node3D.new()
+	for sx in [-1.0, 1.0]:
+		n.add_child(box(Vector3(1.6, 7.6, 1.0), conc, Vector3(sx * (TUN_HALF + 0.6), 3.5, 0.0)))
+		var xs := [11.6, 15.0, 18.4]
+		var hs := [5.8, 4.8, 3.8]
+		for i in 3:
+			n.add_child(box(Vector3(3.4, float(hs[i]), 0.6), rock, Vector3(sx * float(xs[i]), float(hs[i]) * 0.5 - 0.3, -0.3)))
+	n.add_child(box(Vector3(2.0 * (TUN_HALF + 0.6) + 1.6, 1.3, 1.0), conc, Vector3(0.0, 7.1, 0.0)))
+	return _feature_finish(n)
+
+
+## Erzeugt Tunnelstück, Portale und Brückenstück für ein Straßenstück (alle verborgen) und gibt sie zurück.
+static func _alpine_feature_nodes(n: Node3D, road_half: float, seg_len: float) -> Dictionary:
+	var sl := seg_len + 0.04
+	var conc := shared("tunnel_concrete", Color(0.52, 0.52, 0.53), 0.0, 0.9)
+	var earth := shared("tunnel_earth", Color(0.30, 0.46, 0.16), 0.0, 0.95)
+	var lamp := shared("tunnel_lamp", Color(1.0, 0.92, 0.72), 0.0, 0.5, 3.0)
+	var stripe := shared("tunnel_stripe", Color(0.95, 0.62, 0.12), 0.0, 0.6, 0.6)
+	# Tunnelstück
+	var tun := Node3D.new()
+	var wall_h := TUN_H + 0.9
+	var wall_m := shared("tunnel_wall", Color(0.55, 0.55, 0.57), 0.0, 0.9, 0.0)
+	wall_m.emission_enabled = true
+	wall_m.emission = Color(0.22, 0.22, 0.24)
+	wall_m.emission_energy_multiplier = 1.0
+	for sx in [-1.0, 1.0]:
+		tun.add_child(box(Vector3(0.8, wall_h, sl), wall_m, Vector3(sx * (TUN_HALF + 0.4), wall_h * 0.5 - 0.3, 0.0)))
+		tun.add_child(_rot_box(Vector3(12.06, 0.4, sl), earth, Vector3(sx * 15.2, 5.05, 0.0), -sx * 0.277))   # Erdhügel über dem Tunnel, läuft in den Hang aus
+		var lp := box(Vector3(0.4, 0.1, 3.0), lamp, Vector3(sx * 3.4, TUN_H - 0.05, 0.0))
+		lp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tun.add_child(lp)
+		var st := box(Vector3(0.06, 0.28, sl), stripe, Vector3(sx * (TUN_HALF - 0.03), 1.3, 0.0))
+		st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tun.add_child(st)
+	var ceil_m := shared("tunnel_ceiling", Color(0.50, 0.50, 0.52), 0.0, 0.9, 0.0)
+	ceil_m.emission_enabled = true   # Tunnelbeleuchtung: sonst scheint das grüne Bodenlicht von unten durch
+	ceil_m.emission = Color(0.36, 0.36, 0.38)
+	ceil_m.emission_energy_multiplier = 1.0
+	tun.add_child(box(Vector3(2.0 * (TUN_HALF + 0.8), 0.6, sl), ceil_m, Vector3(0.0, TUN_H + 0.3, 0.0)))
+	_feature_finish(tun)
+	n.add_child(tun)
+	var pin := _tunnel_portal(sl)
+	pin.position = Vector3(0.0, 0.0, seg_len * 0.5)
+	n.add_child(pin)
+	var pout := _tunnel_portal(sl)
+	pout.position = Vector3(0.0, 0.0, -seg_len * 0.5)
+	pout.rotation.y = PI
+	n.add_child(pout)
+	# Brückenstück: Fahrbahnplatte mit Brüstung; die Wiese darunter wird ausgeblendet
+	var brg := Node3D.new()
+	var bw := road_half + 1.9
+	brg.add_child(box(Vector3(2.0 * bw, 1.0, sl), conc, Vector3(0.0, -0.9, 0.0)))
+	brg.add_child(box(Vector3(5.0, 1.0, sl), conc, Vector3(0.0, -1.9, 0.0)))
+	for sx in [-1.0, 1.0]:
+		brg.add_child(box(Vector3(0.45, 1.0, sl), conc, Vector3(sx * (bw - 0.2), 0.3, 0.0)))
+	_feature_finish(brg)
+	n.add_child(brg)
+	# Widerlager: Felswand an der Kante der Wiese zur Schlucht (vorn und hinten)
+	var cliff := shared("gorge_rock", Color(0.42, 0.40, 0.37), 0.0, 0.95)
+	var abut_far := Node3D.new()
+	abut_far.add_child(box(Vector3(1400.0, 70.0, 0.6), cliff, Vector3(0.0, -35.34, -seg_len * 0.5 - 0.6)))
+	_feature_finish(abut_far)
+	n.add_child(abut_far)
+	var abut_near := Node3D.new()
+	abut_near.add_child(box(Vector3(1400.0, 70.0, 0.6), cliff, Vector3(0.0, -35.34, seg_len * 0.5 + 0.6)))
+	_feature_finish(abut_near)
+	n.add_child(abut_near)
+	return {"tun": tun, "pin": pin, "pout": pout, "brg": brg, "abut_far": abut_far, "abut_near": abut_near}
+
+
+## Brückenpfeiler: zwei Säulen mit Querträger, hängen von der Fahrbahn bis tief unter die Grundfläche.
+static func make_pier() -> Node3D:
+	var conc := shared("tunnel_concrete", Color(0.52, 0.52, 0.53), 0.0, 0.9)
+	var n := Node3D.new()
+	for sx in [-1.0, 1.0]:
+		n.add_child(box(Vector3(1.8, 90.0, 1.8), conc, Vector3(sx * 4.6, -45.0, 0.0)))
+	n.add_child(box(Vector3(11.0, 1.2, 1.8), conc, Vector3(0.0, -1.0, 0.0)))
+	merge_static_children(n)
+	n.visible = false
+	return n
+
 
 
 # ---------------------------------------------------------------- Landschaft

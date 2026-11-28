@@ -17,6 +17,7 @@ var grass: Array[Node3D] = []
 var scenery: Array[Node3D] = []
 var sign_spots: Array[Vector2] = []
 var sign_pool: Array[Node3D] = []
+var piers := {}   # Straßenstück-Nummer -> Brückenpfeiler
 
 
 func _init(h) -> void:
@@ -49,6 +50,10 @@ func build_road() -> void:
 		seg.position = Vector3(0, 0, z)
 		host.add_child(seg)
 		segments.append(seg)
+		if Gfx.biome == 4 and i % 3 == 0:   # Brückenpfeiler (nur sichtbar, wenn das Stück zur Brücke gehört)
+			var pier := Gfx.make_pier()
+			host.add_child(pier)
+			piers[i] = pier
 
 
 ## Bewuchsdichte: ein Teil der Pflanzen wird weggelassen, wenn die Dichte unter 1 liegt.
@@ -568,8 +573,57 @@ func _wall_has(blk: int, side: float) -> bool:
 	return true
 
 
+const FEAT_PERIOD := 640.0   # alle 640 m ein Platz: Brücke, frei, Tunnel, frei
+const TUNNEL_LEN := 144.0
+const BRIDGE_LEN := 104.0
+const FEAT_RAMP := 40.0     # so lang blenden Hänge davor und danach ein oder aus
+
+
+## Bauwerk-Zone an der Streckenposition s: x = Art (0 frei, 1 Tunnel, 2 Brücke), y = Anfang, z = Länge.
+func feature_zone(s: float) -> Vector3:
+	if Gfx.biome != 4:
+		return Vector3.ZERO
+	var k := int(floorf(s / FEAT_PERIOD))
+	if k < 1:
+		return Vector3.ZERO
+	var a := float(k) * FEAT_PERIOD + 200.0
+	match (k - 1) % 4:   # feste Abfolge: Brücke, frei, Tunnel, frei
+		0:
+			return Vector3(2.0, a, BRIDGE_LEN)
+		2:
+			return Vector3(1.0, a, TUNNEL_LEN)
+	return Vector3.ZERO
+
+
+## Art des Bauwerks genau an s (0 frei, 1 Tunnel, 2 Brücke).
+func feature_at(s: float) -> int:
+	var z := feature_zone(s)
+	if z.x > 0.0 and s >= z.y and s < z.y + z.z:
+		return int(z.x)
+	return 0
+
+
+## 0..1: Nähe zur Zone (1 in der Zone, läuft über FEAT_RAMP davor und danach aus) und die Art der Zone.
+func feature_ramp(s: float) -> Vector2:
+	var z := feature_zone(s)
+	if z.x == 0.0:
+		return Vector2.ZERO
+	var t := clampf(minf(s - (z.y - FEAT_RAMP), (z.y + z.z + FEAT_RAMP) - s) / FEAT_RAMP, 0.0, 1.0)
+	return Vector2(z.x, smoothstep(0.0, 1.0, t))
+
+
 ## Ausprägung (0..1) des Hangs an Streckenposition s auf der Seite side. Zusammenhängende Abschnitte gehen ineinander über.
 func _alpine_k(s: float, side: float) -> float:
+	var k0 := _alpine_k_base(s, side)
+	var fr := feature_ramp(s)
+	if fr.x == 1.0:
+		return maxf(k0, fr.y)   # Tunnel: beidseitig Hang, damit der Erdhügel anschließt
+	if fr.x == 2.0:
+		return k0 * (1.0 - fr.y)   # Brücke: Schlucht, kein Hang
+	return k0
+
+
+func _alpine_k_base(s: float, side: float) -> float:
 	var blk := int(floorf(s / WALL_BLK))
 	if not _wall_has(blk, side):
 		return 0.0
@@ -578,6 +632,11 @@ func _alpine_k(s: float, side: float) -> float:
 	var kr := 1.0 if _wall_has(blk + 1, side) else clampf((WALL_BLK - loc) / WALL_RAMP, 0.0, 1.0)
 	var k := minf(kl, kr) * clampf((s - 200.0) / 60.0, 0.0, 1.0)
 	return smoothstep(0.0, 1.0, k)
+
+
+func _set_vis(n: Node3D, v: bool) -> void:
+	if n.visible != v:
+		n.visible = v
 
 
 func scroll(dz: float) -> void:
@@ -597,6 +656,25 @@ func scroll(dz: float) -> void:
 		seg.rotation = Vector3(pitch, -atan(host.course.slope_at(d)), 0.0)
 		gr.position = Vector3(bx, h, seg.position.z)
 		gr.rotation = Vector3(pitch, 0.0, 0.0)
+		if seg.has_meta("feat"):
+			var ft: Dictionary = seg.get_meta("feat")
+			var sc: float = host.distance + d
+			var fc := feature_at(sc)
+			var fprev := feature_at(sc - SEG_LEN)
+			var fnext := feature_at(sc + SEG_LEN)
+			_set_vis(ft["tun"], fc == 1)
+			_set_vis(ft["pin"], fc == 1 and fprev != 1)
+			_set_vis(ft["pout"], fc == 1 and fnext != 1)
+			_set_vis(ft["brg"], fc == 2)
+			_set_vis(ft["abut_far"], fc == 0 and fnext == 2)
+			_set_vis(ft["abut_near"], fc == 0 and fprev == 2)
+			gr.visible = fc != 2
+			if piers.has(i):
+				var pr: Node3D = piers[i]
+				pr.visible = fc == 2
+				if fc == 2:
+					pr.position = Vector3(bx, h - 1.0, seg.position.z)
+					pr.rotation.y = -atan(host.course.slope_at(d))
 		if seg.has_meta("hills"):
 			var hills: Array = seg.get_meta("hills")
 			var sf: float = host.distance + d + SEG_LEN * 0.5 + 0.3   # hinterer (ferner) Rand
@@ -632,4 +710,10 @@ func scroll(dz: float) -> void:
 					vis = false
 				else:
 					t.position.y += hh - 0.3
+			var zf := feature_zone(host.distance + td)
+			if zf.x > 0.0:
+				var st: float = host.distance + td
+				var pad := 30.0 if str(t.get_meta("kind", "")) == "fogbank" else 6.0   # Nebelbänke sind breit
+				if st > zf.y - pad and st < zf.y + zf.z + pad and (zf.x == 2.0 or absf(tbx) < 24.0):
+					vis = false   # Brückenschlucht: kein Boden; Tunnel: im Erdhügel
 			t.visible = vis
