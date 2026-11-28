@@ -298,6 +298,14 @@ func _build_alpine_scenery() -> void:
 				item.position = Vector3(px, 0, fposmod(z + o.y, 196.0) - 196.0)
 				host.add_child(item)
 				scenery.append(item)
+			if rng.randf() < Gfx.ALPINE_FOGBANK_CHANCE:   # Nebelbank im Talgrund
+				var fitem := Gfx.scenery_item(rng, "fogbank")
+				var fpx: float = sd * (ROAD_HALF + rng.randf_range(3.0, 12.0))
+				fitem.set_meta("bx", fpx)
+				fitem.set_meta("kind", "fogbank")
+				fitem.position = Vector3(fpx, 0, fposmod(z + rng.randf_range(-6.0, 6.0), 196.0) - 196.0)
+				host.add_child(fitem)
+				scenery.append(fitem)
 			z -= rng.randf_range(7.0, 17.0) + radius * 0.4
 
 

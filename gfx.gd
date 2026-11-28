@@ -2677,6 +2677,7 @@ static func _rock_mesh(seed_value: int, red: bool = false, snowy: bool = false) 
 const HILL_U := [10.2, 14.0, 19.0, 25.0, 32.0, 40.0, 49.0, 58.0, 68.0, 79.0, 91.0, 104.0, 120.0]
 const HILL_H := [-0.1, 0.8, 2.6, 6.0, 11.0, 18.0, 27.0, 37.0, 47.0, 55.0, 58.0, 48.0, -8.0]
 const ALPINE_HAZE_TOP := 2.0        # Höhe (m, relativ zur Kamera), unter der der Talnebel dichter wird
+const ALPINE_FOGBANK_CHANCE := 0.22   # Wahrscheinlichkeit je Gelände-Gruppe und Seite für eine Nebelbank
 const ALPINE_HAZE_BASE := 0.0025     # Grunddichte des Talnebels
 const ALPINE_HAZE_DENSITY := 0.025  # Zunahme der Nebeldichte je Meter unter der Obergrenze
 const HILL_TREE_LINE := 11.5   # bis zu dieser Hanghöhe (m) wachsen Bäume
@@ -3103,6 +3104,55 @@ static func _shaft_node(rng: RandomNumberGenerator) -> Node3D:
 			bs = Basis(bz, up, -bx)
 		q.basis = bs
 		q.position = up * length * 0.5 + Vector3(0, 0.2, 0)
+		root.add_child(q)
+	return root
+
+
+## Nebelbank (Alpen): ein paar flache, weiche Schwaden knapp über dem Talgrund. Wenige große Flächen mit Rauschtextur;
+## Näherungsblende zum Boden (keine harten Kanten an Gras und Bäumen) und Distanzblende (man fährt hindurch, ohne dass es zuhält).
+static func _fogbank_node(rng: RandomNumberGenerator) -> Node3D:
+	var key := "fogbank_mat_%d_%s" % [tod, str(rain)]
+	if not _cache.has(key):
+		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var u := float(x) / 63.0 * 2.0 - 1.0
+				var v := float(y) / 63.0 * 2.0 - 1.0
+				var r := sqrt(u * u + v * v)
+				var edge := 1.0 - smoothstep(0.20, 0.88, r)
+				var n := 0.5 + 0.25 * sin(u * 5.3 + v * 2.1) + 0.25 * sin(u * 2.7 - v * 6.1 + 1.3)
+				img.set_pixel(x, y, Color(1, 1, 1, clampf(edge * (0.55 + 0.6 * n), 0.0, 1.0)))
+		var col := Color(0.86, 0.91, 0.97)
+		if night:
+			col = Color(0.14, 0.18, 0.30)
+		elif tod == TOD_EVENING:
+			col = Color(0.98, 0.82, 0.72)
+		elif tod == TOD_MORNING:
+			col = Color(0.95, 0.88, 0.86)
+		var sm := StandardMaterial3D.new()
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		sm.albedo_texture = ImageTexture.create_from_image(img)
+		sm.albedo_color = Color(col.r, col.g, col.b, 0.55)
+		sm.disable_fog = true
+		sm.proximity_fade_enabled = true
+		sm.proximity_fade_distance = 1.8
+		sm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		sm.distance_fade_min_distance = 3.0
+		sm.distance_fade_max_distance = 14.0
+		_cache[key] = sm
+	var root := Node3D.new()
+	for k in 3:
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.orientation = PlaneMesh.FACE_Y
+		qm.size = Vector2(rng.randf_range(24.0, 38.0), rng.randf_range(18.0, 28.0))
+		q.mesh = qm
+		q.material_override = _cache[key]
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		q.rotation.y = rng.randf_range(-0.5, 0.5) + (0.0 if k == 0 else rng.randf_range(-0.3, 0.3))
+		q.position = Vector3(rng.randf_range(-6.0, 6.0), 0.9 + float(k) * 0.9, rng.randf_range(-6.0, 6.0))
 		root.add_child(q)
 	return root
 
@@ -4086,6 +4136,8 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 	(tree_mat as StandardMaterial3D).vertex_color_use_as_albedo = true
 	if force == "shaft":
 		return _shaft_node(rng)
+	if force == "fogbank":
+		return _fogbank_node(rng)
 	if force == "fern":
 		var frv := _variants("fern", 5)
 		var frmi := MeshInstance3D.new()
