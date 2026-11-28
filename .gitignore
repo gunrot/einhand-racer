@@ -21,3 +21,4 @@ _to_delete/
 # Addon-Demos nur lokal als Vorlage
 road_demos/
 tests/_sim_report.txt
+tests/_bench_report.txt

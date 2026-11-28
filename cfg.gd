@@ -34,7 +34,7 @@ const GAME := [
 	{"k": "push_factor", "g": "Strecke", "t": "Fliehkraft", "min": 0.0, "max": 100.0, "step": 1.0, "d": 35.0, "u": "", "h": "drückt das Auto in Kurven nach außen"},
 	{"k": "hill_amp", "g": "Strecke", "t": "Hügelhöhe", "min": 0.0, "max": 40.0, "step": 0.5, "d": 12.0, "u": " m", "h": "größer = steilere Berge"},
 	{"k": "level_len", "g": "Strecke", "t": "Länge eines Abschnitts", "min": 500.0, "max": 5000.0, "step": 50.0, "d": 1500.0, "u": " m", "h": "danach wird es schwerer"},
-	{"k": "sign_chance", "g": "Strecke", "t": "Schilder-Häufigkeit", "min": 0.0, "max": 1.0, "step": 0.01, "d": 0.20, "u": "", "h": "Chance pro Durchlauf (0,2 ≈ alle 500 m)"},
+	{"k": "sign_chance", "g": "Strecke", "t": "Schilder-Häufigkeit", "min": 0.0, "max": 1.0, "step": 0.01, "d": 0.50, "u": "", "h": "Chance pro Durchlauf (0,5 ≈ alle 200 m)"},
 	# ---- Sprünge und Überschlag
 	{"k": "gravity", "g": "Sprünge", "t": "Schwerkraft", "min": 8.0, "max": 60.0, "step": 0.5, "d": 24.0, "u": "", "h": "größer = kürzere Sprünge"},
 	{"k": "flip_rate", "g": "Sprünge", "t": "Salto-Drehung", "min": 2.0, "max": 20.0, "step": 0.5, "d": 8.0, "u": " rad/s", "h": ""},

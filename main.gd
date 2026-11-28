@@ -338,7 +338,7 @@ func _build_environment() -> void:
 ## Schilder mit Sprüchen: zwei Plätze pro Streckenabschnitt (196 m), abwechselnd links und rechts.
 ## Bei jedem Durchlauf erscheint ein Schild nur mit etwa 20 % Wahrscheinlichkeit und mit neuem Spruch:
 ## im Schnitt steht alle ~500 m eines am Rand.
-var SIGN_CHANCE := 0.20
+var SIGN_CHANCE := 0.50
 
 
 func _build_player() -> void:
