@@ -116,3 +116,19 @@ func test_difficulty_runs_from_d0_to_d1() -> void:
 	assert_almost_eq(Tracks.difficulty(tr, 500.0, 1000.0), 0.5, 0.0001)
 	assert_almost_eq(Tracks.difficulty(tr, 1000.0, 1000.0), 0.75, 0.0001)
 	assert_almost_eq(Tracks.difficulty(tr, 5000.0, 1000.0), 0.75, 0.0001)   # hinter dem Ziel bleibt es dabei
+
+
+func test_alpine_track_has_short_alternating_s_curves() -> void:
+	for tr in Tracks.LIST:
+		if tr["id"] != "alpenpass":
+			continue
+		var flips := 0
+		var last := 0.0
+		for sec in tr["sections"]:
+			assert_lte(float(sec[0]), 400.0, "kurze Abschnitte: Kurven wechseln oft")
+			var c := float(sec[1])
+			if c != 0.0:
+				if last != 0.0 and signf(c) != signf(last):
+					flips += 1
+				last = c
+		assert_gte(flips, 12, "viele Richtungswechsel (S-Kurven)")

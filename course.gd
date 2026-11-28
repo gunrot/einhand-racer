@@ -11,7 +11,7 @@ const ALPS := 4          # Nummer der Alpen-Umgebung (dort stärkere Kurven und 
 const ALPS_RISE_TRACK := 4.5    # Alpenpass: Höhenprofil der Strecke wird so gestreckt (echte Passstraße statt Hügel)
 const ALPS_WAVE := 3.5          # dazu kurze Wellen (m): die Straße geht ständig rauf und runter
 const ALPS_WAVE_K := 0.021
-const ALPS_CURVE_TRACK := 1.5   # und die Kurven etwas enger
+const ALPS_CURVE_TRACK := 1.8   # und die Kurven deutlich enger (S-Kurven im Wechsel alle 350 m)
 
 var curve_amp := 0.0040   # Kurvenstärke (größer = engere Kurven)
 var hill_amp := 12.0      # Höhe der Hügel (größer = steilere Berge)
