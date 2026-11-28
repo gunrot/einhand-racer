@@ -93,7 +93,7 @@ func _build_desert_scenery() -> void:
 			if kinds[0] == "butte":
 				cx = sd * (ROAD_HALF + rng.randf_range(36.0, 70.0))
 			elif kinds[0] == "sign":
-				cx = sd * (ROAD_HALF + 6.6)
+				cx = sd * (ROAD_HALF + 8.4)
 			var placed: Array[Vector2] = []
 			var tries := 0
 			while placed.size() < count and tries < 70:
@@ -132,7 +132,6 @@ func _build_desert_scenery() -> void:
 
 ## Stadt: zwei Häuserzeilen (vorn niedrig, dahinter Hochhäuser), Laternen und Straßenbäume am Rand.
 func _build_city_scenery() -> void:
-	_place_signs()
 	for side in [-1.0, 1.0]:
 		var sd: float = side
 		var z := -rng.randf_range(0.0, 8.0)
@@ -228,7 +227,6 @@ func _build_city_scenery() -> void:
 
 ## Alpen: Fichtengruppen, Almwiesen mit Kühen und Blumen, Hütten, Felswände und Findlinge.
 func _build_alpine_scenery() -> void:
-	_place_signs()
 	for side in [-1.0, 1.0]:
 		var sd: float = side
 		var z := -rng.randf_range(2.0, 10.0)
@@ -264,7 +262,7 @@ func _build_alpine_scenery() -> void:
 			else:
 				kinds = ["sign"]
 				count = 1
-				cx = sd * (ROAD_HALF + 6.6)
+				cx = sd * (ROAD_HALF + 8.4)
 			var placed: Array[Vector2] = []
 			var tries := 0
 			while placed.size() < count and tries < 70:
@@ -331,7 +329,7 @@ func _build_snow_scenery() -> void:
 			var near := rng.randf() < 0.75
 			var cx: float = sd * (rng.randf_range(ROAD_HALF + 7.0, ROAD_HALF + 13.0) if near else rng.randf_range(ROAD_HALF + 16.0, ROAD_HALF + 34.0))
 			if kinds[0] == "sign":
-				cx = sd * (ROAD_HALF + 6.6)
+				cx = sd * (ROAD_HALF + 8.4)
 			var placed: Array[Vector2] = []
 			var tries := 0
 			while placed.size() < count and tries < 70:
@@ -372,7 +370,7 @@ func _build_snow_scenery() -> void:
 func _near_sign(px: float, pz: float) -> bool:
 	for sp in sign_spots:
 		var dz := absf(fposmod(pz - sp.y + 98.0, 196.0) - 98.0)
-		if absf(px - sp.x) < 6.5 and dz < 6.0:
+		if absf(px - sp.x) < 8.0 and dz < 7.0:
 			return true
 	return false
 
@@ -392,7 +390,7 @@ func _place_signs() -> void:
 	var side := -1.0 if rng.randf() < 0.5 else 1.0
 	for i in 2:
 		var pz: float = -(45.0 + float(i) * 100.0 + rng.randf_range(-10.0, 10.0))
-		var px: float = side * (ROAD_HALF + 6.6)
+		var px: float = side * (ROAD_HALF + 8.4)   # die großen Schilder stehen weiter außen, sonst ragen sie in die Fahrbahn
 		scenery.append(_make_sign(px, Vector3(px, 0, fposmod(pz, 196.0) - 196.0), i == 0))
 		sign_spots.append(Vector2(px, pz))
 		side = -side
@@ -464,7 +462,7 @@ func _build_scenery_items() -> void:
 			var near := rng.randf() < 0.8
 			var cx: float = sd * (rng.randf_range(ROAD_HALF + 7.0, ROAD_HALF + 13.0) if near else rng.randf_range(ROAD_HALF + 16.0, ROAD_HALF + 34.0))
 			if kinds[0] == "sign":
-				cx = sd * (ROAD_HALF + 6.6)
+				cx = sd * (ROAD_HALF + 8.4)
 			var placed: Array[Vector2] = []
 			var tries := 0
 			while placed.size() < count and tries < 70:

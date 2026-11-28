@@ -2710,8 +2710,10 @@ static func _hill_mesh(side: float, idx: int, l: float) -> ArrayMesh:
 			else:
 				var band := 0.80 + 0.30 * float(int(hh / 5.0) % 2)
 				c = Color(0.115, 0.10, 0.085) * band
-				if i >= 9 and hh > 40.0:
-					c = Color(0.50, 0.53, 0.60).lerp(c, 0.25 if (j + i) % 2 == 0 else 0.0)
+				# Schnee ab etwa 24 m: auf Rippen und Graten früher, in Rinnen später, dazu eine unregelmäßige Schneegrenze
+				var sn := float((int(hash(Vector2i(i * 3 + 1, j + idx * 11))) & 255)) / 255.0
+				var snow_k := clampf((hh - 24.0 + (sn - 0.5) * 14.0 + rib * 5.0) / 10.0, 0.0, 1.0)
+				c = c.lerp(Color(0.64, 0.67, 0.74), snow_k * 0.95)
 			var shade := 1.0 + 0.30 * clampf(rib, -1.0, 1.0)   # Rippen heller, Rinnen dunkler
 			crow.append(Color(c.r * jit * shade, c.g * jit * shade, c.b * jit * shade, 1.0))
 		pts.append(row)
@@ -3264,7 +3266,7 @@ static func _sign_node(rng: RandomNumberGenerator) -> Node3D:
 		t2.position = Vector3(0, by, sd2)
 		t2.rotation.y = 0.0 if sd2 > 0.0 else PI
 		sn.add_child(t2)
-	sn.scale = Vector3.ONE * 1.5
+	sn.scale = Vector3.ONE * 2.0   # große Schilder, auch bei hohem Tempo lesbar
 	sn.rotation.y = rng.randf_range(-0.30, 0.10)
 	return sn
 
