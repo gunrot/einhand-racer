@@ -1382,6 +1382,9 @@ static func build_sky_and_light(parent: Node3D) -> void:
 		env.fog_light_color = Color(0.72, 0.82, 0.94)
 		env.fog_density = 0.0032
 		env.fog_sky_affect = 0.3
+		# Talnebel: Senken (alles unterhalb von ALPINE_HAZE_TOP) liegen im dichteren Dunst, Kuppen ragen heraus
+		env.fog_height = ALPINE_HAZE_TOP
+		env.fog_height_density = ALPINE_HAZE_DENSITY
 	if night:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = Color(0.22, 0.28, 0.52)
@@ -1479,7 +1482,21 @@ static func _build_sky3d(parent: Node3D) -> bool:
 	s.environment.adjustment_enabled = true
 	s.environment.adjustment_contrast = 1.12
 	s.environment.adjustment_saturation = 0.95
+	if biome == 4:
+		_alpine_valley_haze(s.environment)
 	return true
+
+
+## Talnebel für die Alpen: Godots Höhennebel auf der Sky3D-Umgebung. Senken (unter ALPINE_HAZE_TOP) liegen im
+## dichteren Dunst, Kuppen ragen heraus. Kostet kaum etwas (Nebel wird im Objekt-Shader mitgerechnet).
+static func _alpine_valley_haze(env: Environment) -> void:
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_light_color = Color(0.78, 0.85, 0.94)
+	env.fog_density = ALPINE_HAZE_BASE
+	env.fog_sky_affect = 0.0
+	env.fog_height = ALPINE_HAZE_TOP
+	env.fog_height_density = ALPINE_HAZE_DENSITY
 
 
 ## Bodenfarbe unter dem Horizont passend zur Umgebung. Sky3D nutzt sie auch als Umgebungslicht von unten
@@ -2659,6 +2676,9 @@ static func _rock_mesh(seed_value: int, red: bool = false, snowy: bool = false) 
 ## Querprofil des Talhangs: Abstand von der Straßenmitte (m) und Höhe (m). Sanfter Fuß mit Wiese, dann Geröll, Fels, Schnee.
 const HILL_U := [10.2, 14.0, 19.0, 25.0, 32.0, 40.0, 49.0, 58.0, 68.0, 79.0, 91.0, 104.0, 120.0]
 const HILL_H := [-0.1, 0.8, 2.6, 6.0, 11.0, 18.0, 27.0, 37.0, 47.0, 55.0, 58.0, 48.0, -8.0]
+const ALPINE_HAZE_TOP := 2.0        # Höhe (m, relativ zur Kamera), unter der der Talnebel dichter wird
+const ALPINE_HAZE_BASE := 0.0025     # Grunddichte des Talnebels
+const ALPINE_HAZE_DENSITY := 0.025  # Zunahme der Nebeldichte je Meter unter der Obergrenze
 const HILL_TREE_LINE := 11.5   # bis zu dieser Hanghöhe (m) wachsen Bäume
 
 

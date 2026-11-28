@@ -130,3 +130,14 @@ func test_desert_slab_lies_behind_the_roadside_and_inside_its_length() -> void:
 	assert_lt(bb.end.x, Gfx.DSLAB_FAR.y + 12.0, "nicht weiter als die Kulisse reicht")
 	assert_gt(bb.position.z, -Gfx.SLAB_LEN * 0.5 - 6.0)
 	assert_lt(bb.end.z, Gfx.SLAB_LEN * 0.5 + 6.0)
+
+
+func test_alpine_valley_haze_sets_height_fog() -> void:
+	var env := Environment.new()
+	Gfx._alpine_valley_haze(env)
+	assert_true(env.fog_enabled, "Talnebel ist an")
+	assert_almost_eq(env.fog_height, Gfx.ALPINE_HAZE_TOP, 0.0001)
+	assert_almost_eq(env.fog_height_density, Gfx.ALPINE_HAZE_DENSITY, 0.0001)
+	assert_eq(env.fog_sky_affect, 0.0, "der Himmel bleibt klar")
+	assert_lt(env.fog_density, 0.01, "Grunddichte bleibt dünn, sonst verschwindet die Fernsicht")
+	assert_gt(env.fog_height_density, 0.0, "Senken sind dichter als Kuppen")
