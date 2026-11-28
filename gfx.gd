@@ -2016,13 +2016,14 @@ static func _feature_finish(n: Node3D) -> Node3D:
 
 
 ## Fels mit echter Textur (dreiseitig projiziert, braucht keine UV-Koordinaten). tile = Kantenlänge einer Kachel in m.
-static func _rock_mat(key: String, tint: Color, tile: float) -> StandardMaterial3D:
+static func _rock_mat(key: String, tint: Color, tile: float, vertex_colors: bool = false) -> StandardMaterial3D:
 	var k := "rockmat_%s_%d" % [key, int(tile * 10.0)]
 	if _cache.has(k):
 		return _cache[k]
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load("res://textures/alp_rock_color.jpg")
 	m.albedo_color = tint
+	m.vertex_color_use_as_albedo = vertex_colors   # Farbe der Vertices mal Textur
 	m.normal_enabled = true
 	m.normal_texture = load("res://textures/alp_rock_normal.jpg")
 	m.normal_scale = 1.0
@@ -4282,7 +4283,8 @@ static func _alpine_item(rng: RandomNumberGenerator, force: String) -> Node3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = v[rng.randi() % v.size()]
 	if mi.mesh.surface_get_material(0) == null:
-		mi.material_override = tree_mat
+		# Vertexfarbe mal Felstextur: Wände (Netz etwa 20 m breit) mit 5-m-Kachel, Brocken (Netz etwa 2 m, später stark gestreckt) mit 1,5-m-Kachel
+		mi.material_override = _rock_mat("wallvc", Color(2.6, 2.6, 2.6), 5.0, true) if force == "wall" else _rock_mat("rockvc", Color(2.6, 2.6, 2.6), 1.5, true)
 	if force == "wall":
 		mi.scale = Vector3(rng.randf_range(0.9, 1.25), rng.randf_range(0.8, 1.35), rng.randf_range(0.9, 1.3))
 		return mi

@@ -98,3 +98,20 @@ func test_hill_material_has_the_rock_texture() -> void:
 	assert_not_null(m.get_shader_parameter("rock_tex"), "Hang-Shader bekommt die Fels-Textur")
 	for h in hills:
 		(h as Node).free()
+
+
+func test_cliffs_and_rocks_get_the_textured_rock_material() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var old_biome: int = Gfx.biome
+	Gfx.biome = 4
+	for kind in ["wall", "scree"]:
+		var item := Gfx.scenery_item(rng, kind)
+		var mi := item as MeshInstance3D
+		assert_not_null(mi, kind)
+		var m := mi.material_override as StandardMaterial3D
+		assert_not_null(m, "%s: Fels-Material" % kind)
+		assert_not_null(m.albedo_texture, "%s: Textur" % kind)
+		assert_true(m.vertex_color_use_as_albedo, "%s: Vertexfarbe bleibt" % kind)
+		item.free()
+	Gfx.biome = old_biome
