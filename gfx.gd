@@ -922,7 +922,7 @@ static func build_car(kind: int, color: Color, _stripes: bool = false, style: in
 static var warmed := {}   # Kombinationen, die in dieser Sitzung schon einmal angewärmt wurden (siehe main.gd)
 
 
-## Zeichnet jede Fahrzeugart (und den Geist-Lack) einmal winzig vor der Kamera, solange der Rennstart noch hinter dem
+## Zeichnet jede Fahrzeugart (und den Geist-Lack), alle Goodies und eine Rampe einmal winzig vor der Kamera, solange der Rennstart noch hinter dem
 ## schwarzen Bild läuft: so werden die Pipelines jetzt übersetzt und nicht erst, wenn das erste Auto erscheint.
 static func warmup_cars(cam: Node3D) -> void:
 	var holder := Node3D.new()
@@ -941,6 +941,16 @@ static func warmup_cars(cam: Node3D) -> void:
 						if m != null and m.has_meta("ghost"):
 							mi.set_surface_override_material(k, m.get_meta("ghost"))
 		holder.add_child(car)
+	# Goodies und Rampe: sonst ruckelt das Bild beim ersten Erscheinen (nach ca. 3 s und ca. 7 s)
+	for gt in 11:
+		var goodie := build_goodie(gt)
+		goodie.scale *= 0.02
+		goodie.position = Vector3((float(gt) - 5.0) * 0.06, 0.12, 0.0)
+		holder.add_child(goodie)
+	var ramp := build_ramp(2.3, 6.0, 1.6)
+	ramp.scale *= 0.02
+	ramp.position = Vector3(0.0, -0.12, 0.0)
+	holder.add_child(ramp)
 	cam.get_tree().create_timer(1.0).timeout.connect(holder.queue_free)
 
 
@@ -4181,7 +4191,19 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 
 # ---------------------------------------------------------------- Goodies
 ## Schwebende, leuchtende Symbole: Turbo = Pfeil, Schild = Kugel, Reparatur = Kreuz, Münze, x2, Bombe, Magnet.
+static var _goodie_tpl := {}
+static var _ramp_tpl := {}
+
+
+## Goodie einer Art. Die Vorlage wird nur einmal gebaut (das kostet je Art bis zu 40 ms, sichtbar als Ruckler beim ersten
+## Erscheinen und danach bei jedem Spawn); jedes Goodie ist eine Kopie, die Meshes und Materialien mit der Vorlage teilt.
 static func build_goodie(type: int) -> Node3D:
+	if not _goodie_tpl.has(type):
+		_goodie_tpl[type] = _build_goodie_uncached(type)
+	return (_goodie_tpl[type] as Node3D).duplicate() as Node3D
+
+
+static func _build_goodie_uncached(type: int) -> Node3D:
 	var n := Node3D.new()
 	match type:
 		0:   # Turbo (orange): zwei Pfeilspitzen nach vorn
@@ -4346,6 +4368,13 @@ static func build_gate(finish: bool, half_w: float, text: String) -> Node3D:
 # ---------------------------------------------------------------- Rampe
 ## Keil mit Warnstreifen. Lokale Koordinaten: Rampenmitte bei (0, 0, 0), das hohe Ende liegt bei -z.
 static func build_ramp(half_w: float, length: float, height: float) -> Node3D:
+	var key := "%.2f_%.2f_%.2f" % [half_w, length, height]
+	if not _ramp_tpl.has(key):
+		_ramp_tpl[key] = _build_ramp_uncached(half_w, length, height)
+	return (_ramp_tpl[key] as Node3D).duplicate() as Node3D
+
+
+static func _build_ramp_uncached(half_w: float, length: float, height: float) -> Node3D:
 	var n := Node3D.new()
 	var hl := length * 0.5
 	var verts := [

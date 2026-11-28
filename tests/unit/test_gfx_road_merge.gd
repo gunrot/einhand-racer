@@ -160,6 +160,6 @@ func test_warmup_cars_adds_a_temporary_holder() -> void:
 	add_child_autofree(cam)
 	Gfx.warmup_cars(cam)
 	assert_eq(cam.get_child_count(), 1, "ein Halter mit winzigen Autos")
-	assert_eq(cam.get_child(0).get_child_count(), 6, "5 Arten plus Geist-Lack")
+	assert_eq(cam.get_child(0).get_child_count(), 6 + 11 + 1, "5 Arten plus Geist-Lack, 11 Goodie-Arten und eine Rampe")
 	await get_tree().create_timer(1.2).timeout
 	assert_eq(cam.get_child_count(), 0, "der Halter räumt sich selbst wieder auf")
