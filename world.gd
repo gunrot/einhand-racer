@@ -366,6 +366,7 @@ func _build_snow_scenery() -> void:
 				host.add_child(item)
 				scenery.append(item)
 			z -= rng.randf_range(5.0, 11.0) + radius * 0.4
+	_build_forest_backdrop()   # auch im Schnee: Kulisse aus verschneiten Fichten in der Tiefe
 
 
 func _near_sign(px: float, pz: float) -> bool:
@@ -532,7 +533,7 @@ func _build_forest_backdrop() -> void:
 		var sd: float = side
 		for k in 8:
 			var item := MeshInstance3D.new()
-			item.mesh = Gfx.forest_slab_mesh(1000 + rng.randi() % 6, dens)
+			item.mesh = Gfx.forest_slab_mesh(1000 + rng.randi() % 6, dens, Gfx.biome == 2)
 			item.scale.x = sd   # linke Seite gespiegelt
 			item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			item.set_meta("bx", 0.0)

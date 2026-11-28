@@ -2322,7 +2322,7 @@ static func _pine_mesh(seed_value: int, tall: bool = false, snowy: bool = false,
 
 ## Winzige Nadelbaum-Silhouette für den fernen Wald: 4 Astkränze mit je 4 Karten, kein Stamm (etwa 40 Dreiecke).
 ## Höhe und Breite wie bei _pine_mesh mit demselben Startwert.
-static func _pine_far_mesh(seed_value: int, tall: bool = false) -> ArrayMesh:
+static func _pine_far_mesh(seed_value: int, tall: bool = false, snowy: bool = false) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var cards := CardMB.new()
@@ -2345,13 +2345,17 @@ static func _pine_far_mesh(seed_value: int, tall: bool = false) -> ArrayMesh:
 			var fwd := (dir + Vector3(0, -droop, 0)).normalized()
 			var side := Vector3.UP.cross(fwd).normalized()
 			var tint := Color(0.40, 0.55, 0.36) * shade * (0.85 + 0.3 * f)
+			if snowy:   # verschneit: dunkles Grün mit viel Schneeanteil, wie die Nahversion
+				tint = Color(0.14, 0.28, 0.20).lerp(Color(0.97, 0.98, 1.0), 0.65 if sky3d else 0.45) * (shade / 0.8) * (0.9 + 0.2 * f)
 			tint.a = 1.0
 			cards.add_card(Vector3(0, y0, 0) + dir * 0.12 + fwd * len * 0.5, side * (1.1 + 0.4 * (1.0 - f)), fwd * len * 0.5, crown, 0.4, tint)
 	var tip := Color(0.50, 0.65, 0.42) * shade
+	if snowy:
+		tip = Color(0.84, 0.90, 0.95)
 	tip.a = 1.0
 	cards.add_card(Vector3(0, h * 0.9, 0), Vector3(0.35, 0, 0), Vector3(0, h * 0.12, 0), crown, 0.4, tip)
 	var m := ArrayMesh.new()
-	cards.add_to(m, _foliage_mat("frond"))
+	cards.add_to(m, _foliage_mat("frond_snow" if snowy else "frond"))
 	return m
 
 
@@ -2417,15 +2421,15 @@ static func _merge_meshes(parts: Array) -> ArrayMesh:
 ## Bäumen zu einem einzigen Mesh verschmolzen. x läuft von der Straßenmitte nach rechts (links wird gespiegelt).
 ## Nah (SLAB_NEAR) stehen grobe Nadel- und Laubbäume, dahinter (SLAB_FAR) nur noch winzige Nadelbaum-Silhouetten.
 ## density (0..1) lichtet den Wald aus (Einstellung "Bewuchsdichte").
-static func forest_slab_mesh(seed_value: int, density: float = 1.0) -> ArrayMesh:
-	var key := "slab_%d_%d" % [seed_value, int(density * 100.0)]
+static func forest_slab_mesh(seed_value: int, density: float = 1.0, snowy: bool = false) -> ArrayMesh:
+	var key := "slab_%d_%d%s" % [seed_value, int(density * 100.0), "s" if snowy else ""]
 	if _cache.has(key):
 		return _cache[key]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	var pines := _variants("pine_lod", PINE_VARIANTS)
-	var leafs := _variants("leaf_lod", LEAF_VARIANTS)
-	var fars := _variants("pine_far", PINE_VARIANTS)
+	var pines := _variants("spine_lod", SNOW_PINE_VARIANTS) if snowy else _variants("pine_lod", PINE_VARIANTS)
+	var leafs := _variants("leaf_lod", LEAF_VARIANTS)   # im Schnee nicht benutzt
+	var fars := _variants("spine_far", SNOW_PINE_VARIANTS) if snowy else _variants("pine_far", PINE_VARIANTS)
 	var parts := []
 	for band in 2:
 		var range_x: Vector2 = SLAB_NEAR if band == 0 else SLAB_FAR
@@ -2447,7 +2451,7 @@ static func forest_slab_mesh(seed_value: int, density: float = 1.0) -> ArrayMesh
 				var mesh: Mesh
 				if band == 1:
 					mesh = fars[pick % fars.size()]
-				elif roll < 0.3:
+				elif roll < 0.3 and not snowy:
 					mesh = leafs[pick % leafs.size()]
 				else:
 					mesh = pines[pick % pines.size()]
@@ -2818,12 +2822,14 @@ static func _cactus_mesh(seed_value: int) -> ArrayMesh:
 
 
 ## Dornbusch: dürre Zweige und ein paar trockene Blattkarten.
-static func _dry_bush_mesh(seed_value: int) -> ArrayMesh:
+static func _dry_bush_mesh(seed_value: int, snowy: bool = false) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var mb := MB.new()
 	var cards := CardMB.new()
 	var base := Color(0.60, 0.48, 0.28).lerp(Color(0.72, 0.60, 0.34), rng.randf())
+	if snowy:   # kahle, dunkle Zweige statt sandfarbener
+		base = Color(0.34, 0.28, 0.25).lerp(Color(0.42, 0.35, 0.31), rng.randf())
 	for i in 18:
 		var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.2, 1.0), rng.randf_range(-1, 1)).normalized()
 		var len := rng.randf_range(0.55, 1.05)
@@ -2835,10 +2841,14 @@ static func _dry_bush_mesh(seed_value: int) -> ArrayMesh:
 		var half := rng.randf_range(0.25, 0.4)
 		var v := rng.randf_range(0.8, 1.1)
 		var c := Color(0.95 * v, 0.80 * v, 0.50 * v, 1.0)
+		if snowy:   # Schneehauben statt Laub: weißlich, nur etwa die Hälfte der Karten
+			if k % 2 == 1:
+				continue
+			c = Color(0.92 * v, 0.95 * v, 1.0, 1.0)
 		cards.add_card(off + Vector3(0, 0.2, 0), b.x * half, b.y * half, crown, 0.5, c)
 	var m := mb.build()
 	m.surface_set_material(0, _wood_mat())
-	cards.add_to(m, _foliage_mat("leaf"))
+	cards.add_to(m, _foliage_mat("frond_snow" if snowy else "leaf"))
 	return m
 
 
@@ -3024,6 +3034,10 @@ static func _variants(kind: String, count: int) -> Array:
 				arr.append(_pine_mesh(100 + i * 17, i % 2 == 0, false, true))
 			"spine":
 				arr.append(_pine_mesh(150 + i * 17, i % 2 == 0, true))
+			"spine_lod":
+				arr.append(_pine_mesh(150 + i * 17, i % 2 == 0, true, true))
+			"spine_far":
+				arr.append(_pine_far_mesh(150 + i * 17, i % 2 == 0, true))
 			"cliff":
 				arr.append(_cliff_mesh(700 + i * 13))
 			"srock":
@@ -3054,6 +3068,8 @@ static func _variants(kind: String, count: int) -> Array:
 				arr.append(_cactus_mesh(700 + i * 9))
 			"drybush":
 				arr.append(_dry_bush_mesh(800 + i * 7))
+			"sbush":
+				arr.append(_dry_bush_mesh(800 + i * 7, true))
 			"deadtree":
 				arr.append(_dead_tree_mesh(900 + i * 11))
 			"butte":
@@ -3197,20 +3213,33 @@ static func _snow_item(rng: RandomNumberGenerator, force: String, tree_mat: Mate
 			sk = "spine"
 		"rock":
 			sk = "srock"
-		"bush":
-			sk = "drybush"
+		"bush", "drybush":
+			sk = "sbush"   # kahler Busch mit Schneehauben (der Wüsten-Dornbusch wäre im Schnee grün)
 	if sk == "":
 		var r := rng.randf()
-		sk = "spine" if r < 0.62 else ("srock" if r < 0.78 else ("drybush" if r < 0.92 else "deadtree"))
-	var v := _variants(sk, 6 if sk == "spine" else 4)
+		sk = "spine" if r < 0.62 else ("srock" if r < 0.78 else ("sbush" if r < 0.92 else "deadtree"))
+	var v := _variants(sk, SNOW_PINE_VARIANTS if sk == "spine" else 4)
 	var mi := MeshInstance3D.new()
-	mi.mesh = v[rng.randi() % v.size()]
+	var spick := rng.randi() % v.size()
+	mi.mesh = v[spick]
 	if mi.mesh.surface_get_material(0) == null:
 		mi.material_override = tree_mat
+	if sk == "spine":   # nah die volle Fichte, weiter weg die grobe Version (wie im Wald)
+		mi.visibility_range_end = PINE_LOD_DIST
+		mi.visibility_range_end_margin = LOD_FADE
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		var far := MeshInstance3D.new()
+		far.mesh = _variants("spine_lod", SNOW_PINE_VARIANTS)[spick]
+		far.visibility_range_begin = PINE_LOD_DIST
+		far.visibility_range_begin_margin = LOD_FADE
+		far.visibility_range_end = RING_FADE_END
+		far.visibility_range_end_margin = RING_FADE_LEN
+		far.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		mi.add_child(far)
 	var sc := rng.randf_range(0.85, 1.5)
 	if sk == "srock":
 		sc = rng.randf_range(0.6, 1.7)
-	elif sk == "drybush":
+	elif sk == "sbush":
 		sc = rng.randf_range(0.8, 1.2)
 	mi.scale = Vector3.ONE * sc
 	mi.rotation.y = rng.randf() * TAU
@@ -3951,6 +3980,7 @@ static func _alpine_item(rng: RandomNumberGenerator, force: String) -> Node3D:
 ## Entfernung (m), ab der Kiefern durch ihre grobe Fernversion ersetzt werden, und Sichtgrenze fürs Kleinzeug
 ## (Farne, Blumen, Pilze, Büsche): dahinter ist es auf dem Bild nur ein paar Pixel groß.
 const PINE_LOD_DIST := 70.0
+const SNOW_PINE_VARIANTS := 6   # Zahl der verschneiten Fichten (Nah-, LOD- und Fernversion)
 const LOD_FADE := 10.0   # Überblendzone (m) zwischen Nah- und Fernversion
 const RING_FADE_END := 170.0   # ab hier blenden Bäume am fernen Ende des Szenerie-Rings aus ...
 const RING_FADE_LEN := 26.0   # ... und sind bei 196 m (Umsetzpunkt) unsichtbar

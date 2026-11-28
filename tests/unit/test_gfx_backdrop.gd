@@ -59,3 +59,56 @@ func test_forest_density_thins_the_slab_out() -> void:
 	var full := Gfx.forest_slab_mesh(1002, 1.0)
 	var thin := Gfx.forest_slab_mesh(1002, 0.5)
 	assert_lt(_verts(thin), int(_verts(full) * 0.8))
+
+
+func test_snowy_far_pine_is_snow_material_and_as_small_as_the_green_one() -> void:
+	for i in 3:
+		var snow: ArrayMesh = Gfx._pine_far_mesh(150 + i * 17, i % 2 == 0, true)
+		var green: ArrayMesh = Gfx._pine_far_mesh(150 + i * 17, i % 2 == 0)
+		assert_eq(_verts(snow), _verts(green), "gleiche Form")
+		assert_ne(snow.surface_get_material(0), green.surface_get_material(0), "verschneites Nadelmaterial")
+		assert_eq(snow.get_aabb().size.y, green.get_aabb().size.y)
+
+
+func test_snow_slab_is_built_from_snowy_pines_only() -> void:
+	var snow := Gfx.forest_slab_mesh(1000, 1.0, true)
+	var green := Gfx.forest_slab_mesh(1000, 1.0, false)
+	assert_ne(snow, green, "eigenes Mesh für den Schnee")
+	assert_gt(snow.get_surface_count(), 0)
+	assert_lte(snow.get_surface_count(), 3, "wenige Materialien: wenige Zeichenaufrufe")
+	var tris := 0
+	for i in snow.get_surface_count():
+		tris += snow.surface_get_array_index_len(i) / 3
+	assert_lt(tris, 9000, "Dreiecksbudget wie im Wald")
+
+
+func test_snow_pine_items_have_a_far_version_and_fade() -> void:
+	var old := Gfx.biome
+	Gfx.biome = 2
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var item := Gfx.scenery_item(rng, "pine")
+	autofree(item)
+	Gfx.biome = old
+	assert_eq((item as GeometryInstance3D).visibility_range_end, Gfx.PINE_LOD_DIST)
+	assert_eq(item.get_child_count(), 1)
+	var far := item.get_child(0) as MeshInstance3D
+	assert_eq(far.visibility_range_begin, Gfx.PINE_LOD_DIST)
+	assert_eq(far.visibility_range_end, Gfx.RING_FADE_END)
+	assert_lt(_verts(far.mesh), _verts((item as MeshInstance3D).mesh), "Fernversion ist gröber")
+
+
+func test_snow_bush_is_bare_with_snow_caps_not_green_leaves() -> void:
+	var dry: ArrayMesh = Gfx._dry_bush_mesh(800)
+	var snow: ArrayMesh = Gfx._dry_bush_mesh(800, true)
+	assert_eq(snow.get_surface_count(), dry.get_surface_count())
+	assert_ne(snow.surface_get_material(1), dry.surface_get_material(1), "Schneehauben statt Laub")
+	assert_lt(snow.surface_get_array_len(1), dry.surface_get_array_len(1), "weniger Karten")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var old := Gfx.biome
+	Gfx.biome = 2
+	var item := Gfx.scenery_item(rng, "drybush") as MeshInstance3D
+	autofree(item)
+	Gfx.biome = old
+	assert_eq(item.mesh.surface_get_material(1), snow.surface_get_material(1), "im Schnee wird der kahle Busch gesetzt")
