@@ -58,3 +58,20 @@ func test_engine_db_offset_and_gas_boost() -> void:
 	var gas := AudioMixer.engine_params(0.5, 1.0, 0.0)
 	assert_almost_eq(loud["lo_db"] - base["lo_db"], 6.0, 0.0001)
 	assert_almost_eq(gas["hi_db"] - base["hi_db"], 2.0, 0.0001)
+
+
+func test_cached_builds_a_sound_only_once() -> void:
+	var counter := [0]
+	var make := func() -> AudioStream:
+		counter[0] += 1
+		return AudioStreamWAV.new()
+	var a: AudioStream = AudioMixer.cached("test_once_%d" % get_instance_id(), make)
+	var b: AudioStream = AudioMixer.cached("test_once_%d" % get_instance_id(), make)
+	assert_same(a, b, "zweiter Aufruf liefert dieselbe Ressource")
+	assert_eq(counter[0], 1, "nur einmal erzeugt")
+
+
+func test_cached_keeps_different_keys_apart() -> void:
+	var a: AudioStream = AudioMixer.cached("test_k1_%d" % get_instance_id(), func() -> AudioStream: return AudioStreamWAV.new())
+	var b: AudioStream = AudioMixer.cached("test_k2_%d" % get_instance_id(), func() -> AudioStream: return AudioStreamWAV.new())
+	assert_not_same(a, b)

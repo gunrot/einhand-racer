@@ -47,28 +47,43 @@ static func engine_params(n: float, gas: float, eng_db: float) -> Dictionary:
 	}
 
 
+## Fertige Klänge: werden einmal synthetisiert und bei jedem weiteren Start wiederverwendet (das Erzeugen dauerte
+## gemessen etwa 1,1 s pro Start, mehr als der ganze übrige Szenenaufbau). Streams sind unveränderliche Ressourcen,
+## jeder Player spielt seine eigene Wiedergabe davon.
+static var _snd := {}
+
+
+static func cached(key: String, make: Callable) -> AudioStream:
+	if not _snd.has(key):
+		_snd[key] = make.call()
+	return _snd[key]
+
+
 func setup(h) -> void:
 	host = h
 	sfx = {
-		"crash": Sfx.crash(), "bump": Sfx.bump(), "explosion": Sfx.explosion(),
-		"turbo": Sfx.pickup_turbo(), "shield": Sfx.pickup_shield(), "repair": Sfx.pickup_repair(),
-		"tick": Sfx.tick(), "alarm": Sfx.alarm(),
-		"launch": Sfx.launch(), "land": Sfx.land(), "salto": Sfx.salto(), "siren": Sfx.siren(),
+		"crash": cached("crash", Callable(Sfx, "crash")), "bump": cached("bump", Callable(Sfx, "bump")),
+		"explosion": cached("explosion", Callable(Sfx, "explosion")),
+		"turbo": cached("turbo", Callable(Sfx, "pickup_turbo")), "shield": cached("shield", Callable(Sfx, "pickup_shield")),
+		"repair": cached("repair", Callable(Sfx, "pickup_repair")),
+		"tick": cached("tick", Callable(Sfx, "tick")), "alarm": cached("alarm", Callable(Sfx, "alarm")),
+		"launch": cached("launch", Callable(Sfx, "launch")), "land": cached("land", Callable(Sfx, "land")),
+		"salto": cached("salto", Callable(Sfx, "salto")), "siren": cached("siren", Callable(Sfx, "siren")),
 	}
 	for i in 8:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		sfx_pool.append(p)
 	eng_db = Cfg.f("engine_db")
-	eng_lo = _loop_player(Sfx.engine(800, 14, 0.15, 55), -12.0)
-	eng_hi = _loop_player(Sfx.engine(400, 18, 0.35, 110), -80.0)
-	wind_p = _loop_player(Sfx.wind(), -80.0)
-	skid_p = _loop_player(Sfx.skid(), -80.0)
-	turbo_p = _loop_player(Sfx.turbo_loop(), -80.0)
+	eng_lo = _loop_player(cached("eng_lo", Callable(Sfx, "engine").bind(800, 14, 0.15, 55)), -12.0)
+	eng_hi = _loop_player(cached("eng_hi", Callable(Sfx, "engine").bind(400, 18, 0.35, 110)), -80.0)
+	wind_p = _loop_player(cached("wind", Callable(Sfx, "wind")), -80.0)
+	skid_p = _loop_player(cached("skid", Callable(Sfx, "skid")), -80.0)
+	turbo_p = _loop_player(cached("turbo_loop", Callable(Sfx, "turbo_loop")), -80.0)
 	if Gfx.rain:
-		sfx["thunder"] = Sfx.thunder()
-		rain_p = _loop_player(Sfx.rain_loop(), -14.0)
-	music_p = _loop_player(Sfx.music(), Cfg.f("music_db"))
+		sfx["thunder"] = cached("thunder", Callable(Sfx, "thunder"))
+		rain_p = _loop_player(cached("rain_loop", Callable(Sfx, "rain_loop")), -14.0)
+	music_p = _loop_player(cached("music", Callable(Sfx, "music")), Cfg.f("music_db"))
 	music_p.stream_paused = not Cfg.b("music_on")
 
 
