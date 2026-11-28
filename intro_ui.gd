@@ -6,6 +6,7 @@ extends Control
 var age := 0.0
 var fade := 1.0
 var endless := true
+var head_start := 0.0   # Vorsprung (s) für den Steuerhinweis: war er schon hinter dem schwarzen Bild zu sehen, steht er sofort voll da
 
 const OUTLINE := Color(0.25, 0.05, 0.02)
 const GOLD := Color(1.0, 0.86, 0.35)
@@ -87,7 +88,7 @@ func _draw() -> void:
 		draw_string(f, pos, "LOS!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(gold, la))
 
 	# Steuerung — erscheint nach 0,5 s unter dem LOS!, bleibt bis zum Ende stehen
-	var ha := fade * clampf((age - 0.5) / 0.4, 0.0, 1.0)
+	var ha := fade * clampf((age + head_start - 0.5) / 0.4, 0.0, 1.0)
 	if ha <= 0.0:
 		return
 	var y := 300.0 * k

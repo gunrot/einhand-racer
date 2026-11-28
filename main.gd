@@ -35,6 +35,7 @@ var GRAVITY := 24.0         # Schwerkraft bei Sprüngen
 
 const HudLayer := preload("res://hud_layer.gd")
 const Cfg := preload("res://cfg.gd")
+const IntroUI := preload("res://intro_ui.gd")
 const ConfigUI := preload("res://config_ui.gd")
 const Gfx := preload("res://gfx.gd")
 const AudioMixer := preload("res://audio_mixer.gd")
@@ -523,6 +524,15 @@ func _begin_warmup(min_t: float, need: int) -> void:
 	_cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cl.add_child(_cover)
+	# Die Wartezeit nutzen: der Steuerhinweis steht schon auf dem schwarzen Bild (ohne LOS!). Beim Aufblenden liegt der
+	# gleiche Hinweis im HUD darunter (head_start), der Wechsel ist nicht zu sehen.
+	var hint := IntroUI.new()
+	cl.add_child(hint)
+	hint.visible = true
+	hint.age = 100.0
+	hint.fade = 1.0
+	hint.endless = trk.is_empty()
+	hud.intro_ui.set("head_start", 1.0)
 
 
 ## true, solange das Spiel noch hinter dem schwarzen Bild wartet.
