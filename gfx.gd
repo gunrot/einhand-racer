@@ -1663,9 +1663,11 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 	mtn_mat.set_shader_parameter("night", 1.0 if night else 0.0)
 	mtn_mat.set_shader_parameter("rain", 1.0 if rain else 0.0)
 	mtn_mat.set_shader_parameter("live", 1.0 if sky3d else 0.0)
-	mtn_mat.set_shader_parameter("max_steps", Cfg.i("mtn_steps"))
-	mtn_mat.set_shader_parameter("sh_steps", Cfg.i("mtn_sh_steps"))
-	mtn_mat.set_shader_parameter("step_k", Cfg.f("mtn_step_k"))
+	# Wüste: die großen, hellen Tafelberge kosten viel Bildzeit, grobe Schritte und wenige Schattenschritte sehen dort gleich aus
+	var desert_mtn := biome == 1
+	mtn_mat.set_shader_parameter("max_steps", mini(Cfg.i("mtn_steps"), 56) if desert_mtn else Cfg.i("mtn_steps"))
+	mtn_mat.set_shader_parameter("sh_steps", mini(Cfg.i("mtn_sh_steps"), 6) if desert_mtn else Cfg.i("mtn_sh_steps"))
+	mtn_mat.set_shader_parameter("step_k", maxf(Cfg.f("mtn_step_k"), 1.4) if desert_mtn else Cfg.f("mtn_step_k"))
 	mtn_mat.set_shader_parameter("haze_c", (Vector3(0.06, 0.08, 0.13) if rain else Vector3(0.05, 0.08, 0.18)) if night else (Vector3(0.56, 0.59, 0.63) if rain else (Vector3(0.84, 0.88, 0.94) if biome == 2 else (Vector3(0.70, 0.80, 0.92) if biome == 4 else Vector3(0.78, 0.74, 0.58)))))
 	if dusk_amount() > 0.0 and not night:   # Dunst in Morgen-/Abendfarbe
 		var hz: Vector3 = mtn_mat.get_shader_parameter("haze_c")
