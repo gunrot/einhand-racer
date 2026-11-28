@@ -112,3 +112,21 @@ func test_snow_bush_is_bare_with_snow_caps_not_green_leaves() -> void:
 	autofree(item)
 	Gfx.biome = old
 	assert_eq(item.mesh.surface_get_material(1), snow.surface_get_material(1), "im Schnee wird der kahle Busch gesetzt")
+
+
+func test_desert_slab_has_a_material_on_every_surface_and_stays_in_budget() -> void:
+	var m: ArrayMesh = Gfx.desert_slab_mesh(2000, 1.0)
+	assert_gt(m.get_surface_count(), 0)
+	for i in m.get_surface_count():
+		assert_not_null(m.surface_get_material(i), "Fläche %d braucht ein Material (sonst weiß)" % i)
+	assert_gt(_verts(m), 500, "enthält Objekte")
+	assert_lt(_verts(m) * 16, 600000, "16 Stücke bleiben im Budget")
+
+
+func test_desert_slab_lies_behind_the_roadside_and_inside_its_length() -> void:
+	var m: ArrayMesh = Gfx.desert_slab_mesh(2001, 1.0)
+	var bb := m.get_aabb()
+	assert_gt(bb.position.x, Gfx.DSLAB_NEAR.x - 5.0, "hinter dem Straßenrand")
+	assert_lt(bb.end.x, Gfx.DSLAB_FAR.y + 12.0, "nicht weiter als die Kulisse reicht")
+	assert_gt(bb.position.z, -Gfx.SLAB_LEN * 0.5 - 6.0)
+	assert_lt(bb.end.z, Gfx.SLAB_LEN * 0.5 + 6.0)

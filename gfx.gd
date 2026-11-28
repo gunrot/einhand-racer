@@ -1524,7 +1524,7 @@ float vnoise(vec2 p) {
 }
 
 float terrain(vec2 p, int oct) {
-	float m = alpine > 0.5 ? smoothstep(520.0, 2000.0, length(p)) : smoothstep(900.0, 3300.0, length(p));   // Alpen: Flanken beginnen viel näher
+	float m = (alpine > 0.5 || desert > 0.5) ? smoothstep(520.0, 2000.0, length(p)) : smoothstep(900.0, 3300.0, length(p));   // Alpen: Flanken beginnen viel näher
 	vec2 q = p + vec2(137.0, 311.0);
 	float massif = 0.25 + 0.75 * smoothstep(0.25, 0.75, vnoise(q * 0.0006));
 	float h = 0.0;
@@ -1542,7 +1542,7 @@ float terrain(vec2 p, int oct) {
 	}
 	if (desert > 0.5) {
 		// Tafelberge: Höhe in Stufen mit steilen Kanten
-		float hh = 480.0 * m * massif * h;
+		float hh = 640.0 * m * massif * h;
 		float st = hh / 55.0;
 		hh = (floor(st) + smoothstep(0.55, 1.0, fract(st))) * 55.0;
 		return -6.0 + hh;
@@ -1635,7 +1635,7 @@ void fragment() {
 
 	// Dunst: je weiter weg und je tiefer, desto dichter (Talnebel)
 	col = mix(col, vec3(dot(col, vec3(0.333))) * 0.8, rain * 0.6);
-	float fogamt = 1.0 - exp(-tt * (0.00035 + 0.0022 * exp(-max(alt, 0.0) * 0.012)) * (desert > 0.5 ? 1.5 : 1.0) * (1.0 + rain * 2.5));
+	float fogamt = 1.0 - exp(-tt * (0.00035 + 0.0022 * exp(-max(alt, 0.0) * 0.012)) * (desert > 0.5 ? 0.55 : 1.0) * (1.0 + rain * 2.5));
 	vec3 haze = (night > 0.5 || live > 0.5) ? srgb(haze_c) : (desert > 0.5 ? srgb(vec3(0.90, 0.70, 0.50)) : srgb(haze_c));
 	col = mix(col, haze, clamp(fogamt, 0.0, 1.0));
 
@@ -2458,6 +2458,58 @@ static func forest_slab_mesh(seed_value: int, density: float = 1.0, snowy: bool 
 				var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s)
 				parts.append([mesh, Transform3D(basis, Vector3(px, 0.0, pz))])
 	var m := _merge_meshes(parts)
+	_cache[key] = m
+	return m
+
+
+## Wüste in der Tiefe: hinter dem Straßenrand locker verstreute Kakteen, Dornbüsche und kleine Felsen.
+## Wie der Wald (forest_slab_mesh): ein verschmolzenes Mesh je Stück, SLAB_LEN lang, 8 je Seite.
+static func desert_slab_mesh(seed_value: int, density: float = 1.0) -> ArrayMesh:
+	var key := "dslab_%d_%d" % [seed_value, int(density * 100.0)]
+	if _cache.has(key):
+		return _cache[key]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var cacti := _variants("cactus", 6)
+	var rocks := _variants("drock", 4)
+	var bushes := _variants("drybush", 4)
+	var parts := []
+	# Nur Kleinzeug (Kakteen, Dornbüsche, flache Felsen) und locker gestreut: große Brocken würden am Ringende sichtbar
+	# aufpoppen, weil die verschmolzenen Stücke nicht einzeln ausblenden können. Tafelberge stehen als Einzelobjekte (mit Fade).
+	for band in 2:
+		var range_x: Vector2 = DSLAB_NEAR if band == 0 else DSLAB_FAR
+		var step := 15.0 if band == 0 else 28.0
+		var cols := maxi(1, roundi((range_x.y - range_x.x) / step))
+		var rows := maxi(1, roundi(SLAB_LEN / step))
+		var cw := (range_x.y - range_x.x) / float(cols)
+		var rh := SLAB_LEN / float(rows)
+		for cx in cols:
+			for rz in rows:
+				var px := range_x.x + (float(cx) + 0.5) * cw + rng.randf_range(-0.4, 0.4) * cw
+				var pz := -SLAB_LEN * 0.5 + (float(rz) + 0.5) * rh + rng.randf_range(-0.4, 0.4) * rh
+				var roll := rng.randf()
+				var pick := rng.randi()
+				var s := rng.randf_range(0.9, 1.3)
+				var yaw := rng.randf() * TAU
+				if rng.randf() > density * 0.65:
+					continue
+				var mesh: Mesh
+				if roll < 0.45:
+					mesh = cacti[pick % cacti.size()]
+					s *= 1.25 if band == 1 else 1.0
+				elif roll < 0.75:
+					mesh = bushes[pick % bushes.size()]
+				else:
+					mesh = rocks[pick % rocks.size()]
+					s *= 0.8 if band == 0 else 1.2
+				var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s)
+				parts.append([mesh, Transform3D(basis, Vector3(px, 0.0, pz))])
+	var m := _merge_meshes(parts)
+	var tmat := shared("tree_mat", Color.WHITE, 0.0, 0.88)   # Felsen und Kakteen haben keine eigene Oberfläche: Vertexfarben
+	(tmat as StandardMaterial3D).vertex_color_use_as_albedo = true
+	for si in m.get_surface_count():
+		if m.surface_get_material(si) == null:
+			m.surface_set_material(si, tmat)
 	_cache[key] = m
 	return m
 
@@ -3987,6 +4039,8 @@ const RING_FADE_LEN := 26.0   # ... und sind bei 196 m (Umsetzpunkt) unsichtbar
 const SLAB_LEN := 24.5   # Länge eines Waldstücks; 8 davon ergeben den Szenerie-Ring von 196 m
 const SLAB_NEAR := Vector2(56.0, 100.0)   # Abstand von der Straßenmitte: grobe Bäume
 const SLAB_FAR := Vector2(100.0, 150.0)   # dahinter: nur Silhouetten
+const DSLAB_NEAR := Vector2(48.0, 110.0)   # Wüste: Abstand von der Straßenmitte, Kakteen/Büsche/Felsen
+const DSLAB_FAR := Vector2(110.0, 230.0)   # dahinter: nur noch vereinzelt Kakteen und Felsen
 const PINE_VARIANTS := 10   # Anzahl verschiedener Kiefern, Laubbäume und Birken im Wald
 const LEAF_VARIANTS := 12
 const BIRCH_VARIANTS := 5

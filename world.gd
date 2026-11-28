@@ -426,6 +426,7 @@ func _build_scenery_items() -> void:
 	_place_signs()
 	if Gfx.biome == 1:
 		_build_desert_scenery()
+		_build_forest_backdrop()   # lockere Kulisse aus Kleinzeug in der Tiefe
 		return
 	if Gfx.biome == 2:
 		_build_snow_scenery()
@@ -533,7 +534,7 @@ func _build_forest_backdrop() -> void:
 		var sd: float = side
 		for k in 8:
 			var item := MeshInstance3D.new()
-			item.mesh = Gfx.forest_slab_mesh(1000 + rng.randi() % 6, dens, Gfx.biome == 2)
+			item.mesh = Gfx.desert_slab_mesh(2000 + rng.randi() % 6, dens) if Gfx.biome == 1 else Gfx.forest_slab_mesh(1000 + rng.randi() % 6, dens, Gfx.biome == 2)
 			item.scale.x = sd   # linke Seite gespiegelt
 			item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			item.set_meta("bx", 0.0)
