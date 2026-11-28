@@ -203,3 +203,28 @@ func test_launch_cancels_a_running_crash() -> void:
 	f.start_crash(0.9, 1.0)
 	f.launch(8.0)
 	assert_false(f.crashing())
+
+
+func test_held_gas_at_takeoff_does_not_start_a_salto() -> void:
+	var f := Flight.new()
+	f.launch(9.0)
+	assert_eq(f.filter_flip(-1.0), 0.0, "↑ gehalten seit dem Absprung: kein Salto")
+	assert_eq(f.filter_flip(-1.0), 0.0)
+	assert_eq(f.filter_flip(0.0), 0.0, "losgelassen")
+	assert_eq(f.filter_flip(-1.0), -1.0, "neu gedrückt: jetzt dreht das Auto")
+	assert_eq(f.filter_flip(1.0), 1.0, "auch rückwärts")
+
+
+func test_no_input_at_takeoff_allows_a_salto_right_away() -> void:
+	var f := Flight.new()
+	f.launch(9.0)
+	assert_eq(f.filter_flip(0.0), 0.0)
+	assert_eq(f.filter_flip(1.0), 1.0)
+
+
+func test_every_launch_disarms_the_flip_input_again() -> void:
+	var f := Flight.new()
+	f.launch(9.0)
+	f.filter_flip(0.0)
+	f.launch(9.0)
+	assert_eq(f.filter_flip(-1.0), 0.0, "neuer Absprung mit gehaltener Taste")

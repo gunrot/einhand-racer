@@ -10,6 +10,7 @@ var flip_ang := 0.0     # Drehung um die Querachse (+ = rückwärts, - = vorwär
 var flip_vel := 0.0
 var crash_t := 0.0      # >0: Auto überschlägt sich gerade (harter Aufprall oder schiefe Landung)
 var crash_start := 0.0  # Startwinkel des Überschlags
+var flip_armed := false # Salto-Eingabe zählt erst, nachdem die Taste nach dem Absprung einmal losgelassen war
 
 
 ## Absprung mit der vertikalen Startgeschwindigkeit `vy0`.
@@ -20,12 +21,21 @@ func launch(vy0: float) -> void:
 	flip_ang = 0.0
 	flip_vel = 0.0
 	crash_t = 0.0
+	flip_armed = false
 
 
 ## Wird das Auto in der Luft hochgeschleudert (z. B. Sprung auf ein Gegnerauto).
 func bounce(min_height: float, vy0: float) -> void:
 	height = maxf(height, min_height)
 	vy = vy0
+
+
+## Salto-Eingabe filtern: Wer beim Absprung ↑ (Gas) oder ↓ hält, löst damit keinen ungewollten Salto aus. Erst wenn die
+## Taste (oder der Finger) einmal losgelassen war, dreht die Eingabe das Auto.
+func filter_flip(flip_dir: float) -> float:
+	if flip_dir == 0.0:
+		flip_armed = true
+	return flip_dir if flip_armed else 0.0
 
 
 ## Ein Physikschritt in der Luft. `flip_dir`: -1 vorwärts, +1 rückwärts, 0 keine Eingabe.
