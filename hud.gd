@@ -23,6 +23,8 @@ var pedal := ""
 var turbo_on := false
 var boost := 0.0        # Füllstand der Boost-Leiste (0..1)
 var boost_chain := 0    # laufende Boost-Kette
+var big_text := ""      # großer Schriftzug in der Bildmitte (TAKEDOWN!)
+var big_t := 0.0        # Restzeit des Schriftzugs (s, echte Zeit)
 var cockpit := false       # Cockpit-Ansicht: Streckenleiste oben statt unten, damit sie das Armaturenbrett nicht verdeckt
 var hide_speedo := false   # im Cockpit zeigt das Kombiinstrument das Tempo
 var trick := ""
@@ -66,6 +68,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if big_t > 0.0:   # echte Zeit: der Schriftzug läuft auch in der Takedown-Zeitlupe normal ab
+		big_t = maxf(0.0, big_t - delta / maxf(Engine.time_scale, 0.05))
+		queue_redraw()
 	# Punkte zählen sichtbar hoch
 	_shown_score = move_toward(_shown_score, float(score), maxf(30.0, absf(float(score) - _shown_score) * 8.0) * delta)
 	if _last_health >= 0 and health < _last_health:
@@ -177,6 +182,8 @@ func _draw() -> void:
 		y -= 40 * k
 	if powers.size() > max_powers:
 		UI.text(self, "+%d Effekte" % (powers.size() - max_powers), Vector2(18 * k, y - 12 * k), int(12 * k), UI.TEXT)
+	if big_t > 0.0:
+		_draw_big(k)
 	if event_text != "" or (trick != "" and trick_a > 0.0):
 		var message := event_text if event_text != "" else trick
 		# Scoring feedback belongs in the middle, above the road's vanishing point.
@@ -201,20 +208,51 @@ static func track_route_rect(view: Vector2, k: float, cockpit_view: bool) -> Rec
 			rect.position.y = 120 * k
 	return rect
 
+## Großer Schriftzug: springt groß auf, federt auf Normalgröße zurück und blendet am Ende aus.
+func _draw_big(k: float) -> void:
+	var age := 1.2 - big_t
+	var pop := 1.0 + 0.6 * exp(-age * 9.0)            # Aufspringen
+	var alpha := clampf(big_t / 0.3, 0.0, 1.0)         # Ausblenden
+	var fs := int(58.0 * k * pop)
+	var y := size.y * 0.43 + fs * 0.35
+	var col := Color(1.0, 0.62, 0.15, alpha)
+	UI.text(self, big_text, Vector2(4 * k, y + 4 * k), fs, Color(0, 0, 0, 0.55 * alpha), size.x, HORIZONTAL_ALIGNMENT_CENTER, true)
+	UI.text(self, big_text, Vector2(0, y), fs, col, size.x, HORIZONTAL_ALIGNMENT_CENTER, true)
+
+
 ## Boost-Leiste direkt unter dem Tacho: füllt sich orange, pulsiert kurz vor voll, beim Boost leuchtet sie.
 func _draw_boost(r: Rect2, k: float) -> void:
-	var bar := Rect2(r.position + Vector2(0, r.size.y + 6 * k), Vector2(r.size.x, 9 * k))
-	draw_rect(bar, Color(0.02, 0.03, 0.04, 0.75))
+	var bar := Rect2(r.position + Vector2(0, r.size.y + 6 * k), Vector2(r.size.x, 18 * k))
 	var fill := clampf(boost, 0.0, 1.0)
 	var col := Color(1.0, 0.55, 0.12)
+	var glow := 0.0
 	if turbo_on:
 		fill = 1.0
-		col = Color(1.0, 0.80, 0.30).lerp(Color(1.0, 0.45, 0.10), 0.5 + 0.5 * sin(_t * 18.0))
+		col = Color(1.0, 0.82, 0.32).lerp(Color(1.0, 0.42, 0.08), 0.5 + 0.5 * sin(_t * 18.0))
+		glow = 1.0
 	elif boost > 0.8:
-		col = col.lerp(Color(1.0, 0.92, 0.55), 0.5 + 0.5 * sin(_t * 12.0))
-	draw_rect(Rect2(bar.position + Vector2(2, 2) * k, Vector2((bar.size.x - 4 * k) * fill, bar.size.y - 4 * k)), col)
+		var p := 0.5 + 0.5 * sin(_t * 12.0)
+		col = col.lerp(Color(1.0, 0.92, 0.55), p)
+		glow = 0.5 * p
+	if glow > 0.0:   # Schein um die Leiste
+		draw_rect(bar.grow(4 * k), Color(col, 0.18 * glow))
+	draw_rect(bar, Color(0.02, 0.03, 0.04, 0.80))
+	# schräge Segmente wie bei einer Arcade-Anzeige
+	var inner := Rect2(bar.position + Vector2(3, 3) * k, bar.size - Vector2(6, 6) * k)
+	var segs := 12
+	var sw := inner.size.x / float(segs)
+	for i in segs:
+		var f0 := float(i) / float(segs)
+		if f0 >= fill:
+			break
+		var w := minf(sw, inner.size.x * fill - sw * float(i)) - 2 * k
+		if w <= 1.0:
+			break
+		var x0 := inner.position.x + sw * float(i)
+		var pts := PackedVector2Array([Vector2(x0 + 3 * k, inner.position.y), Vector2(x0 + w + 3 * k, inner.position.y), Vector2(x0 + w, inner.end.y), Vector2(x0, inner.end.y)])
+		draw_colored_polygon(pts, col)
 	var label := "BOOST ×%d" % boost_chain if turbo_on and boost_chain > 1 else "BOOST"
-	UI.text(self, label, bar.position + Vector2(0, bar.size.y + 12 * k), int(10 * k), col if turbo_on else UI.MUTED)
+	UI.text(self, label, bar.position + Vector2(0, bar.size.y + 15 * k), int(13 * k), col if (turbo_on or boost > 0.8) else UI.MUTED, -1.0, HORIZONTAL_ALIGNMENT_LEFT, true)
 
 
 func _draw_track(view: Vector2, k: float, _margin: float) -> void:

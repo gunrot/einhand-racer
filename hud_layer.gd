@@ -290,6 +290,13 @@ func show_banner(text: String) -> void:
 	banner_t = 1.8
 
 
+## Großer Schriftzug in der Bildmitte (Takedown).
+func show_big(text: String) -> void:
+	arcade_hud.big_text = text
+	arcade_hud.big_t = 1.2
+	arcade_hud.queue_redraw()
+
+
 ## Trick-Meldung (Salto, Überschlag), erscheint im Arcade-HUD und im Textpanel.
 func show_msg(text: String) -> void:
 	trick_msg = text

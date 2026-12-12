@@ -3,7 +3,6 @@ extends RefCounted
 ## `host` ist der Main-Node (untypisiert: Spielzustand wird dynamisch gelesen).
 
 const Cfg := preload("res://cfg.gd")
-const Boost := preload("res://boost.gd")
 const Traffic := preload("res://traffic.gd")
 
 var host
@@ -21,7 +20,7 @@ func stomp(e: Traffic.Enemy, dx: float) -> void:
 		dir = 1.0 if host.rng.randf() < 0.5 else -1.0
 	host.traffic.fling(e, dir)
 	host.kills += 1
-	host.add_boost(Boost.TAKEDOWN)
+	host.takedown(e)
 	host.award(250 if e.hunter else 150, "AUF DAS AUTO GESPRUNGEN!")
 	host.fx.collision(host.player.position + Vector3(0, 0.2, 0), Vector3.UP, 0.8)
 	host.flight.bounce(1.35, 11.0)
@@ -39,12 +38,12 @@ func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
 	host.fx.collision(host.player.position + Vector3(-dir * 0.9, 0.5, 0), Vector3(-dir, 0.2, 1), 0.65 if is_side else 1.0, host.power.shield > 0.0)
 	if is_side:
 		host.kills += 1
-		host.add_boost(Boost.TAKEDOWN)
+		host.takedown(e)
 		host.award(25, "GERAMMT")
 		host.audio.play_sfx("bump", -3.0, host.rng.randf_range(0.9, 1.1))
 	elif host.power.turbo > 0.0:
 		host.kills += 1
-		host.add_boost(Boost.TAKEDOWN)
+		host.takedown(e)
 		host.award(50, "TURBO-RAMMER")
 		host.audio.play_sfx("crash", -4.0, host.rng.randf_range(1.0, 1.2))
 	elif (host.cur_speed - e.speed) * 1.6 < Cfg.f("bump_kmh"):
@@ -85,14 +84,14 @@ func hunter_contact(e: Traffic.Enemy, dx: float) -> void:
 	var push: float = host.steer.lateral_v * toward                  # >0: der Spieler lenkt in den Jäger hinein
 	if push > 5.0 or host.power.turbo > 0.0:
 		host.kills += 1
-		host.add_boost(Boost.TAKEDOWN)
+		host.takedown(e)
 		host.award(150, "JÄGER ABGESCHOSSEN!")
 		host.audio.play_sfx("crash", -2.0, host.rng.randf_range(1.0, 1.15))
 		host.traffic.fling(e, toward)
 	elif host.power.shield > 0.0:
 		host.power.shield = 0.0
 		host.kills += 1
-		host.add_boost(Boost.TAKEDOWN)
+		host.takedown(e)
 		host.award(60, "SCHILD HÄLT - JÄGER WEG")
 		host.audio.play_sfx("bump", 0.0, 0.8)
 		host.traffic.fling(e, toward)

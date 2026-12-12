@@ -18,6 +18,7 @@ func collect(type: int) -> void:
 	match type:
 		GoodieType.TURBO:
 			host.power.turbo += host.TURBO_TIME    # addiert sich; schneller + rammt alles weg
+			host.boost_flash = 1.0
 			host.audio.play_sfx("turbo", -3.0)
 		GoodieType.SHIELD:
 			host.power.shield = host.SHIELD_TIME   # fängt einen Auffahrunfall ab

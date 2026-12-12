@@ -21,6 +21,30 @@ void fragment() {
 var node: Node3D                    # Wurzel des Autos (vorher `player` in main.gd)
 var flames: Array = []              # Turbo-Flammen links/rechts
 var shield_mesh: MeshInstance3D     # Schutzschild-Kugel
+var boost_cones: Array = []         # Boost-Flammen: leuchtende, flackernde Kegel am Auspuff
+var boost_light: OmniLight3D        # kurzer Lichtblitz am Heck beim Zünden
+
+const BOOST_FLAME_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform float power = 0.0;   // 0 aus, 1 voller Boost, kurz darüber beim Zünden
+varying float along;
+void vertex() {
+	// Zylinder steht in y (Düse unten bei -0,75, Spitze oben): Länge flackert, Düse bleibt stehen
+	along = clamp((VERTEX.y + 0.75) / 1.5, 0.0, 1.0);
+	float flick = 0.80 + 0.20 * sin(TIME * 47.0 + VERTEX.x * 9.0) * sin(TIME * 31.0);
+	VERTEX.y = (VERTEX.y + 0.75) * flick * clamp(power, 0.05, 1.4) - 0.75;
+}
+void fragment() {
+	float t = along;
+	vec3 core = vec3(0.55, 0.75, 1.0);   // blauweißer Kern an der Düse
+	vec3 hot = vec3(1.0, 0.55, 0.12);    // orange Spitze
+	vec3 c = mix(core * 3.0, hot * 2.2, smoothstep(0.0, 0.45, t));
+	float a = (1.0 - t) * (1.0 - t);
+	float rim = pow(clamp(dot(NORMAL, VIEW), 0.0, 1.0), 0.6);   // Rand weich, Mitte hell
+	ALBEDO = c * a * rim * clamp(power, 0.0, 1.0);
+}
+"""
 
 
 ## Erzeugt das Auto und hängt es an `parent` an.
@@ -42,8 +66,54 @@ func build(parent: Node3D) -> void:
 		fl.position = Vector3(sx * 0.45, 0.45, 1.85)
 		node.add_child(fl)
 		flames.append(fl)
+		var cone := _make_boost_cone()
+		cone.position = Vector3(sx * 0.45, 0.45, 2.7)
+		node.add_child(cone)
+		boost_cones.append(cone)
+	boost_light = OmniLight3D.new()
+	boost_light.light_color = Color(1.0, 0.62, 0.25)
+	boost_light.omni_range = 7.0
+	boost_light.light_energy = 0.0
+	boost_light.shadow_enabled = false
+	boost_light.position = Vector3(0, 0.6, 2.6)
+	boost_light.visible = false
+	node.add_child(boost_light)
 	shield_mesh = _make_shield()
 	node.add_child(shield_mesh)
+
+
+## Boost-Flamme: Kegel nach hinten (+z), additiv und über 1 hell, damit der Glow greift.
+static func _make_boost_cone() -> MeshInstance3D:
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.0
+	cm.bottom_radius = 0.13
+	cm.height = 1.5
+	cm.radial_segments = 10
+	cm.rings = 1
+	cm.cap_bottom = false
+	cm.cap_top = false
+	var sh := Shader.new()
+	sh.code = BOOST_FLAME_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	var mi := MeshInstance3D.new()
+	mi.mesh = cm
+	mi.material_override = m
+	mi.rotation_degrees = Vector3(90, 0, 0)   # Spitze zeigt nach hinten
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	return mi
+
+
+## Boost-Flammen nachführen. level: 0 aus, 1 Boost läuft; flash (0..1) kurz nach dem Zünden.
+func update_boost(level: float, flash: float) -> void:
+	for c in boost_cones:
+		var mi := c as MeshInstance3D
+		mi.visible = level > 0.01
+		if mi.visible:
+			(mi.material_override as ShaderMaterial).set_shader_parameter("power", level + 0.4 * flash)
+	boost_light.visible = flash > 0.01 or level > 0.01
+	boost_light.light_energy = 1.2 * level + 6.0 * flash
 
 
 func _make_headlight() -> SpotLight3D:

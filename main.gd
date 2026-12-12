@@ -138,6 +138,10 @@ var new_record_shown := false
 var debug: RefCounted   # DebugTools: Test-Tasten, Fotomodus, Objektschau (nur Debug-Build)
 var steer: Steering     # Steering: Lenkung, Schleudern, Fliehkraft
 
+var boost_vis := 0.0     # Boost-Flammen (geglättet)
+var boost_flash := 0.0   # Lichtblitz kurz nach dem Zünden
+var takedown_until := 0   # Zeitlupe nach einem Takedown läuft bis zu diesem Zeitpunkt (Time.get_ticks_msec)
+var takedowns := 0
 var boost: Boost   # Boost-Leiste (füllt sich durch riskantes Fahren, zündet von selbst)
 var power: Powerups   # Powerups: Turbo, Schild, Doppelpunkte, Magnet, Zeitlupe, Geist, Unverletzlichkeit
 
@@ -723,6 +727,7 @@ func update_speed(delta: float) -> void:
 func update_powerups(delta: float) -> void:
 	if not game_over and not in_menu and boost.update(delta, clampf((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED), 0.0, 1.0), power.turbo > 0.0):
 		_ignite_boost()
+	_update_takedown_slowmo()
 	if power.update(delta, Engine.time_scale):
 		Engine.time_scale = 1.0   # Zeitlupe ist vorbei
 	car_rig.set_ghost(power.ghost > 0.0)
@@ -741,6 +746,9 @@ func animate_cars(delta: float) -> void:
 		(tail.get_meta("streak") as ShaderMaterial).set_shader_parameter("energy", tail.emission_energy_multiplier)
 	for f in flames:
 		(f as CPUParticles3D).emitting = power.turbo > 0.0 and not game_over
+	boost_vis = move_toward(boost_vis, 1.0 if power.turbo > 0.0 and not game_over else 0.0, 6.0 * delta)
+	boost_flash = maxf(0.0, boost_flash - 2.5 * delta)
+	car_rig.update_boost(boost_vis, boost_flash)
 
 
 func spin_wheels(car: Node3D, dist: float) -> void:
@@ -772,6 +780,7 @@ func add_boost(amount: float) -> void:
 
 func _ignite_boost() -> void:
 	power.turbo += BOOST_TIME
+	boost_flash = 1.0
 	camrig.punch(9.0)
 	camrig.kick(0.12)
 	audio.play_sfx("turbo", -2.0, 1.0 + 0.08 * float(mini(boost.chain - 1, 4)))
@@ -779,6 +788,34 @@ func _ignite_boost() -> void:
 		award(40 * boost.chain, "BOOST-KETTE ×%d" % boost.chain)
 	else:
 		show_banner("BOOST!")
+
+
+const TAKEDOWN_SLOW := 0.3     # Zeitlupe nach einem Takedown (Faktor) ...
+const TAKEDOWN_MS := 520       # ... für so lange (echte Zeit)
+
+
+## Takedown (Auto weggerammt, Jäger erledigt, auf ein Auto gesprungen): kurze Zeitlupe, großer Schriftzug,
+## Kamerastoß, Funken- und Trümmerregen, Boost.
+func takedown(e) -> void:
+	takedowns += 1
+	add_boost(Boost.TAKEDOWN)
+	if game_over or in_menu:
+		return
+	hud.show_big("TAKEDOWN!")
+	camrig.kick(0.28)
+	var pos := Vector3(e.x, 0.6, e.z) if e != null else player.position
+	fx.collision(pos, Vector3(signf(pos.x - player.position.x), 0.6, 0.3), 1.5)
+	fx.collision(pos + Vector3(0, 0.4, -0.5), Vector3(0, 1, -0.2), 1.2)
+	if power.slow <= 0.0:
+		Engine.time_scale = TAKEDOWN_SLOW
+	takedown_until = Time.get_ticks_msec() + TAKEDOWN_MS
+
+
+func _update_takedown_slowmo() -> void:
+	if takedown_until > 0 and Time.get_ticks_msec() >= takedown_until:
+		takedown_until = 0
+		if power.slow <= 0.0:
+			Engine.time_scale = 1.0
 
 
 func show_banner(text: String) -> void:
@@ -826,6 +863,7 @@ func explode() -> void:
 		(f as CPUParticles3D).emitting = false
 	power.turbo = 0.0
 	boost.reset()
+	takedown_until = 0
 	hud.reset_vignette()
 	player.visible = false
 	var origin := player.position + Vector3(0.0, 0.8, 0.0)
