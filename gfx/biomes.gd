@@ -7,6 +7,8 @@ const STYLES := [
 	{"terrain": "snow", "ground": Color(0.91, 0.95, 1.0), "road": Color(0.32, 0.35, 0.40), "gravel": Color(0.65, 0.73, 0.83), "rock": Color(0.94, 1.0, 1.08), "sun": Color(1.0, 0.96, 0.88), "fog": Color(0.72, 0.80, 0.91), "density": 0.0016, "exposure": 0.88, "ambient": 0.95, "saturation": 0.90},
 	{"terrain": "paving", "ground": Color(0.46, 0.48, 0.51), "road": Color(0.25, 0.265, 0.29), "gravel": Color(0.25, 0.27, 0.30), "rock": Color(0.95, 0.96, 1.0), "sun": Color(1.0, 0.95, 0.86), "fog": Color(0.61, 0.70, 0.81), "density": 0.0022, "exposure": 0.98, "ambient": 0.86, "saturation": 0.93},
 	{"terrain": "grass", "ground": Color(0.32, 0.52, 0.16), "road": Color(0.31, 0.32, 0.33), "gravel": Color(0.46, 0.45, 0.40), "rock": Color(1.18, 1.20, 1.16), "sun": Color(1.0, 0.95, 0.87), "fog": Color(0.69, 0.77, 0.85), "density": 0.0018, "exposure": 0.98, "ambient": 0.85, "saturation": 1.0},
+	# 5 Dorf: sattes Grünland, warmes Licht, leichter Dunst
+	{"terrain": "grass", "ground": Color(0.36, 0.50, 0.18), "road": Color(0.30, 0.305, 0.31), "gravel": Color(0.50, 0.46, 0.38), "rock": Color(1.10, 1.06, 1.0), "sun": Color(1.0, 0.93, 0.80), "fog": Color(0.70, 0.76, 0.80), "density": 0.0020, "exposure": 0.98, "ambient": 0.88, "saturation": 1.0},
 ]
 
 

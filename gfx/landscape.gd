@@ -8,6 +8,7 @@ const Geometry := preload("res://gfx/geometry.gd")
 const Materials := preload("res://gfx/materials.gd")
 const Settings := preload("res://gfx/settings.gd")
 const Shaders := preload("res://gfx/shaders.gd")
+const Village := preload("res://gfx/village.gd")
 
 static var _cache := {}
 static var _static_foliage_meshes := {}
@@ -956,6 +957,8 @@ static func _sign_node(rng: RandomNumberGenerator) -> Node3D:
 		l2 = "Innenstadt"
 	elif Settings.biome == 4:
 		l2 = "Alpenpass"
+	elif Settings.biome == 5:
+		l2 = "Kleinhausen"
 	if rng.randf() < 0.8:
 		var jk: Array = Constants.SIGN_JOKES[rng.randi() % Constants.SIGN_JOKES.size()]
 		l1 = jk[0]
@@ -1176,6 +1179,13 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		return _sign_node(rng)
 	if Settings.biome == 3:
 		return City._city_item(rng, force)
+	if Settings.biome == 5:   # Dorf
+		if force in Village.KINDS:
+			return Village.item(rng, force)
+		if force == "lamp":
+			return City._lamp_node()
+		if force == "cow":
+			return _cow_node(rng)
 	if Settings.biome == 4 and force in ["chalet", "cow", "cliff", "wall", "scree", "carpet"]:
 		return _alpine_item(rng, force)
 	if Settings.biome == 2:

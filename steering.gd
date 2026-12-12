@@ -18,6 +18,8 @@ var min_speed := 15.0
 var max_speed := 105.0
 var limit := 6.0             # größte erlaubte Seitenposition (Leitplanke)
 
+const PUSH_KNEE := 0.0025    # ab dieser Krümmung wächst die Fliehkraft nur noch schwach (enge Kehren bleiben fahrbar)
+
 # --- Zustand ---
 var steer_in := 0.0          # geglätteter Lenkeingang -1..1
 var yaw := 0.0               # Fahrtrichtung (Gierwinkel)
@@ -66,7 +68,7 @@ func step(delta: float, dir: float, cur_speed: float, x0: float, airborne: bool,
 	lateral += slide_x * control
 	speed_drag = absf(slide_x) * 1.2 * delta if absf(slide_x) > 0.5 else 0.0
 	# Fliehkraft: in einer Rechtskurve drückt es das Auto nach links (und umgekehrt).
-	lateral += -curvature * cur_speed * push_factor
+	lateral += -soft_curvature(curvature) * cur_speed * push_factor
 	lateral_v = lateral
 	hit_kick = move_toward(hit_kick, 0.0, 70.0 * delta)
 	var new_x := x0 + (lateral + hit_kick) * delta
@@ -94,3 +96,11 @@ func body_yaw() -> float:
 ## Neigung der Karosserie nach außen.
 func body_roll() -> float:
 	return -yaw * 0.12
+
+
+## Krümmung für die Fliehkraft: bis PUSH_KNEE unverändert, darüber nur noch zu 40 %.
+static func soft_curvature(c: float) -> float:
+	var a := absf(c)
+	if a <= PUSH_KNEE:
+		return c
+	return signf(c) * (PUSH_KNEE + (a - PUSH_KNEE) * 0.4)

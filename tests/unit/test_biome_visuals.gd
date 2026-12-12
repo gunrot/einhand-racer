@@ -36,7 +36,7 @@ func _has_material(root: Node, material: Material) -> bool:
 func test_roads_have_distinct_palettes_but_share_maps_without_weather_leaking() -> void:
 	var colors: Array = []
 	var shared_texture: Texture2D
-	for biome in [0, 1, 2, 3, 4]:
+	for biome in [0, 1, 2, 3, 4, 5]:
 		Gfx.biome = biome
 		Gfx.rain = false
 		var dry := Materials.road_asphalt(7.5, 8.6)
@@ -56,7 +56,7 @@ func test_roads_have_distinct_palettes_but_share_maps_without_weather_leaking() 
 
 
 func test_each_biome_keeps_its_road_and_opaque_shoulders_after_batching() -> void:
-	for biome in [0, 1, 2, 3]:
+	for biome in [0, 1, 2, 3, 5]:
 		Gfx.biome = biome
 		var road := Gfx.make_road_piece(8.0, 7.5, 5)
 		assert_true(_has_material(road, Materials.road_asphalt(7.5, 8.6)))

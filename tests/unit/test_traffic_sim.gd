@@ -39,6 +39,13 @@ class Stub:
 	func play_sfx(_a, _b = 0.0, _c = 1.0): pass
 
 
+class FakeEvents:
+	func lane_blocked(_x): return false
+	func jam_ahead(): return false
+	func quiet_ahead(): return false
+	func zone_at(_s): return ""
+
+
 class FakeHost:
 	extends Node3D
 	const ROAD_HALF := 7.5
@@ -63,6 +70,7 @@ class FakeHost:
 	var flight := FakeFlight.new()
 	var goodies := Stub.new()
 	var audio := Stub.new()
+	var events := FakeEvents.new()
 	var traffic
 	func award(_p, _t): pass
 	func add_boost(_a): pass

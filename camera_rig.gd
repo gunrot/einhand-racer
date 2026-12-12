@@ -282,10 +282,10 @@ func _update_chase(delta: float) -> void:
 		want = -0.8
 	_pull = lerpf(_pull, want, 1.0 - exp(-2.5 * delta))
 	cam.position.x = lerpf(cam.position.x, player.position.x * CAM_FOLLOW, 5.0 * delta)
-	cam.position.y = lerpf(cam.position.y, CAM_H + host.flight.height * 0.6 - minf(_pull, 0.0) * 0.15, 6.0 * delta)
+	cam.position.y = lerpf(cam.position.y, CAM_H + host.flight.height * 0.8 - minf(_pull, 0.0) * 0.15, 6.0 * delta)
 	cam.position.z = CAM_Z + _pull * 1.1
 	var dip := minf(_pull, 0.0) * 0.4   # Bremsen: Blick etwas nach unten
-	var look := Vector3(player.position.x * 0.5 + course.bend_at(30.0) * 0.5, LOOK_Y + dip + course.rise_at(18.0) * 0.6 + host.flight.height * 0.5, LOOK_Z)
+	var look := Vector3(player.position.x * 0.5 + course.bend_at(30.0) * 0.5, LOOK_Y + dip + course.rise_at(18.0) * 0.6 + host.flight.height * 0.85, LOOK_Z)
 	var real_dt := delta / maxf(Engine.time_scale, 0.05)
 	if _orbit_t > 0.0:   # eigener Crash: Kamera fährt im Halbkreis seitlich um das Auto
 		_orbit_t = maxf(0.0, _orbit_t - real_dt)

@@ -15,7 +15,7 @@ func after_each() -> void:
 	Gfx.sky3d = original[3]
 
 func test_fog_keeps_near_traffic_clear_and_separates_the_distance_in_all_conditions() -> void:
-	for biome in 5:
+	for biome in Gfx.BIOME_COUNT:
 		for tod in 4:
 			for wet in [false, true]:
 				var p := Atmosphere.profile(biome, tod, wet)
@@ -40,7 +40,7 @@ func test_twilight_palettes_differ_and_rain_suppresses_stars() -> void:
 func test_horizon_tracks_each_biome_time_and_weather_without_changing_fog_density() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://addons/sky_3d/shaders/SkyMaterial.gdshader")
-	for biome in 5:
+	for biome in Gfx.BIOME_COUNT:
 		for tod in 4:
 			for wet in [false, true]:
 				var env := Environment.new()

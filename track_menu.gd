@@ -9,8 +9,8 @@ const Records := preload("res://records.gd")
 const Gfx := preload("res://gfx.gd")
 
 ## Umgebung: Landschaft (← →, nur Endlos), Tageszeit (T) und Wetter (G) gelten für jede Strecke.
-const BIOMES := [1, 2, 3, 4, 0]
-const BIOME_NAMES := {0: "Wald", 1: "Wüste", 2: "Schnee", 3: "Stadt", 4: "Alpen"}
+const BIOMES := [1, 2, 3, 4, 0, 5]
+const BIOME_NAMES := {0: "Wald", 1: "Wüste", 2: "Schnee", 3: "Stadt", 4: "Alpen", 5: "Dorf"}
 const WEATHER := ["trocken", "Regen"]
 
 signal start_requested(index: int)   # Eintrag 0 = Endlos, 1.. = Strecken
@@ -248,7 +248,7 @@ func _draw() -> void:
 		UI.draw_icon(self, "route" if i == 0 else "flag", Rect2(r.position + Vector2(12, 14) * k, Vector2(24, 24) * k), UI.TEAL if i == sel else UI.MUTED)
 		var item: Dictionary = items[i]
 		UI.text(self, str(item["name"]), r.position + Vector2(48, 27) * k, int(17 * k if compact else 21 * k), UI.TEXT, r.size.x - 62 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
-		var description := "Freie Fahrt · Umgebung wählbar" if i == 0 else "%s · %.1f km" % [BIOME_NAMES[int(item["biome"])], float(item["length"]) / 1000.0]
+		var description := "Freie Fahrt · Umgebung wählbar" if i == 0 else "%s · %s · %.1f km" % [BIOME_NAMES[int(item["biome"])], str(item["sub"]).split("·")[-1].strip_edges(), float(item["length"]) / 1000.0]
 		UI.text(self, description, r.position + Vector2(48, 46) * k, int(12 * k), UI.MUTED, r.size.x - 62 * k)
 		if r.size.y >= 85 * k:
 			var best_text := "REKORD %d" % int(item["best_score"]) if i == 0 else "BESTZEIT %s" % (Tracks.format_time(float(item["best_time"])) if float(item["best_time"]) > 0.0 else "—")

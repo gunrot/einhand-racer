@@ -152,3 +152,9 @@ func test_body_pose_follows_yaw() -> void:
 	assert_almost_eq(s.body_roll(), -0.036, 0.0001)
 	s.slide_x = 5.0
 	assert_almost_eq(s.body_yaw(), 0.0, 0.0001, "Heck bricht aus: stärker eindrehen als die Fahrtrichtung")
+
+
+func test_tight_curves_push_less_than_linear() -> void:
+	assert_eq(Steering.soft_curvature(0.002), 0.002, "normale Kurven unverändert")
+	assert_almost_eq(Steering.soft_curvature(0.0045), 0.0025 + 0.002 * 0.4, 0.000001)
+	assert_almost_eq(Steering.soft_curvature(-0.0045), -(0.0025 + 0.002 * 0.4), 0.000001)

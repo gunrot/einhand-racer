@@ -35,7 +35,9 @@ func update(delta: float) -> void:
 			gapf = clampf(1.5 - _diff(), 0.45, 1.6) / maxf(Tracks.traffic_at(host.trk["sections"], host.trk_starts, host.distance + 200.0), 0.3)
 		spawn_enemy_t = host.rng.randf_range(0.5, 1.2) * Cfg.f("enemy_gap") * Rules.gap_factor(Cfg.i("traffic_level")) * gapf \
 			* clampf(40.0 / host.cur_speed, 0.5, 1.2)
-		if not near_end:
+		if host.events.jam_ahead():
+			spawn_enemy_t *= 0.3   # Stau: viel dichter
+		if not near_end and not host.events.quiet_ahead():
 			host.traffic.spawn_enemy()
 	if not in_track:
 		# Abschnitte: alle LEVEL_LEN Meter wird es schwerer, dafür gibt es Punkte
@@ -56,7 +58,7 @@ func update(delta: float) -> void:
 	spawn_ramp_t -= delta
 	if spawn_ramp_t <= 0.0:
 		spawn_ramp_t = _rr("ramp_min", "ramp_max")
-		if not near_end:
+		if not near_end and host.events.zone_at(host.distance - host.SPAWN_Z) == "":
 			host.ramps.spawn(host.LANES[host.rng.randi() % host.LANES.size()], host.SPAWN_Z)
 	spawn_goodie_t -= delta
 	if spawn_goodie_t <= 0.0:

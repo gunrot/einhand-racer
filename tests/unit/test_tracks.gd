@@ -132,3 +132,33 @@ func test_alpine_track_has_short_alternating_s_curves() -> void:
 					flips += 1
 				last = c
 		assert_gte(flips, 12, "viele Richtungswechsel (S-Kurven)")
+
+
+func test_crests_stay_on_the_track_and_away_from_events() -> void:
+	for tr in Tracks.LIST:
+		var total: float = Tracks.starts_of(tr["sections"])[tr["sections"].size()]
+		for c in tr.get("crests", []):
+			var a := float(c[0])
+			var b := a + float(c[1])
+			assert_gt(a, 400.0, "%s: Start bleibt flach" % tr["id"])
+			assert_lt(b, total - 100.0, "%s: Kuppe vor dem Ziel" % tr["id"])
+			assert_lte(absf(float(c[2])), 10.0)
+			for e in tr.get("events", []):
+				var ea := float(e[0]) - 60.0
+				var eb := float(e[0]) + (float(e[2]) if e.size() > 2 else 0.0) + 60.0
+				assert_true(b < ea or a > eb, "%s: Kuppe bei %d trifft Ereignis bei %d" % [tr["id"], int(a), int(e[0])])
+
+
+func test_tracks_have_tight_curves_and_real_height_changes() -> void:
+	for tr in Tracks.LIST:
+		var sharp := 0
+		var lo := 0.0
+		var hi := 0.0
+		for sec in tr["sections"]:
+			if absf(float(sec[1])) * (1.8 if int(tr["biome"]) == 4 else 1.0) >= 1.4:   # Alpen: Kurven 1,8-fach
+				sharp += 1
+			lo = minf(lo, float(sec[2]))
+			hi = maxf(hi, float(sec[2]))
+		if float(tr["d1"]) >= 0.8:   # leichte Strecken dürfen sanft bleiben
+			assert_gte(sharp, 2, "%s: enge Kurven" % tr["id"])
+		assert_gte(hi - lo, 8.0, "%s: Höhenunterschied" % tr["id"])

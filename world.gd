@@ -10,6 +10,7 @@ const Geometry := preload("res://gfx/geometry.gd")
 const Materials := preload("res://gfx/materials.gd")
 const RoadVisuals := preload("res://gfx/road.gd")
 const Constants := preload("res://gfx/constants.gd")
+const Village := preload("res://gfx/village.gd")
 const FOLIAGE_BATCH_DEPTH := 16.0
 
 var host   # Main-Node (untypisiert: Zustand wird dynamisch gelesen)
@@ -51,6 +52,8 @@ func build_road() -> void:
 		host.add_child(tunnel_fill)
 	# Tiefe GrundflÃ¤che, damit man in Senken nicht ins Leere schaut.
 	var base_col: Color = (Color(0.40, 0.46, 0.60) if Gfx.night else Color(0.85, 0.88, 0.93)) if Gfx.biome == 2 else ((Color(0.06, 0.07, 0.12) if Gfx.night else Color(0.40, 0.41, 0.44)) if Gfx.biome == 3 else ((Color(0.05, 0.08, 0.10) if Gfx.night else Color(0.25, 0.38, 0.14)) if Gfx.biome == 4 else (Color(0.05, 0.08, 0.12) if Gfx.night else (Color(0.62, 0.48, 0.30) if Gfx.biome == 1 else Color(0.15, 0.21, 0.11)))))
+	if Gfx.biome == Gfx.BIOME_VILLAGE:
+		base_col = Color(0.05, 0.08, 0.10) if Gfx.night else Color(0.24, 0.36, 0.14)
 	if Gfx.rain:   # nass: dunkler, wie die BodenstÃ¼cke davor (Gfx.ground_mat), sonst leuchtet der Horizont
 		base_col = Color(base_col.r * 0.70, base_col.g * 0.70, base_col.b * 0.72)
 	if Gfx.tod == Gfx.TOD_EVENING and not Gfx.rain:   # tiefe Sonne fÃ¤rbt den Boden wÃ¤rmer und dunkler
@@ -596,6 +599,9 @@ func _build_scenery_items() -> void:
 	if Gfx.biome == 4:
 		_build_alpine_scenery()
 		return
+	if Gfx.biome == Gfx.BIOME_VILLAGE:
+		_build_village_scenery()
+		return
 	# Bewuchs in Gruppen statt einzeln: WÃ¤ldchen, Mischgruppen, Felsen mit BÃ¼schen, dazwischen freie Wiese.
 	for side in [-1.0, 1.0]:
 		var sd: float = side
@@ -826,6 +832,8 @@ func _update_lake() -> void:
 
 func scroll(dz: float) -> void:
 	_update_lake()
+	if Gfx.biome == Gfx.BIOME_VILLAGE:
+		_update_village_signs()
 	Materials.update_ground(host.distance)
 	if Gfx.biome == 4 and not lakes.is_empty():
 		var env: Environment = host.get_world_3d().environment
@@ -935,6 +943,12 @@ func scroll(dz: float) -> void:
 					t.set_meta("xh", true)
 				else:
 					t.remove_meta("xh")
+		if t.has_meta("zone"):   # Dorf: Häuser nur im Ort, Felder nur dazwischen
+			if int(t.get_meta("zone_cycle", -2147483648)) != scenery_cycle:
+				t.set_meta("zone_cycle", scenery_cycle)
+				_set_vis(t, (str(t.get_meta("zone")) == "dorf") == village_at(world_s))
+			if t.has_meta("pitch"):   # Felder liegen flach auf dem Boden und kippen mit dem Hang
+				t.rotation.x = atan(host.course.grade_at(td))
 		if Gfx.biome == 4:   # im Talhang: BÃ¤ume und BÃ¼sche wachsen am unteren Hang, alles andere verschwindet darin
 			if int(t.get_meta("alpine_cycle", -2147483648)) != scenery_cycle:
 				var kk := _alpine_k(world_s, signf(base_x))
@@ -957,3 +971,180 @@ func scroll(dz: float) -> void:
 			t.position.y += float(t.get_meta("alpine_y_offset", 0.0))
 			_set_vis(t, bool(t.get_meta("alpine_visible", true)))
 	_update_foliage_batches()
+
+
+# ---------------------------------------------------------------- Dorf
+const VILLAGE_FIRST := 380.0     # Dorf-Umgebung: erste Ortsdurchfahrt
+const VILLAGE_PERIOD := 1000.0   # danach alle 1000 m ein Ort ...
+const VILLAGE_LEN := 340.0       # ... von 340 m Länge, dazwischen Felder, Höfe und Hecken
+
+var village_signs := {}          # Ortsnummer -> [Ortseingang, Ortsende] (vorab gebaut: Texte erzeugen ruckelt)
+
+
+static func village_index(s: float) -> int:
+	return floori((s - VILLAGE_FIRST) / VILLAGE_PERIOD)
+
+
+static func village_at(s: float) -> bool:
+	return s >= VILLAGE_FIRST and fposmod(s - VILLAGE_FIRST, VILLAGE_PERIOD) < VILLAGE_LEN
+
+
+func _add_item(item: Node3D, kind: String, px: float, pz: float, zone: String) -> void:
+	item.set_meta("kind", kind)
+	item.set_meta("bx", px)
+	item.set_meta("zone", zone)
+	item.position = Vector3(px, 0, fposmod(pz, 196.0) - 196.0)
+	host.add_child(item)
+	scenery.append(item)
+
+
+## Gebäude mit der Vorderseite zur Straße drehen.
+func _face_road(item: Node3D, sd: float) -> void:
+	item.rotation.y = PI * 0.5 if sd < 0.0 else -PI * 0.5
+
+
+## Dorf: zwei Schichten im selben 196-m-Ring. "dorf" (Häuserzeilen, Kirche, Laternen, Gartenzäune) ist nur in den
+## Ortsdurchfahrten sichtbar, "land" (Felder, Heuballen, Hecken, Höfe, Obstbäume, Kühe) nur dazwischen.
+func _build_village_scenery() -> void:
+	for side in [-1.0, 1.0]:
+		var sd: float = side
+		# --- Land
+		var z := -rng.randf_range(0.0, 6.0)
+		while z > -190.0:
+			var roll := rng.randf()
+			var used := 10.0
+			if roll < 0.55:   # Feld, oft mit Heuballen
+				var maize := rng.randf() < 0.22
+				var f := Gfx.scenery_item(rng, "maize" if maize else "field")
+				var fw := 17.0 if maize else float((f.get_child(0) as MeshInstance3D).mesh.size.x)
+				var fl := 19.0 if maize else float((f.get_child(0) as MeshInstance3D).mesh.size.y)
+				var fx: float = sd * (ROAD_HALF + 4.5 + fw * 0.5 + rng.randf_range(0.0, 4.0))
+				_add_item(f, "maize" if maize else "field", fx, z - fl * 0.5, "land")
+				if not maize and int(f.get_meta("crop")) in [0, 4] and rng.randf() < 0.7:
+					for b in rng.randi_range(2, 5):
+						var hb := Gfx.scenery_item(rng, "haybale")
+						_add_item(hb, "haybale", fx + rng.randf_range(-fw * 0.35, fw * 0.35), z - rng.randf_range(2.0, fl - 2.0), "land")
+				if false:   # (äußere Felder kommen aus der eigenen Reihe unten)
+					var f2 := Gfx.scenery_item(rng, "field")
+					var fw2 := float((f2.get_child(0) as MeshInstance3D).mesh.size.x)
+					_add_item(f2, "field", fx + sd * (fw * 0.5 + fw2 * 0.5 + 1.5), z - fl * 0.5 + rng.randf_range(-3.0, 3.0), "land")
+				used = fl + rng.randf_range(1.0, 4.0)
+			elif roll < 0.66:   # Hecke am Feldrand mit ein paar Bäumen
+				var h := Gfx.scenery_item(rng, "hedge")
+				_add_item(h, "hedge", sd * (ROAD_HALF + rng.randf_range(4.5, 7.0)), z - 6.0, "land")
+				for t in rng.randi_range(1, 3):
+					_add_item(Gfx.scenery_item(rng, "leaf"), "leaf", sd * (ROAD_HALF + rng.randf_range(7.0, 12.0)), z - rng.randf_range(0.0, 14.0), "land")
+				used = 16.0
+			elif roll < 0.76:   # Streuobstwiese
+				for oi in rng.randi_range(5, 9):
+					var tr := Gfx.scenery_item(rng, "leaf")
+					tr.scale *= 0.75
+					_add_item(tr, "leaf", sd * (ROAD_HALF + 6.0 + float(oi % 3) * 6.0 + rng.randf_range(-1.0, 1.0)), z - float(oi / 3) * 7.0 - rng.randf_range(0.0, 2.0), "land")
+				used = 22.0
+			elif roll < 0.84:   # Bauernhof: Haus und Scheune etwas zurückgesetzt
+				var hs := Gfx.scenery_item(rng, "fhouse")
+				_face_road(hs, sd)
+				_add_item(hs, "fhouse", sd * (ROAD_HALF + 12.0 + float(hs.get_meta("hw"))), z - float(hs.get_meta("hd")) * 0.5, "land")
+				var bn := Gfx.scenery_item(rng, "barn")
+				_face_road(bn, sd)
+				_add_item(bn, "barn", sd * (ROAD_HALF + 24.0 + float(bn.get_meta("hw"))), z - float(hs.get_meta("hd")) - 2.0, "land")
+				used = float(hs.get_meta("hd")) + 8.0
+			elif roll < 0.94:   # Weide mit Kühen
+				for ci in rng.randi_range(2, 5):
+					var cow := Gfx.scenery_item(rng, "cow")
+					cow.rotation.y = rng.randf() * TAU
+					_add_item(cow, "cow", sd * (ROAD_HALF + rng.randf_range(7.0, 20.0)), z - rng.randf_range(0.0, 14.0), "land")
+				used = 16.0
+			else:   # einzelner großer Baum
+				var big := Gfx.scenery_item(rng, "leaf")
+				big.scale *= 1.3
+				_add_item(big, "leaf", sd * (ROAD_HALF + rng.randf_range(6.0, 10.0)), z, "land")
+				used = 8.0
+			z -= used + rng.randf_range(2.0, 6.0)
+		# --- Land und Dorf: große Felder weiter draußen bis zum Horizont (hinter den Häusern sieht man sie auch)
+		z = -rng.randf_range(0.0, 10.0)
+		while z > -190.0:
+			var of := Gfx.scenery_item(rng, "field")
+			var ofp := (of.get_child(0) as MeshInstance3D)
+			(ofp.mesh as PlaneMesh).size = Vector2(rng.randf_range(24.0, 28.0), rng.randf_range(20.0, 24.0))
+			var ofs: Vector2 = (ofp.mesh as PlaneMesh).size
+			ofp.material_override = Village._field_mat(int(of.get_meta("crop")), ofs.x, ofs.y)
+			_add_item(of, "field", sd * (ROAD_HALF + 58.0 + rng.randf_range(-1.5, 0.0)), z - ofs.y * 0.5, "")
+			of.remove_meta("zone")
+			z -= ofs.y + rng.randf_range(0.5, 2.5)
+		# --- Dorf: Häuserzeile an der Straße
+		z = -rng.randf_range(0.0, 6.0)
+		var church_done := sd > 0.0   # Kirche nur auf der linken Seite (höchstens eine je Ring)
+		while z > -190.0:
+			var kind := "fhouse"
+			var r2 := rng.randf()
+			if not church_done and r2 < 0.12 and z < -30.0 and z > -150.0:
+				kind = "church"
+				church_done = true
+			elif r2 < 0.18:
+				kind = "barn"
+			var b := Gfx.scenery_item(rng, kind)
+			_face_road(b, sd)
+			var hw := float(b.get_meta("hw"))
+			var hd := float(b.get_meta("hd"))
+			var set_back := 12.0 if kind == "church" else rng.randf_range(5.0, 8.5)
+			_add_item(b, kind, sd * (ROAD_HALF + set_back + hw), z - hd * 0.5, "dorf")
+			if kind == "fhouse" and rng.randf() < 0.6:   # Vorgarten mit Zaun
+				var fc := Gfx.scenery_item(rng, "fence")
+				_add_item(fc, "fence", sd * (ROAD_HALF + 3.6), z - hd * 0.5, "dorf")
+			var gap := rng.randf_range(1.5, 6.0)
+			if rng.randf() < 0.25:   # Hofeinfahrt mit Baum oder Maibaum
+				gap += 6.0
+				var tk := "maypole" if rng.randf() < 0.15 else "leaf"
+				_add_item(Gfx.scenery_item(rng, tk), tk, sd * (ROAD_HALF + 7.0), z - hd - gap * 0.5, "dorf")
+			z -= hd + gap
+		# zweite Reihe hinten: Häuser, Scheunen, Bäume
+		z = -rng.randf_range(0.0, 15.0)
+		while z > -190.0:
+			var k2 := "barn" if rng.randf() < 0.35 else "fhouse"
+			var b2 := Gfx.scenery_item(rng, k2)
+			_face_road(b2, sd)
+			_add_item(b2, k2, sd * (ROAD_HALF + rng.randf_range(24.0, 32.0) + float(b2.get_meta("hw"))), z - float(b2.get_meta("hd")) * 0.5, "dorf")
+			if rng.randf() < 0.5:
+				_add_item(Gfx.scenery_item(rng, "leaf"), "leaf", sd * (ROAD_HALF + rng.randf_range(18.0, 22.0)), z - rng.randf_range(0.0, 8.0), "dorf")
+			z -= float(b2.get_meta("hd")) + rng.randf_range(3.0, 12.0)
+		# Laternen (abwechselnd links und rechts)
+		z = -14.0 - (0.0 if sd < 0.0 else 17.0)
+		while z > -190.0:
+			var lx: float = sd * (ROAD_HALF + 2.6)
+			if not _near_sign(lx, fposmod(z, 196.0) - 196.0):
+				var lamp := Gfx.scenery_item(rng, "lamp")
+				if sd > 0.0:
+					lamp.scale.x = -1.0
+				_add_item(lamp, "lamp", lx, z, "dorf")
+			z -= 34.0
+	_build_forest_backdrop()
+
+
+## Ortsschilder: für die nächsten Orte vorab bauen (Ortseingang rechts, Ortsende rechts) und mitschieben.
+func _update_village_signs() -> void:
+	var first := maxi(village_index(host.distance - 30.0), 0)
+	for idx in [first, first + 1]:
+		if not village_signs.has(idx):
+			var name: String = Village.NAMES[idx % Village.NAMES.size()]
+			var pair := [Village.ortsschild(name, false), Village.ortsschild(name, true)]
+			for s in pair:
+				s.visible = false
+				host.add_child(s)
+				Gfx.apply_ring_fade(s)
+			village_signs[idx] = pair
+	for idx2 in village_signs.keys():
+		var pair2: Array = village_signs[idx2]
+		var start: float = VILLAGE_FIRST + float(idx2) * VILLAGE_PERIOD
+		for k in 2:
+			var sgn: Node3D = pair2[k]
+			var d: float = start + (VILLAGE_LEN if k == 1 else 0.0) - float(host.distance)
+			var show: bool = d > -12.0 and d < 230.0
+			_set_vis(sgn, show)
+			if show:
+				sgn.position = Vector3(host.course.bend_at(d) + ROAD_HALF + 2.4, host.course.rise_at(d) - 0.3, -d)
+				sgn.rotation.y = -atan(host.course.slope_at(d))
+		if idx2 < first - 1:   # alte Schilder wegräumen
+			for s2 in pair2:
+				s2.queue_free()
+			village_signs.erase(idx2)

@@ -32,6 +32,8 @@ class Enemy:
 	var pass_from := 0.0      # Spur, in die er nach dem Überholen zurückkehrt
 	var pass_ref = null       # das überholte Auto (Enemy)
 	var pass_cd := 0.0        # Pause bis zum nächsten Überholversuch
+	var obstacle := false     # Baustellen-Absperrung: steht still, Treffer kostet nur Tempo
+	var oncoming := false     # Gegenverkehr: fährt dir entgegen
 
 
 var host   # Main-Node (untypisiert: Konstanten und Zustand werden dynamisch gelesen)
@@ -52,7 +54,7 @@ func update(delta: float) -> void:
 		var previous_speed := e.speed
 		update_speed(e, delta)
 		Vehicles.set_braking(e.node, not e.flung and e.speed < previous_speed - 0.01)
-		if overtaking and not e.hunter and not e.flung:
+		if overtaking and not e.hunter and not e.flung and not e.obstacle and not e.oncoming:
 			update_overtake(e, delta)
 		e.z += (host.cur_speed - e.speed) * delta
 		if e.hunter and not e.flung:
@@ -70,7 +72,7 @@ func update(delta: float) -> void:
 		e.node.position = Vector3(e.x + host.course.bend_at(d), ey, e.z)
 		if not e.flung:
 			var steer := 0.0 if (e.hunter or e.lane_x > 999.0) else clampf(e.lane_x - e.x, -1.0, 1.0) * 0.2   # Nase zeigt beim Spurwechsel in Fahrtrichtung
-			e.node.rotation = Vector3(atan(host.course.grade_at(d)), -atan(host.course.slope_at(d)) - steer, 0.0)
+			e.node.rotation = Vector3(atan(host.course.grade_at(d)), -atan(host.course.slope_at(d)) - steer + (PI if e.oncoming else 0.0), 0.0)
 
 		if e.z > (45.0 if e.hunter else 14.0) or e.z < host.SPAWN_Z - 40.0 or absf(e.x) > host.ROAD_HALF + 14.0:
 			e.node.queue_free()
@@ -86,16 +88,22 @@ func update(delta: float) -> void:
 				e.near_done = true
 				if host.flight.airborne and host.flight.height > 0.25:
 					host.collisions.stomp(e, dx)   # von oben gelandet: Bonuspunkte statt Schaden
+				elif e.obstacle:
+					host.collisions.hit_obstacle(e, dx)
 				elif e.hunter and e.phase < 2:
 					host.collisions.hunter_contact(e, dx)
 				else:
 					# Seitlicher Kontakt (pen_x < pen_z) = wegschubsen, sonst Auffahren
 					host.collisions.on_enemy_contact(e, dx, pen_x < pen_z)
-			elif not e.near_done and absf(dz) < 2.4 and absf(dx) < host.CAR_W + 1.0 and not host.flight.airborne:
+			elif not e.near_done and absf(dz) < (4.5 if e.oncoming else 2.4) and absf(dx) < host.CAR_W + 1.0 and not host.flight.airborne:
 				# Beinahe-Treffer: dicht vorbeigefahren, ohne zu berühren
 				e.near_done = true
-				host.award(15, "KNAPP!")
-				host.add_boost(Boost.NEAR_MISS)
+				if e.oncoming:
+					host.award(40, "GEGENVERKEHR KNAPP!")
+					host.add_boost(Boost.NEAR_MISS * 1.6)
+				else:
+					host.award(15, "KNAPP!")
+					host.add_boost(Boost.NEAR_MISS)
 				host.audio.play_sfx("bump", -16.0, 1.9)
 
 
@@ -103,6 +111,12 @@ func update(delta: float) -> void:
 ## Vordermann in derselben Spur wird abgebremst (kein Durchfahren).
 func update_speed(e: Enemy, delta: float) -> void:
 	if e.flung:
+		return
+	if e.obstacle:
+		e.speed = 0.0
+		return
+	if e.oncoming:
+		e.speed = -e.want
 		return
 	if e.hunter:
 		var rel := 12.0
@@ -113,7 +127,7 @@ func update_speed(e: Enemy, delta: float) -> void:
 	var target: float = e.want - host.course.grade_at(-e.z) * 40.0   # bergauf langsamer, bergab schneller
 	for o in list:
 		var other: Enemy = o
-		if other == e or other.flung or absf(other.x - e.x) > 2.5:
+		if other == e or other.flung or other.obstacle or other.oncoming or absf(other.x - e.x) > 2.5:
 			continue
 		if other.z < e.z:   # liegt weiter vorn
 			var gap: float = e.z - other.z - host.CAR_L
@@ -180,6 +194,8 @@ func update_overtake(e: Enemy, delta: float) -> void:
 	if blocker == null or not Rules.wants_overtake(best, e.want, blocker.speed):
 		return
 	for lx in Rules.neighbour_lanes(host.LANES, e.lane_x, rng.randi() % 2):
+		if host.events.lane_blocked(lx):
+			continue
 		if lane_clear(e, lx):
 			e.pass_from = e.lane_x
 			e.lane_x = lx
@@ -255,10 +271,13 @@ func spawn_enemy() -> void:
 		var oc: Enemy = o
 		if not oc.hunter and not oc.flung:
 			count += 1
-	if count >= Rules.max_cars(Cfg.i("traffic_level")):
+	var jam: bool = host.events.jam_ahead()
+	if count >= Rules.max_cars(Cfg.i("traffic_level")) + (6 if jam else 0):
 		return
 	var lane: int = rng.randi() % host.LANES.size()
 	var x: float = host.LANES[lane]
+	if host.events.lane_blocked(x):   # Gegenverkehr-Spur: dort kommt niemand in deiner Richtung
+		x = host.LANES[(lane + 1 + rng.randi() % 2) % host.LANES.size()]
 	for o in list:
 		var other: Enemy = o
 		if not other.flung and absf(other.z - host.SPAWN_Z) < Rules.spawn_spacing(Cfg.i("traffic_level")) and absf(other.x - x) < 2.5:
@@ -295,9 +314,46 @@ func spawn_enemy() -> void:
 		4:
 			pal = [Color(0.55, 0.80, 0.62), Color(0.92, 0.62, 0.72), Color(0.55, 0.75, 0.92), Color(0.95, 0.88, 0.45)]
 			style = rng.randi() % 3   # 0 schlicht, 1 Koffer, 2 Wimpel
+	if jam:   # Stau: alle kriechen
+		e.want = host.BASE_SPEED * rng.randf_range(0.12, 0.28)
 	e.speed = e.want
 	e.node = Node3D.new() if headless else Gfx.build_car(kind, pal[rng.randi() % pal.size()], false, style)
 	e.node.position = Vector3(x, 0.0, host.SPAWN_Z)
+	host.add_child(e.node)
+	list.append(e)
+
+
+## Gegenverkehr: ein Auto in Spur x kommt dir entgegen.
+func spawn_oncoming(x: float) -> void:
+	for o in list:
+		var other: Enemy = o
+		if not other.flung and absf(other.z - host.SPAWN_Z) < 22.0 and absf(other.x - x) < 2.5:
+			return
+	var e := Enemy.new()
+	e.x = x
+	e.lane_x = x
+	e.z = host.SPAWN_Z
+	e.oncoming = true
+	e.want = host.BASE_SPEED * rng.randf_range(0.45, 0.75)
+	e.speed = -e.want
+	var kind := rng.randi() % 5
+	var pal: Array = host.enemy_colors
+	e.node = Node3D.new() if headless else Gfx.build_car(kind, pal[rng.randi() % pal.size()], false, 0)
+	e.node.position = Vector3(x, 0.0, e.z)
+	e.node.rotation.y = PI
+	host.add_child(e.node)
+	list.append(e)
+
+
+## Baustelle: eine Absperrung (node) in Spur x, steht still auf der Straße.
+func spawn_obstacle(x: float, z: float, node: Node3D) -> void:
+	var e := Enemy.new()
+	e.x = x
+	e.lane_x = x
+	e.z = z
+	e.obstacle = true
+	e.node = node
+	e.node.position = Vector3(x, 0.0, z)
 	host.add_child(e.node)
 	list.append(e)
 

@@ -5,6 +5,8 @@ extends RefCounted
 const Cfg := preload("res://cfg.gd")
 const Boost := preload("res://boost.gd")
 const Flight := preload("res://flight.gd")
+const CREST_VY_MAX := 6.0   # höchste Steiggeschwindigkeit beim Abheben an einer Kuppe
+const CREST_LIFT := 1.1   # erst deutlich über der Haftgrenze abheben (keine Mini-Hüpfer)
 
 var host
 
@@ -15,13 +17,33 @@ func _init(h) -> void:
 
 func update_ramps(delta: float) -> void:
 	if host.ramps.update(delta, host.cur_speed, host.player.position.x, host.flight.airborne):
-		host.flight.height = host.ramps.height
-		launch(6.0 + host.cur_speed * 0.1)   # schneller = weiter und höher
+		host.flight.height = host.ramps.launch_h
+		if host.ramps.launch_mega:   # große Schanze: hoch und weit, kurze Zeitlupe beim Abheben
+			launch(13.0 + host.cur_speed * 0.12)
+			host.mega_jump()
+		else:
+			launch(6.0 + host.cur_speed * 0.1)   # schneller = weiter und höher
 
 
 func launch(vy: float) -> void:
-	host.flight.launch(vy)
+	host.flight.launch(vy + road_vy())   # dazu die Steig- oder Fallgeschwindigkeit der Straße: so fliegt man am Hang gleich weit
 	host.audio.play_sfx("launch", -5.0)
+
+
+## Senkrechte Geschwindigkeit der Straße unter dem Auto (m/s, + = Straße steigt).
+func road_vy() -> float:
+	return host.course.grade_at(0.0) * host.cur_speed
+
+
+## Kuppe: fällt die Straße schneller weg, als die Schwerkraft das Auto nach unten zieht, hebt es ab.
+func check_crest() -> void:
+	if host.flight.airborne or host.flight.crashing() or host.ramps.ground_y > 0.01:
+		return
+	var k: float = host.course.vertical_curvature(host.distance)
+	if -k * host.cur_speed * host.cur_speed > host.GRAVITY * CREST_LIFT:
+		host.flight.launch(minf(road_vy(), CREST_VY_MAX))   # fliegt mit der Steiggeschwindigkeit der Straße weiter (gedeckelt: Hüpfer, kein Raketenstart)
+		host.flight.height = maxf(host.flight.height, 0.05)   # sonst setzt es im selben Bild wieder auf
+		host.audio.play_sfx("launch", -9.0)
 
 
 ## Salto in der Luft: ↑ = vorwärts, ↓ = rückwärts. Mit Maus/Finger: oberes Viertel
@@ -42,6 +64,7 @@ func update_air(delta: float) -> void:
 	var extra_rot := 0.0
 	var hop := 0.0
 	if host.flight.airborne:
+		host.flight.height -= road_vy() * delta   # die Straße unter dem Auto steigt oder fällt weiter
 		if host.flight.step(delta, host.GRAVITY, host.flight.filter_flip(flip_input()), host.FLIP_RATE):
 			host.award(host.flight.flight_bonus())   # Bonus für die Flugzeit
 			host.add_boost(Boost.LANDING)

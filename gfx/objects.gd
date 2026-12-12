@@ -175,7 +175,7 @@ static func build_gate(finish: bool, half_w: float, text: String) -> Node3D:
 	# Keep uprights on the bridge shoulders and inside the tunnel's clear span.
 	var span := half_w + 0.8
 	var accent := Color("f2ce78") if finish else Color("4edbc2")
-	var frame := Materials.infrastructure([Color("617067"), Color("a18b70"), Color("8999a1"), Color("626f79"), Color("858b82")][clampi(Settings.biome, 0, 4)])
+	var frame := Materials.infrastructure([Color("617067"), Color("a18b70"), Color("8999a1"), Color("626f79"), Color("858b82"), Color("6f7a64")][clampi(Settings.biome, 0, 5)])
 	var board := Materials.shared("gate_board_v3", Color("122630"), 0.05, 0.9)
 	var marker := Materials.shared("gate_marker_v3_%s" % finish, accent, 0, 0.85, 0.18)
 	marker.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

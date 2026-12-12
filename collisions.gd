@@ -27,6 +27,19 @@ func stomp(e: Traffic.Enemy, dx: float) -> void:
 	host.audio.play_sfx("crash", -4.0, host.rng.randf_range(1.2, 1.4))
 
 
+## Baustellen-Absperrung gerammt: sie fliegt weg, das kostet Tempo, aber kein Leben.
+func hit_obstacle(e: Traffic.Enemy, dx: float) -> void:
+	var dir := signf(dx)
+	if dir == 0.0:
+		dir = 1.0 if host.rng.randf() < 0.5 else -1.0
+	host.traffic.fling(e, dir)
+	if host.power.turbo <= 0.0:
+		host.speed = maxf(host.MIN_SPEED, host.speed * 0.82)
+	host.camrig.kick(0.14)
+	host.fx.collision(host.player.position + Vector3(0, 0.4, -1.6), Vector3(dir * 0.5, 0.7, -0.4), 0.6)
+	host.audio.play_sfx("bump", -4.0, host.rng.randf_range(1.2, 1.5))
+
+
 func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
 	if host.power.ghost > 0.0 or host.finishing:
 		return   # Geist: fährt durch alles hindurch

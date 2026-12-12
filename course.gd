@@ -16,6 +16,9 @@ const FEAT_PERIOD := 640.0      # Alpen: alle 640 m ein Platz für ein Bauwerk (
 const FEAT_OFFSET := 200.0
 const BRIDGE_LEN := 104.0       # Länge der Brücke
 const BRIDGE_RAMP := 150.0      # so lang läuft die Straße vor und hinter der Brücke in die Ebene aus bzw. wieder an
+const TRACK_CURVE := 0.6       # Strecken: Kurvenwert 1 = 0,6 × Kurvenstärke
+const TRACK_CURVE_ALPS := 0.45 * ALPS_CURVE_TRACK
+const CREST_CELL := 600.0       # Endlos: höchstens eine Kuppe (oder Senke) je 600 m
 
 var curve_amp := 0.0040   # Kurvenstärke (größer = engere Kurven)
 var hill_amp := 12.0      # Höhe der Hügel (größer = steilere Berge)
@@ -46,7 +49,7 @@ func set_track(track: Dictionary, starts: PackedFloat32Array) -> void:
 ## Die ersten ~400 Einheiten sind gerade, danach werden die Kurven stärker.
 func curvature(s: float) -> float:
 	if not trk.is_empty():
-		return curve_amp * 0.45 * (ALPS_CURVE_TRACK if biome == ALPS else 1.0) * Tracks.curve_val(trk["sections"], trk_starts, s)
+		return curve_amp * (TRACK_CURVE_ALPS if biome == ALPS else TRACK_CURVE) * Tracks.curve_val(trk["sections"], trk_starts, s)
 	var ramp := clampf(s / 400.0, 0.0, 1.0)
 	return curve_amp * (1.4 if biome == ALPS else 1.0) * ramp * (0.7 * sin(s * 0.012) + 0.3 * sin(s * 0.031 + 2.0) + 0.25 * sin(s * 0.057 + 0.7))
 
@@ -71,8 +74,13 @@ func elevation(s: float) -> float:
 	return e
 
 
-## Höhenprofil ohne Brückenebene.
+## Höhenprofil ohne Brückenebene: lange Hügel plus kurze Kuppen und Senken.
 func raw_elevation(s: float) -> float:
+	return hills(s) + crests(s)
+
+
+## Lange Hügel (Grundprofil).
+func hills(s: float) -> float:
 	if not trk.is_empty():
 		var th := Tracks.height_val(trk["sections"], trk_starts, s) * hill_amp / 12.0
 		if biome == ALPS:
@@ -80,6 +88,56 @@ func raw_elevation(s: float) -> float:
 		return th
 	var ramp := clampf(s / 150.0, 0.0, 1.0)
 	return ramp * hill_amp * (1.6 if biome == ALPS else 1.0) * (sin(s * 0.008) + 0.5 * sin(s * 0.019 + 1.0))
+
+
+## Kurze Kuppen (positiv) und Senken (negativ): bei Tempo hebt das Auto über der Kuppe ab.
+## Strecken legen sie in "crests" fest, Endlos würfelt sie fest aus der Position. In den Alpen keine (Brücken, Tunnel).
+func crests(s: float) -> float:
+	if biome == ALPS:
+		return 0.0
+	var k := hill_amp / 12.0
+	if not trk.is_empty():
+		var h := 0.0
+		for c in trk.get("crests", []):
+			h += bump(s, float(c[0]), float(c[1]), float(c[2]))
+		return h * k
+	var n := int(floorf(s / CREST_CELL))
+	var out := 0.0
+	for cell in [n - 1, n]:
+		var c := endless_crest(cell)
+		if not c.is_empty():
+			out += bump(s, c[0], c[1], c[2])
+	return out * k
+
+
+## Kuppe der Endlos-Strecke in Zelle `cell`: [Anfang, Länge, Höhe] oder leer.
+static func endless_crest(cell: int) -> Array:
+	if cell < 1 or _hash(cell, 0.0) > 0.7:
+		return []
+	var start := float(cell) * CREST_CELL + 80.0 + _hash(cell, 1.0) * 300.0
+	var length := 120.0 + _hash(cell, 2.0) * 50.0
+	var height := 3.5 + _hash(cell, 3.0) * 2.5
+	if _hash(cell, 4.0) < 0.25:
+		height = -height * 0.8   # Senke
+	return [start, length, height]
+
+
+static func _hash(n: int, salt: float) -> float:
+	var v := sin(float(n) * 12.9898 + salt * 78.233) * 43758.5453
+	return v - floorf(v)
+
+
+## Glatter Buckel von `a` bis `a + length` mit Höhe `height` (Kosinusform, Anfang und Ende ohne Knick).
+static func bump(s: float, a: float, length: float, height: float) -> float:
+	if s <= a or s >= a + length:
+		return 0.0
+	return height * (0.5 - 0.5 * cos(TAU * (s - a) / length))
+
+
+## Vertikale Krümmung der Straße an s (1/m): stark negativ auf einer Kuppe. Zusammen mit dem Tempo entscheidet
+## sie, ob das Auto abhebt (Tempo² · -Krümmung > Schwerkraft).
+func vertical_curvature(s: float) -> float:
+	return (elevation(s + 2.0) - 2.0 * elevation(s) + elevation(s - 2.0)) / 4.0
 
 
 ## Rechnet für jeden Abstand nach vorn den seitlichen Versatz und die Höhe der Straße aus.

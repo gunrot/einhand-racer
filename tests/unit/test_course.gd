@@ -39,10 +39,11 @@ func test_curvature_scales_with_amplitude() -> void:
 func test_alps_have_stronger_curves_and_hills() -> void:
 	var s := 1234.0
 	var normal_c := course.curvature(s)
-	var normal_e := course.elevation(s)
+	var normal_e := course.hills(s)
 	course.biome = Course.ALPS
 	assert_almost_eq(course.curvature(s), normal_c * 1.4, 0.0000001)
-	assert_almost_eq(course.elevation(s), normal_e * 1.6, 0.0000001)
+	assert_almost_eq(course.hills(s), normal_e * 1.6, 0.0000001)
+	assert_eq(course.crests(s), 0.0, "in den Alpen keine Kuppen")
 
 
 func test_elevation_scales_with_hill_amplitude() -> void:
@@ -99,7 +100,7 @@ func test_track_mode_uses_track_sections() -> void:
 	var starts := Tracks.starts_of(track["sections"])
 	course.set_track(track, starts)
 	var s := 100.0
-	var expected_c := course.curve_amp * 0.45 * Tracks.curve_val(track["sections"], starts, s)
+	var expected_c := course.curve_amp * Course.TRACK_CURVE * Tracks.curve_val(track["sections"], starts, s)
 	var expected_e := Tracks.height_val(track["sections"], starts, s) * course.hill_amp / 12.0
 	assert_almost_eq(course.curvature(s), expected_c, 0.0000001)
 	assert_almost_eq(course.elevation(s), expected_e, 0.0000001)
@@ -121,3 +122,37 @@ func test_alps_bridge_is_level_and_profile_stays_smooth() -> void:
 		prev = e
 		s += 1.0
 	assert_almost_eq(course.elevation(a + Course.BRIDGE_LEN + Course.BRIDGE_RAMP + 5.0), course.raw_elevation(a + Course.BRIDGE_LEN + Course.BRIDGE_RAMP + 5.0), 0.0001, "danach wieder das ursprüngliche Profil")
+
+
+func test_bump_is_smooth_and_peaks_in_the_middle() -> void:
+	assert_eq(Course.bump(100.0, 100.0, 120.0, 8.0), 0.0)
+	assert_eq(Course.bump(220.0, 100.0, 120.0, 8.0), 0.0)
+	assert_almost_eq(Course.bump(160.0, 100.0, 120.0, 8.0), 8.0, 0.0001)
+	assert_almost_eq(Course.bump(100.5, 100.0, 120.0, 8.0), 0.0, 0.01, "kein Knick am Anfang")
+
+
+func test_endless_has_crests_and_dips_but_not_at_the_start() -> void:
+	assert_true(Course.endless_crest(0).is_empty(), "die ersten Meter bleiben ruhig")
+	var ups := 0
+	var downs := 0
+	for cell in range(1, 60):
+		var c := Course.endless_crest(cell)
+		if c.is_empty():
+			continue
+		assert_gte(float(c[0]), cell * Course.CREST_CELL)
+		assert_lte(float(c[0]) + float(c[1]), (cell + 1) * Course.CREST_CELL, "bleibt in der eigenen Zelle")
+		if float(c[2]) > 0.0:
+			ups += 1
+		else:
+			downs += 1
+	assert_gt(ups, 20)
+	assert_gt(downs, 3)
+
+
+func test_track_crest_makes_the_road_drop_away() -> void:
+	var track: Dictionary = Tracks.LIST[3]
+	course.set_track(track, Tracks.starts_of(track["sections"]))
+	var c: Array = track["crests"][0]
+	var top := float(c[0]) + float(c[1]) * 0.5
+	assert_lt(course.vertical_curvature(top), -0.003, "oben auf der Kuppe krümmt sich die Straße stark nach unten")
+	assert_gt(course.crests(top), 5.0)

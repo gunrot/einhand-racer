@@ -51,6 +51,7 @@ const Steering := preload("res://steering.gd")
 const PointerInput := preload("res://pointer_input.gd")
 const Powerups := preload("res://powerups.gd")
 const Boost := preload("res://boost.gd")
+const TrackEvents := preload("res://track_events.gd")
 const Ramps := preload("res://ramps.gd")
 const Records := preload("res://records.gd")
 const WeatherFx := preload("res://weather_fx.gd")
@@ -142,6 +143,7 @@ var boost_vis := 0.0     # Boost-Flammen (geglättet)
 var boost_flash := 0.0   # Lichtblitz kurz nach dem Zünden
 var takedown_until := 0   # Zeitlupe nach einem Takedown läuft bis zu diesem Zeitpunkt (Time.get_ticks_msec)
 var takedowns := 0
+var events: TrackEvents   # Strecken-Ereignisse: Schanze, Baustelle, Stau, Boost-Felder, Gegenverkehr
 var boost: Boost   # Boost-Leiste (füllt sich durch riskantes Fahren, zündet von selbst)
 var power: Powerups   # Powerups: Turbo, Schild, Doppelpunkte, Magnet, Zeitlupe, Geist, Unverletzlichkeit
 
@@ -169,7 +171,7 @@ func restart_run() -> void:
 		Gfx.set_tod(Gfx.TOD_DAY)
 		if Gfx.rain:
 			Gfx.rain = false
-			Gfx.biome = (Gfx.biome + 1) % 5
+			Gfx.biome = (Gfx.biome + 1) % Gfx.BIOME_COUNT
 		else:
 			Gfx.rain = true
 	elif trk.is_empty():
@@ -178,7 +180,7 @@ func restart_run() -> void:
 			md += 1
 		else:
 			md = 0
-			Gfx.biome = (Gfx.biome + 1) % 5
+			Gfx.biome = (Gfx.biome + 1) % Gfx.BIOME_COUNT
 		Gfx.set_tod(Gfx.TOD_NIGHT if md % 2 == 1 else Gfx.TOD_DAY)
 		Gfx.rain = md >= 2
 	get_tree().reload_current_scene()
@@ -289,6 +291,7 @@ func _ready() -> void:
 	jumps = Jumps.new(self)
 	gates = Gates.new(self)
 	spawner = Spawner.new(self)
+	events = TrackEvents.new(self)
 	Engine.time_scale = 1.0   # falls ein Neustart in der Zeitlupe passiert
 	_load_cfg()
 	_setup_track()
@@ -315,6 +318,7 @@ func _ready() -> void:
 	if not trk.is_empty():
 		best = int(Tracks.load_result(trk["id"])["score"])
 	gates.build()
+	events.build(trk)
 	if Gfx.sky3d:
 		sky3d_link = Sky3DLink.new(self)
 	audio = AudioMixer.new()
@@ -719,9 +723,12 @@ func _simulate_step(delta: float) -> void:
 	animate_cars(delta)
 	audio.update(delta)
 	jumps.update_ramps(delta)
+	jumps.check_crest()
 	jumps.update_air(delta)
 	goodies.update(delta)
 	spawner.update(delta)
+	if not finishing:
+		events.update(delta)
 	hud.update(delta)
 	if finishing:
 		finish_t += delta
@@ -797,6 +804,8 @@ func animate_cars(delta: float) -> void:
 
 
 func spin_wheels(car: Node3D, dist: float) -> void:
+	if not car.has_meta("wheels"):   # Baustellen-Absperrungen haben keine Räder
+		return
 	for w in car.get_meta("wheels"):
 		var pivot: Node3D = w
 		pivot.rotation.x = fposmod(pivot.rotation.x - dist / 0.30, TAU)
@@ -856,6 +865,22 @@ func takedown(e) -> void:
 	if power.slow <= 0.0:
 		Engine.time_scale = TAKEDOWN_SLOW
 	takedown_until = Time.get_ticks_msec() + TAKEDOWN_MS
+
+
+## Große Schanze: kurze Zeitlupe beim Abheben, Kamerastoß, Banner und Boost.
+func mega_jump() -> void:
+	show_big("MEGA-SPRUNG!")
+	camrig.kick(0.2)
+	camrig.punch(6.0)
+	add_boost(Boost.SALTO)
+	award(100, "SCHANZE")
+	if power.slow <= 0.0:
+		Engine.time_scale = 0.45
+	takedown_until = Time.get_ticks_msec() + 700
+
+
+func show_big(text: String) -> void:
+	hud.show_big(text)
 
 
 ## Eigener Crash (Leben verloren): Zeitlupe, Kamera schwenkt ums Auto, Trümmer.
