@@ -160,7 +160,7 @@ func _draw() -> void:
 		UI.text(self, "km/h", r.position + Vector2(14, 54 if compact else 87) * k, int((10 if compact else 13) * k), UI.MUTED, r.size.x - 28 * k, HORIZONTAL_ALIGNMENT_RIGHT)
 		draw_rect(Rect2(r.position + Vector2(14, 59 if compact else 95) * k, Vector2(r.size.x - 28 * k, 3 * k)), UI.EDGE)
 		draw_rect(Rect2(r.position + Vector2(14, 59 if compact else 95) * k, Vector2((r.size.x - 28 * k) * clampf(kmh / maxf(kmh_max, 1.0), 0, 1), 3 * k)), UI.ACCENT if turbo_on else UI.TEAL)
-		_draw_boost(r, k)
+	_draw_boost(rects["speed"], k)   # auch im Cockpit (dort ohne Tacho-Panel darüber)
 	if track:
 		_draw_track(size, k, 12 * k)
 
@@ -213,11 +213,15 @@ func _draw_big(k: float) -> void:
 	var age := 1.2 - big_t
 	var pop := 1.0 + 0.6 * exp(-age * 9.0)            # Aufspringen
 	var alpha := clampf(big_t / 0.3, 0.0, 1.0)         # Ausblenden
-	var fs := int(58.0 * k * pop)
-	var y := size.y * 0.43 + fs * 0.35
+	# feste Schriftgröße, skaliert per Transformation: jede neue Größe würde einen eigenen Glyphen-Cache anlegen
+	var fs := int(58.0 * k)
+	var center := Vector2(size.x * 0.5, size.y * 0.43)
+	draw_set_transform(center * (1.0 - pop), 0.0, Vector2(pop, pop))
+	var y := center.y + fs * 0.35
 	var col := Color(1.0, 0.62, 0.15, alpha)
 	UI.text(self, big_text, Vector2(4 * k, y + 4 * k), fs, Color(0, 0, 0, 0.55 * alpha), size.x, HORIZONTAL_ALIGNMENT_CENTER, true)
 	UI.text(self, big_text, Vector2(0, y), fs, col, size.x, HORIZONTAL_ALIGNMENT_CENTER, true)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## Boost-Leiste direkt unter dem Tacho: füllt sich orange, pulsiert kurz vor voll, beim Boost leuchtet sie.

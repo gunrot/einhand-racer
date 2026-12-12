@@ -26,6 +26,13 @@ const LOOK_Z := -22.0
 var shake := 0.0      # Stärke des Kamerawacklers (m), klingt von selbst ab
 var _shake_t := 0.0
 var _base_fov := 60.0
+var wind: CPUParticles3D   # Fahrtwind-Streifen an der Kamera (bei hohem Tempo und Turbo)
+var _focus: Node3D = null   # Crash-Kamera: Blick folgt kurz einem weggeschleuderten Auto
+var _focus_t := 0.0         # Restzeit (echte Sekunden)
+var _orbit_t := 0.0         # eigener Crash: Kamera schwenkt um das Auto (Restzeit, echte Sekunden)
+var _orbit_side := 1.0
+const FOCUS_TIME := 0.6
+const ORBIT_TIME := 1.1
 var fov_punch := 0.0   # kurzer Sichtfeld-Stoß beim Zünden des Boosts (Grad), klingt ab
 var blur: ColorRect   # Randunschärfe bei Tempo (Licht-Effekte ab Stufe 1)
 
@@ -43,6 +50,74 @@ static func fov_target(speed: float, min_speed: float, max_speed: float, turbo: 
 ## Kamerawackler auslösen (Aufprall, Landung); a in Metern, der stärkere Stoß gewinnt.
 func kick(a: float) -> void:
 	shake = maxf(shake, a)
+
+
+## Fahrtwind: dünne, helle Linien in einem Ring um die Blickrichtung (die Bildmitte mit Auto und Straße bleibt
+## frei). Sie fliegen auf die Kamera zu und wirken durch die Perspektive wie Strahlen aus dem Fluchtpunkt.
+static func _make_wind() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.amount = 36
+	p.lifetime = 0.35
+	p.local_coords = true
+	p.position = Vector3(0, 0, -28)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3(0, 0, 1)
+	p.emission_ring_radius = 11.0
+	p.emission_ring_inner_radius = 5.0
+	p.emission_ring_height = 6.0
+	p.direction = Vector3(0, 0, 1)
+	p.spread = 0.0
+	p.initial_velocity_min = 70.0
+	p.initial_velocity_max = 100.0
+	p.gravity = Vector3.ZERO
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.025, 0.025, 2.6)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.disable_fog = true
+	m.vertex_color_use_as_albedo = true
+	m.albedo_color = Color(1, 1, 1, 0.22)
+	bm.material = m
+	p.mesh = bm
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	p.color_ramp = g
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+## Alle Tempo- und Crash-Effekte sofort aus (Spielende): sonst bleiben Fahrtwind, Unschärfe und Kameraschwenk
+## hinter dem Ergebnisbild stehen, weil update() nach dem Ende nicht mehr läuft.
+func stop_effects() -> void:
+	if wind != null:
+		wind.emitting = false
+	if blur != null:
+		blur.visible = false
+		(blur.material as ShaderMaterial).set_shader_parameter("amount", 0.0)
+	_focus_t = 0.0
+	_orbit_t = 0.0
+	fov_punch = 0.0
+	shake = 0.0
+
+
+## Crash-Kamera nach einem Takedown: der Blick schwenkt kurz zum weggeschleuderten Auto.
+func focus_on(n: Node3D) -> void:
+	if cockpit_on:
+		return
+	_focus = n
+	_focus_t = FOCUS_TIME
+
+
+## Eigener Crash: die Kamera schwenkt einmal halb um das Auto.
+func orbit(side: float) -> void:
+	if cockpit_on:
+		return
+	_orbit_t = ORBIT_TIME
+	_orbit_side = 1.0 if side >= 0.0 else -1.0
 
 
 ## Sichtfeld-Stoß (Boost gezündet): springt sofort auf, federt in gut einer halben Sekunde zurück.
@@ -75,18 +150,22 @@ static func speed_blur(speed: float, min_speed: float, max_speed: float, turbo: 
 
 const BLUR_SHADER := """
 shader_type canvas_item;
-uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen : hint_screen_texture, filter_linear;
 uniform float amount = 0.0;
 void fragment() {
 	vec2 c = vec2(0.5, 0.45);   // Fluchtpunkt etwas über der Bildmitte (Horizont)
 	vec2 d = SCREEN_UV - c;
 	float edge = smoothstep(0.18, 0.62, length(d * vec2(1.2, 1.0)));   // Mitte (Auto, Straße) bleibt scharf
+	if (edge * amount < 0.001) {   // Bildmitte: nichts zu tun
+		COLOR = vec4(0.0);
+	} else {
 	float k = amount * edge * 0.045;
 	vec3 col = vec3(0.0);
 	for (int i = 0; i < 8; i++) {
 		col += textureLod(screen, SCREEN_UV - d * k * float(i) / 7.0, 0.0).rgb;
 	}
-	COLOR = vec4(col / 8.0, edge * amount > 0.001 ? 1.0 : 0.0);
+	COLOR = vec4(col / 8.0, 1.0);
+	}
 }
 """
 
@@ -123,6 +202,8 @@ func build() -> void:
 	host.add_child(cam)
 	cam.current = true
 	cam.look_at(Vector3(0, LOOK_Y, LOOK_Z))
+	wind = _make_wind()
+	cam.add_child(wind)
 
 
 func wanted() -> bool:
@@ -141,6 +222,8 @@ func apply_view() -> void:
 	cockpit_node.visible = want
 	host.hud.set_cockpit(want)
 	host.weather.set_cockpit(want)
+	_focus_t = 0.0
+	_orbit_t = 0.0
 	cam.cull_mask = 1048573 if want else 1048575
 	cam.near = 0.05 if want else 0.2
 	_set_layers(host.player, 2 if want else 1)
@@ -172,6 +255,9 @@ func update(delta: float) -> void:
 	fov_punch *= exp(-5.0 * delta)
 	cam.fov = _base_fov + fov_punch
 	_update_shake(delta)
+	if wind != null:
+		var f := clampf((host.speed - host.MIN_SPEED) / (host.MAX_SPEED - host.MIN_SPEED), 0.0, 1.0)
+		wind.emitting = (f > 0.75 or host.power.turbo > 0.0) and not cockpit_on and not host.in_menu and not host.game_over
 	if blur != null:
 		var amt := speed_blur(host.speed, host.MIN_SPEED, host.MAX_SPEED, host.power.turbo > 0.0)
 		if cockpit_on or host.in_menu or host.game_over:
@@ -199,7 +285,23 @@ func _update_chase(delta: float) -> void:
 	cam.position.y = lerpf(cam.position.y, CAM_H + host.flight.height * 0.6 - minf(_pull, 0.0) * 0.15, 6.0 * delta)
 	cam.position.z = CAM_Z + _pull * 1.1
 	var dip := minf(_pull, 0.0) * 0.4   # Bremsen: Blick etwas nach unten
-	cam.look_at(Vector3(player.position.x * 0.5 + course.bend_at(30.0) * 0.5, LOOK_Y + dip + course.rise_at(18.0) * 0.6 + host.flight.height * 0.5, LOOK_Z))
+	var look := Vector3(player.position.x * 0.5 + course.bend_at(30.0) * 0.5, LOOK_Y + dip + course.rise_at(18.0) * 0.6 + host.flight.height * 0.5, LOOK_Z)
+	var real_dt := delta / maxf(Engine.time_scale, 0.05)
+	if _orbit_t > 0.0:   # eigener Crash: Kamera fährt im Halbkreis seitlich um das Auto
+		_orbit_t = maxf(0.0, _orbit_t - real_dt)
+		var k := 1.0 - _orbit_t / ORBIT_TIME
+		var w := sin(k * PI)   # hin und zurück
+		var ang := _orbit_side * w * 1.25
+		var r := CAM_Z * (1.0 - 0.25 * w)
+		cam.position = player.position + Vector3(sin(ang) * r, CAM_H * (1.0 - 0.35 * w), cos(ang) * r)
+		# nicht durch Leitplanke, Gehweg oder Häuser: seitlich höchstens bis knapp über den Fahrbahnrand
+		cam.position.x = clampf(cam.position.x, -host.ROAD_HALF - 1.0, host.ROAD_HALF + 1.0)
+		look = look.lerp(player.position + Vector3(0, 0.8, 0), w)
+	elif _focus_t > 0.0 and is_instance_valid(_focus) and _focus.is_inside_tree():
+		_focus_t = maxf(0.0, _focus_t - real_dt)
+		var w2 := sin((1.0 - _focus_t / FOCUS_TIME) * PI) * 0.3   # nur ein Seitenblick: das eigene Auto bleibt im Bild
+		look = look.lerp(_focus.position + Vector3(0, 0.6, 0), w2)
+	cam.look_at(look)
 	cam.rotation.x += atan(course.grade_at(0.0)) * 0.8   # Kamera kippt mit dem Hang: der Horizont wandert
 
 

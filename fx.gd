@@ -70,19 +70,14 @@ func make_burst(pos: Vector3, amount: int, life: float, vel: Vector2, spread: fl
 	g.set_color(0, c0)
 	g.set_color(1, c1)
 	p.color_ramp = g
-	var m: StandardMaterial3D
 	if spark:
 		var streak := QuadMesh.new()
 		streak.size = Vector2(0.07, 0.55)
 		p.mesh = streak
 		p.particle_flag_align_y = true
-		m = Weather._dust_material()
 	else:
-		var cloud := QuadMesh.new()
-		p.mesh = cloud
-		m = Weather._dust_material()
-	if add:
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		p.mesh = QuadMesh.new()
+	var m := _burst_material(add)
 	var taper := Curve.new()
 	taper.add_point(Vector2(0, 0.6))
 	taper.add_point(Vector2(0.12, 1))
@@ -93,6 +88,27 @@ func make_burst(pos: Vector3, amount: int, life: float, vel: Vector2, spread: fl
 	host.add_child(p)
 	p.emitting = true
 	return p
+
+
+## Leitplanke: ein Funkenschweif, der mit Fahrtgeschwindigkeit nach hinten sprüht (Laufband: die Welt zieht
+## nach +z vorbei, also fliegen die Funken in diese Richtung).
+func scrape(pos: Vector3, side: float, speed: float) -> void:
+	var sp := make_burst(pos, 22, 0.28, Vector2(speed * 0.10, speed * 0.22), 20, Vector3(0, -10, 0),
+		Vector2(1.2, 2.4), Color(1.0, 0.82, 0.45, 1.0), Color(1.0, 0.45, 0.1, 0), true, true)
+	sp.direction = Vector3(-side * 0.25, 0.35, 1.0).normalized()
+
+
+static var _burst_mats := {}
+
+
+## Zwei gemeinsame Materialien für alle Partikelstöße (normal und additiv), statt pro Stoß ein neues.
+static func _burst_material(add: bool) -> StandardMaterial3D:
+	if not _burst_mats.has(add):
+		var m := Weather._dust_material()
+		if add:
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_burst_mats[add] = m
+	return _burst_mats[add]
 
 
 ## Brief directional metal sparks plus a soft, biome-colored contact puff.

@@ -403,9 +403,32 @@ func _on_cfg_apply() -> void:
 	get_tree().reload_current_scene()
 
 
+## Spielende: Zeitlupe, Turbo, Flammen, Fahrtwind, Unschärfe und Kameraschwenk sofort aus. Nach dem Ende laufen
+## die Updates von Kamera und Auto nicht mehr; ohne das blieben die Effekte hinter dem Ergebnisbild stehen.
+func _stop_run_effects() -> void:
+	Engine.time_scale = 1.0
+	power.slow = 0.0
+	power.turbo = 0.0
+	takedown_until = 0
+	boost.reset()
+	for f in flames:
+		(f as CPUParticles3D).emitting = false
+		(f as CPUParticles3D).restart()
+		(f as CPUParticles3D).emitting = false
+	boost_vis = 0.0
+	boost_flash = 0.0
+	car_rig.update_boost(0.0, 0.0)
+	camrig.stop_effects()
+
+
+var _paused_time_scale := 0.0   # Zeitlupe beim Öffnen der Pause (danach wiederhergestellt)
+
+
 ## Rennen anhalten (Esc): Auswahl WEITER / NEUSTART / RENNEN ABBRECHEN.
 func open_pause() -> void:
 	pointer.reset()
+	_paused_time_scale = Engine.time_scale   # die Pause-Anzeige soll nicht in Zeitlupe laufen
+	Engine.time_scale = 1.0
 	get_tree().paused = true
 	hud.open_pause()
 
@@ -415,6 +438,10 @@ func _on_over_choice(id: String) -> void:
 	hud.over_ui.close()
 	get_tree().paused = false
 	pointer.reset()
+	if _paused_time_scale > 0.0:   # nur wiederherstellen, wenn die Zeitlupe noch läuft (sie kann in der Pause abgelaufen sein)
+		var still_slow := takedown_until > Time.get_ticks_msec() or power.slow > 0.0
+		Engine.time_scale = _paused_time_scale if still_slow else 1.0
+		_paused_time_scale = 0.0
 	match id:
 		"settings":
 			open_config()
@@ -517,6 +544,7 @@ func read_steer_dir() -> float:
 func update_steering(delta: float) -> void:
 	var pointer_norm := pointer.steering(get_viewport().get_visible_rect())
 	steer.step(delta, read_steer_dir(), cur_speed, player.position.x, flight.airborne, course.curvature(distance), pointer_norm)
+	update_scrape(delta)
 	if steer.speed_drag > 0.0:
 		speed = maxf(MIN_SPEED, speed - steer.speed_drag)
 	player.position.x = steer.x
@@ -565,6 +593,9 @@ func _begin_warmup(min_t: float, need: int) -> void:
 
 
 ## true, solange das Spiel noch hinter dem schwarzen Bild wartet.
+var _warm_fx := false
+
+
 func _warmup_step(raw_delta: float) -> bool:
 	if warm_done:
 		return false
@@ -582,12 +613,22 @@ func _warmup_step(raw_delta: float) -> bool:
 	weather.update_dust(true, player.position, 30.0)
 	for f in flames:
 		(f as CPUParticles3D).emitting = true
+	# ebenso Boost-Flammen und -Licht, Fahrtwind und einen Funkenstoß (Takedown, Leitplanke)
+	car_rig.update_boost(1.0, 1.0)
+	if camrig.wind != null:
+		camrig.wind.emitting = true
+	if not _warm_fx:
+		_warm_fx = true
+		fx.collision(player.position + Vector3(0, 0.5, 3.0), Vector3.UP, 0.25)
 	if (_warm_t > _warm_min_t and _warm_calm >= _warm_need) or _warm_t > 3.0:
 		warm_done = true
 		hud.arcade_hud.set_actions_enabled(true)
 		weather.update_dust(false, player.position, 0.0)
 		for f in flames:
 			(f as CPUParticles3D).emitting = false
+		car_rig.update_boost(0.0, 0.0)
+		if camrig.wind != null:
+			camrig.wind.emitting = false
 		var tw := create_tween()
 		tw.tween_property(_cover, "color:a", 0.0, 0.35)
 		tw.tween_callback(_cover.get_parent().queue_free)
@@ -729,7 +770,7 @@ func update_powerups(delta: float) -> void:
 		_ignite_boost()
 	_update_takedown_slowmo()
 	if power.update(delta, Engine.time_scale):
-		Engine.time_scale = 1.0   # Zeitlupe ist vorbei
+		Engine.time_scale = TAKEDOWN_SLOW if takedown_until > 0 else 1.0   # Zeitlupe-Powerup ist vorbei
 	car_rig.set_ghost(power.ghost > 0.0)
 	car_rig.show_effects(power.shield > 0.0, power.invuln, debug.photo_mode)
 
@@ -740,6 +781,10 @@ func animate_cars(delta: float) -> void:
 		var e: Traffic.Enemy = o
 		if not e.flung:
 			spin_wheels(e.node, e.speed * delta)
+		if Gfx.rain:
+			Gfx.Vehicles.set_streaks_visible(e.node, not e.flung)
+	if Gfx.rain:
+		Gfx.Vehicles.set_streaks_visible(player, not flight.airborne and not flight.crashing())
 	var tail: StandardMaterial3D = player.get_meta("tail_mat")
 	tail.emission_energy_multiplier = 3.2 if throttle < 0.0 else 1.1
 	if tail.has_meta("streak"):
@@ -803,12 +848,44 @@ func takedown(e) -> void:
 		return
 	hud.show_big("TAKEDOWN!")
 	camrig.kick(0.28)
+	if e != null and e.node != null:
+		camrig.focus_on(e.node)
 	var pos := Vector3(e.x, 0.6, e.z) if e != null else player.position
 	fx.collision(pos, Vector3(signf(pos.x - player.position.x), 0.6, 0.3), 1.5)
 	fx.collision(pos + Vector3(0, 0.4, -0.5), Vector3(0, 1, -0.2), 1.2)
 	if power.slow <= 0.0:
 		Engine.time_scale = TAKEDOWN_SLOW
 	takedown_until = Time.get_ticks_msec() + TAKEDOWN_MS
+
+
+## Eigener Crash (Leben verloren): Zeitlupe, Kamera schwenkt ums Auto, Trümmer.
+func player_crash(side: float) -> void:
+	if game_over or in_menu:
+		return
+	camrig.kick(0.45)
+	camrig.orbit(side)
+	fx.collision(player.position + Vector3(0, 0.6, -1.0), Vector3(side, 0.8, -0.3), 1.5)
+	fx.collision(player.position + Vector3(0, 0.9, 0.5), Vector3(-side, 1.0, 0.2), 1.3)
+	fx.make_smoke(player.position + Vector3(0, 0.5, 0))
+	if power.slow <= 0.0:
+		Engine.time_scale = 0.35
+	takedown_until = Time.get_ticks_msec() + 900
+
+
+var _scrape_cd := 0.0
+
+
+## Leitplanke: drückt das Auto bei Tempo dagegen, sprühen Funken und das Bild vibriert.
+func update_scrape(delta: float) -> void:
+	_scrape_cd -= delta
+	if steer.scraping == 0.0 or flight.airborne or game_over or speed < MIN_SPEED + 10.0:
+		return
+	camrig.kick(0.05)
+	if _scrape_cd <= 0.0:
+		_scrape_cd = 0.07
+		fx.scrape(player.position + Vector3(steer.scraping * 1.0, 0.4, -0.4), steer.scraping, cur_speed)
+		if rng.randf() < 0.25:
+			audio.play_sfx("bump", -14.0, rng.randf_range(1.6, 2.0))
 
 
 func _update_takedown_slowmo() -> void:
@@ -856,14 +933,7 @@ func explode() -> void:
 	audio.silence_loops()
 	audio.stop_music()
 	audio.play_sfx("explosion", 4.0)
-	# Turbo-Effekte sofort aus (sonst bleiben Flammen und Tempo-Streifen stehen)
-	for f in flames:
-		(f as CPUParticles3D).emitting = false
-		(f as CPUParticles3D).restart()
-		(f as CPUParticles3D).emitting = false
-	power.turbo = 0.0
-	boost.reset()
-	takedown_until = 0
+	_stop_run_effects()
 	hud.reset_vignette()
 	player.visible = false
 	var origin := player.position + Vector3(0.0, 0.8, 0.0)
@@ -881,6 +951,7 @@ func update_boom(delta: float) -> void:
 func show_game_over() -> void:
 	pointer.reset()
 	game_over = true
+	_stop_run_effects()
 	audio.silence_loops()   # Motor, Wind, Quietschen, Turbo aus: Audio-Update läuft nach dem Ende nicht mehr
 	over_t = 0.0
 	var old_time := 0.0

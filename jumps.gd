@@ -83,6 +83,7 @@ func land_flip() -> void:
 			host.power.shield = 0.0
 			host.show_msg("ÜBERSCHLAG – Schild hat gehalten")
 		else:
+			host.player_crash(signf(res["offset"]) if res["offset"] != 0.0 else 1.0)
 			host.health -= 1
 			host.power.invuln = maxf(host.power.invuln, Cfg.f("invuln_time"))
 			host.speed = maxf(host.MIN_SPEED, host.speed * 0.4)

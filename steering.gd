@@ -70,14 +70,19 @@ func step(delta: float, dir: float, cur_speed: float, x0: float, airborne: bool,
 	lateral_v = lateral
 	hit_kick = move_toward(hit_kick, 0.0, 70.0 * delta)
 	var new_x := x0 + (lateral + hit_kick) * delta
+	scraping = 0.0
 	if absf(new_x) > limit:
 		var wall := signf(new_x)
 		new_x = wall * limit
+		scraping = wall   # schrammt an der Leitplanke (für Funken)
 		# Nur ausrichten, wenn die Lenkung in die Wand drückt. Lenkt man davon weg
 		# (z. B. gegen die Fliehkraft), darf der Einschlag nicht gebremst werden.
 		if -sin(yaw) * wall > 0.0:
 			yaw = move_toward(yaw, 0.0, yaw_rate * delta)
 	x = new_x
+
+
+var scraping := 0.0   # -1/+1: das Auto drückt links/rechts gegen die Leitplanke, 0: frei
 
 
 ## Drehung der Karosserie um die Hochachse: das Heck bricht aus, die Karosserie dreht

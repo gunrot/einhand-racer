@@ -50,7 +50,24 @@ func set_cockpit(on: bool) -> void:
 		wind_dust.visible = not on
 
 
+static var _dust_tex: ImageTexture = null   # einmal erzeugt: das Rauschen pro Partikelstoß neu zu rechnen kostete ~10 ms
+
+
 static func _dust_material() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = _dust_texture()
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.billboard_keep_scale = true
+	m.no_depth_test = false
+	return m
+
+
+static func _dust_texture() -> ImageTexture:
+	if _dust_tex != null:
+		return _dust_tex
 	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 	var nz := FastNoiseLite.new()
 	nz.seed = 21
@@ -62,15 +79,8 @@ static func _dust_material() -> StandardMaterial3D:
 			a = a * a * (3.0 - 2.0 * a)
 			a *= clampf(0.5 + 0.8 * (nz.get_noise_2d(float(x), float(y)) * 0.5 + 0.5), 0.0, 1.0)
 			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = ImageTexture.create_from_image(img)
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.billboard_keep_scale = true
-	m.no_depth_test = false
-	return m
+	_dust_tex = ImageTexture.create_from_image(img)
+	return _dust_tex
 
 func _dust_particles(amount: int, life: float, c0: Color, c1: Color, s0: float, s1: float) -> CPUParticles3D:
 	var p := CPUParticles3D.new()

@@ -543,6 +543,8 @@ static func _add_wet_streaks(car: Node3D, tail: StandardMaterial3D) -> void:
 		return
 	var rear := box.end.z
 	var hx := box.size.x * 0.5 * 0.72
+	var streaks: Array = []
+	car.set_meta("streaks", streaks)
 	for sx in [-1.0, 1.0]:
 		var mi := MeshInstance3D.new()
 		mi.name = "WetStreak"
@@ -551,6 +553,16 @@ static func _add_wet_streaks(car: Node3D, tail: StandardMaterial3D) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = Vector3(box.get_center().x + sx * hx, 0.03, rear + 1.5)
 		car.add_child(mi)
+		streaks.append(mi)
+
+
+## Leuchtstreifen nur, solange das Auto auf der Straße steht (nicht weggeschleudert, nicht in der Luft).
+static func set_streaks_visible(car: Node3D, on: bool) -> void:
+	if car == null or not car.has_meta("streaks"):
+		return
+	for mi in car.get_meta("streaks"):
+		if (mi as Node3D).visible != on:
+			(mi as Node3D).visible = on
 
 
 static func _streak_mesh() -> QuadMesh:
