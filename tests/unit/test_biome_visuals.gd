@@ -202,3 +202,25 @@ func test_mountain_bake_size_stays_within_limits() -> void:
 	var s: Vector2i = SkyGraphics.mountain_bake_size()
 	assert_between(s.x, 1024, 4096)
 	assert_eq(s.y, s.x / 2)
+
+
+func test_light_effects_follow_the_quality_level() -> void:
+	const Post := preload("res://gfx/post.gd")
+	var env := Environment.new()
+	Post.apply(env, 0)
+	assert_false(env.ssao_enabled, "Stufe 0: keine Kontaktschatten")
+	assert_not_null(env.adjustment_color_correction, "Farb-Grading gehört zum Look: immer an")
+	Post.apply(env, 2)
+	assert_eq(env.ssao_enabled, Post.available(), "Kontaktschatten nur im Forward+-Renderer")
+	Gfx.rain = true
+	Post.apply(env, 2)
+	assert_false(env.ssr_enabled or env.volumetric_fog_enabled, "keine teuren Spiegelungen/Lichtnebel")
+	Gfx.rain = false
+
+
+func test_grass_gets_large_colour_patches_in_one_pass() -> void:
+	Gfx.biome = 4
+	var m := Materials.grass_mat("grass_patch_test", Color(0.3, 0.5, 0.2), Vector2(4, 2))
+	assert_not_null(m.get_shader_parameter("noise"), "Flecken im Grasmaterial selbst")
+	assert_null(m.next_pass, "kein zweiter Durchgang")
+	assert_same(m, Materials.grass_mat("grass_patch_test", Color(0.3, 0.5, 0.2), Vector2(4, 2)))

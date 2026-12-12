@@ -16,6 +16,16 @@ var _dx := 0.0
 var _dy := 0.0
 var _pitch := 0.0
 var _roll := 0.0
+var _pull := 0.0      # Verfolgerkamera: >0 fällt beim Beschleunigen zurück, <0 rückt beim Bremsen heran
+
+const CAM_H := 3.0      # Höhe der Verfolgerkamera über der Straße (m)
+const CAM_Z := 8.2      # Abstand hinter dem Auto (m)
+const CAM_FOLLOW := 0.6   # so stark folgt die Kamera dem Auto zur Seite: das Auto wandert beim Lenken im Bild
+const LOOK_Y := 0.9
+const LOOK_Z := -22.0
+var shake := 0.0      # Stärke des Kamerawacklers (m), klingt von selbst ab
+var _shake_t := 0.0
+var blur: ColorRect   # Randunschärfe bei Tempo (Licht-Effekte ab Stufe 1)
 
 
 func _init(h) -> void:
@@ -24,19 +34,88 @@ func _init(h) -> void:
 
 ## Sichtfeld wächst mit dem Tempo (Geschwindigkeitsgefühl), beim Turbo noch mehr.
 static func fov_target(speed: float, min_speed: float, max_speed: float, turbo: bool) -> float:
-	var f := 68.0 + 14.0 * clampf((speed - min_speed) / (max_speed - min_speed), 0.0, 1.0)
-	return f + 14.0 if turbo else f
+	var f := 58.0 + 12.0 * clampf((speed - min_speed) / (max_speed - min_speed), 0.0, 1.0)
+	return f + 5.0 if turbo else f
+
+
+## Kamerawackler auslösen (Aufprall, Landung); a in Metern, der stärkere Stoß gewinnt.
+func kick(a: float) -> void:
+	shake = maxf(shake, a)
+
+
+## Leichtes Grundrütteln bei hohem Tempo plus abklingende Stöße. Verschiebt nur das Bild (h/v_offset):
+## die Blickrichtung bleibt, sonst würde einem schlecht.
+func _update_shake(delta: float) -> void:
+	shake *= exp(-7.0 * delta)
+	_shake_t += delta
+	var f := clampf((host.speed - host.MIN_SPEED) / (host.MAX_SPEED - host.MIN_SPEED), 0.0, 1.0)
+	var rumble := 0.025 * f * f + (0.04 if host.power.turbo > 0.0 else 0.0)
+	var a := shake + rumble
+	if cockpit_on:
+		a *= 0.4
+	cam.h_offset = a * (sin(_shake_t * 41.0) * 0.6 + sin(_shake_t * 67.0 + 1.3) * 0.4)
+	cam.v_offset = a * (sin(_shake_t * 53.0 + 0.7) * 0.6 + sin(_shake_t * 29.0 + 2.1) * 0.4)
+	# Stöße kippen das Bild zusätzlich kurz (bis gut 1 Grad): das spürt man stärker als reines Verschieben
+	cam.rotation.z += shake * 0.05 * sin(_shake_t * 37.0 + 0.4)
+
+
+## Stärke der Randunschärfe nach Tempo: erst ab gut der Hälfte des Tempos, beim Turbo deutlich.
+static func speed_blur(speed: float, min_speed: float, max_speed: float, turbo: bool) -> float:
+	var f := clampf((speed - min_speed) / (max_speed - min_speed), 0.0, 1.0)
+	var a := smoothstep(0.45, 1.0, f) * 0.55
+	return minf(a + (0.35 if turbo else 0.0), 1.0)
+
+
+const BLUR_SHADER := """
+shader_type canvas_item;
+uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap;
+uniform float amount = 0.0;
+void fragment() {
+	vec2 c = vec2(0.5, 0.45);   // Fluchtpunkt etwas über der Bildmitte (Horizont)
+	vec2 d = SCREEN_UV - c;
+	float edge = smoothstep(0.18, 0.62, length(d * vec2(1.2, 1.0)));   // Mitte (Auto, Straße) bleibt scharf
+	float k = amount * edge * 0.045;
+	vec3 col = vec3(0.0);
+	for (int i = 0; i < 8; i++) {
+		col += textureLod(screen, SCREEN_UV - d * k * float(i) / 7.0, 0.0).rgb;
+	}
+	COLOR = vec4(col / 8.0, edge * amount > 0.001 ? 1.0 : 0.0);
+}
+"""
+
+
+## Randunschärfe als eigene Ebene direkt über dem 3D-Bild (unter dem HUD).
+func build_blur(level: int) -> void:
+	if blur != null:
+		blur.get_parent().queue_free()
+		blur = null
+	if level < 1:
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = -1
+	host.add_child(layer)
+	blur = ColorRect.new()
+	blur.set_anchors_preset(Control.PRESET_FULL_RECT)
+	blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = BLUR_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("amount", 0.0)
+	blur.material = m
+	blur.visible = false
+	layer.add_child(blur)
 
 
 func build() -> void:
 	cam = Camera3D.new()
-	cam.position = Vector3(0, 4.6, 10.6)
-	cam.fov = 70.0
+	cam.position = Vector3(0, CAM_H, CAM_Z)
+	cam.fov = 60.0
 	cam.near = 0.2
 	cam.far = 3000.0 if Gfx.sky3d else 800.0   # Sky3D: Boden bis zum Horizont, sonst scheint dunkler Himmel durch
 	host.add_child(cam)
 	cam.current = true
-	cam.look_at(Vector3(0, 1.2, -10))
+	cam.look_at(Vector3(0, LOOK_Y, LOOK_Z))
 
 
 func wanted() -> bool:
@@ -59,7 +138,7 @@ func apply_view() -> void:
 	cam.near = 0.05 if want else 0.2
 	_set_layers(host.player, 2 if want else 1)
 	if not want:
-		cam.position = Vector3(host.player.position.x * 0.6, 4.6, 10.6)
+		cam.position = Vector3(host.player.position.x * CAM_FOLLOW, CAM_H, CAM_Z)
 		cam.rotation.z = 0.0
 
 
@@ -83,6 +162,14 @@ func update(delta: float) -> void:
 	else:
 		_update_chase(delta)
 	cam.fov = lerpf(cam.fov, fov_target(host.speed, host.MIN_SPEED, host.MAX_SPEED, host.power.turbo > 0.0), 4.0 * delta)
+	_update_shake(delta)
+	if blur != null:
+		var amt := speed_blur(host.speed, host.MIN_SPEED, host.MAX_SPEED, host.power.turbo > 0.0)
+		if cockpit_on or host.in_menu or host.game_over:
+			amt = 0.0
+		var bm := blur.material as ShaderMaterial
+		bm.set_shader_parameter("amount", lerpf(float(bm.get_shader_parameter("amount")), amt, 1.0 - exp(-4.0 * delta)))
+		blur.visible = float(bm.get_shader_parameter("amount")) > 0.002
 	if cockpit_on:
 		cockpit_node.update_view(cam.fov, host.get_viewport().get_visible_rect().size)
 
@@ -90,9 +177,20 @@ func update(delta: float) -> void:
 func _update_chase(delta: float) -> void:
 	var player: Node3D = host.player
 	var course = host.course
-	cam.position.x = lerpf(cam.position.x, player.position.x * 0.6, 6.0 * delta)
-	cam.position.y = lerpf(cam.position.y, 4.6 + host.flight.height * 0.5, 6.0 * delta)
-	cam.look_at(Vector3(player.position.x * 0.8 + course.bend_at(20.0) * 0.5, 1.2 + course.rise_at(12.0) * 0.6 + host.flight.height * 0.5, -10.0))
+	# Gas: Kamera fällt etwas zurück (das Auto zieht davon), Turbo noch mehr; Bremse: Kamera rückt heran und nickt
+	var want := 0.0
+	if host.power.turbo > 0.0:
+		want = 0.5
+	elif host.throttle > 0.0:
+		want = 0.7 * clampf((host.speed - host.MIN_SPEED) / (host.MAX_SPEED - host.MIN_SPEED) + 0.3, 0.0, 1.0)
+	elif host.throttle < 0.0:
+		want = -0.8
+	_pull = lerpf(_pull, want, 1.0 - exp(-2.5 * delta))
+	cam.position.x = lerpf(cam.position.x, player.position.x * CAM_FOLLOW, 5.0 * delta)
+	cam.position.y = lerpf(cam.position.y, CAM_H + host.flight.height * 0.6 - minf(_pull, 0.0) * 0.15, 6.0 * delta)
+	cam.position.z = CAM_Z + _pull * 1.1
+	var dip := minf(_pull, 0.0) * 0.4   # Bremsen: Blick etwas nach unten
+	cam.look_at(Vector3(player.position.x * 0.5 + course.bend_at(30.0) * 0.5, LOOK_Y + dip + course.rise_at(18.0) * 0.6 + host.flight.height * 0.5, LOOK_Z))
 	cam.rotation.x += atan(course.grade_at(0.0)) * 0.8   # Kamera kippt mit dem Hang: der Horizont wandert
 
 

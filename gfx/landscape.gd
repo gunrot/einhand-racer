@@ -437,6 +437,8 @@ static func _hill_mesh(side: float, idx: int, l: float) -> ArrayMesh:
 			var c: Color
 			var hh := float(hs[i])
 			var jit := 0.88 + 0.24 * float((int(hash(Vector2i(i, j + idx * 7))) & 255)) / 255.0
+			if edge:   # Stoßkante zum Nachbarstück: neutrale Werte, damit die Farben dort lückenlos anschließen
+				jit = 1.0
 			if hh < 9.0:
 				c = Color(0.045, 0.12, 0.02)
 			elif hh < 20.0:
@@ -445,16 +447,33 @@ static func _hill_mesh(side: float, idx: int, l: float) -> ArrayMesh:
 				var band := 0.80 + 0.30 * float(int(hh / 5.0) % 2)
 				c = Color(0.16, 0.17, 0.165) * band
 				# Schnee ab etwa 24 m: auf Rippen und Graten früher, in Rinnen später, dazu eine unregelmäßige Schneegrenze
-				var sn := float((int(hash(Vector2i(i * 3 + 1, j + idx * 11))) & 255)) / 255.0
+				var sn := 0.5 if edge else float((int(hash(Vector2i(i * 3 + 1, j + idx * 11))) & 255)) / 255.0
 				var snow_k := clampf((hh - 24.0 + (sn - 0.5) * 14.0 + rib * 5.0) / 10.0, 0.0, 1.0)
 				c = c.lerp(Color(0.64, 0.67, 0.74), snow_k * 0.95)
 			var shade := 1.0 + 0.30 * clampf(rib, -1.0, 1.0)   # Rippen heller, Rinnen dunkler
 			crow.append(Color(c.r * jit * shade, c.g * jit * shade, c.b * jit * shade, 1.0))
 		pts.append(row)
 		cols.append(crow)
+	# Weiche Schattierung: Normale je Gitterpunkt aus den Nachbarpunkten. An den Stoßkanten (j = 0, nz - 1) nur aus
+	# dem Querprofil, das bei allen Stücken gleich ist: so schließen benachbarte Hangstücke ohne Knick an.
+	var up_ref := Vector3(-side * 0.5, 1.0, 0.0)
+	var nrms: Array = []
+	for i in us.size():
+		var nrow: Array = []
+		for j in nz:
+			var ia := maxi(i - 1, 0)
+			var ib := mini(i + 1, us.size() - 1)
+			var across: Vector3 = (pts[ib][j] as Vector3) - (pts[ia][j] as Vector3)
+			var along := Vector3(0.0, 0.0, 1.0)
+			if j > 0 and j < nz - 1:
+				along = (pts[i][j + 1] as Vector3) - (pts[i][j - 1] as Vector3)
+			var n := across.cross(along).normalized()
+			if n.dot(up_ref) < 0.0:
+				n = -n
+			nrow.append(n)
+		nrms.append(nrow)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var up_ref := Vector3(-side * 0.5, 1.0, 0.0)
 	for i in range(us.size() - 1):
 		for j in range(nz - 1):
 			var p00: Vector3 = pts[i][j]
@@ -465,7 +484,11 @@ static func _hill_mesh(side: float, idx: int, l: float) -> ArrayMesh:
 			var c01: Color = cols[i][j + 1]
 			var c10: Color = cols[i + 1][j]
 			var c11: Color = cols[i + 1][j + 1]
-			for tri in [[p00, p10, p11, c00, c10, c11], [p00, p11, p01, c00, c11, c01]]:
+			var n00: Vector3 = nrms[i][j]
+			var n01: Vector3 = nrms[i][j + 1]
+			var n10: Vector3 = nrms[i + 1][j]
+			var n11: Vector3 = nrms[i + 1][j + 1]
+			for tri in [[p00, p10, p11, c00, c10, c11, n00, n10, n11], [p00, p11, p01, c00, c11, c01, n00, n11, n01]]:
 				var a: Vector3 = tri[0]
 				var b: Vector3 = tri[1]
 				var c3: Vector3 = tri[2]
@@ -473,18 +496,26 @@ static func _hill_mesh(side: float, idx: int, l: float) -> ArrayMesh:
 				if nrm.dot(up_ref) < 0.0:
 					nrm = -nrm
 				# Godot: Vorderseite = im Uhrzeigersinn gesehen von außen -> (b-a)x(c-a) zeigt dann nach innen
+				var ca: Color = tri[3]
+				var cb: Color = tri[4]
+				var cc: Color = tri[5]
+				var na: Vector3 = tri[6]
+				var nb: Vector3 = tri[7]
+				var nc: Vector3 = tri[8]
 				if (b - a).cross(c3 - a).dot(nrm) > 0.0:
 					var tmp := b
 					b = c3
 					c3 = tmp
-					var tc: Color = tri[4]
-					tri[4] = tri[5]
-					tri[5] = tc
-				var avg: Color = ((tri[3] as Color) + (tri[4] as Color) + (tri[5] as Color)) / 3.0
-				for v in [a, b, c3]:
-					st.set_color(avg)
-					st.set_normal(nrm)
-					st.add_vertex(v)
+					var tc := cb
+					cb = cc
+					cc = tc
+					var tn := nb
+					nb = nc
+					nc = tn
+				for k in 3:
+					st.set_color([ca, cb, cc][k])
+					st.set_normal([na, nb, nc][k])
+					st.add_vertex([a, b, c3][k])
 	# Stirnseiten schließen (sonst sieht man am Anfang eines Hangabschnitts in den hohlen Hang hinein)
 	var cap_col := Color(0.07, 0.06, 0.05, 1.0)
 	for e in [0, nz - 1]:

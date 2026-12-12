@@ -357,6 +357,15 @@ static func _city_variants(kind: String) -> Array:
 	return arr
 
 
+## Nasser Lichtfleck unter der Laterne: kräftiger als der trockene, er wird zum langen Reflex gestreckt.
+static func _wet_pool_mat() -> StandardMaterial3D:
+	if not _cache.has("lamp_pool_wet"):
+		var m: StandardMaterial3D = (_cache["lamp_pool"] as StandardMaterial3D).duplicate()
+		m.albedo_color = Color(1.0, 0.80, 0.50, 0.95)
+		_cache["lamp_pool_wet"] = m
+	return _cache["lamp_pool_wet"]
+
+
 static func _lamp_node() -> Node3D:
 	if not _cache.has("lamp_parts"):
 		var pm := CylinderMesh.new()
@@ -421,6 +430,10 @@ static func _lamp_node() -> Node3D:
 		pool.material_override = _cache["lamp_pool"]
 		pool.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		pool.position = Vector3(3.1, 0.56, 0)
+		if Settings.rain:   # nasse Straße: der Lichtfleck zieht sich als langer Reflex zur Kamera hin
+			pool.scale = Vector3(0.45, 2.6, 1.0)
+			pool.material_override = _wet_pool_mat()
+			pool.position.z += 9.0
 		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(pool)
 	return n

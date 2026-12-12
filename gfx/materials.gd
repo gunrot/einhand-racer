@@ -51,6 +51,69 @@ static func lake_shore() -> ShaderMaterial:
 	_cache["lake_shore"] = material
 	return material
 
+## Wiese (großflächige Bodenstücke): Textur wie ground_mat, dazu große trockenere und sattere Flecken direkt im
+## Shader (Shaders.GRASS_SHADER). An der Strecke verankert, damit die Flecken mit der Landschaft vorbeiziehen.
+static func grass_mat(key: String, tint: Color, uv_scale: Vector2) -> ShaderMaterial:
+	key = "grass_sh_%s_b%d%s_%s_%s" % [key, Settings.biome, "r" if Settings.rain else "", tint, uv_scale]
+	if _cache.has(key):
+		return _cache[key]
+	var rough := 0.95
+	if Settings.rain:   # nass: dunkler und glänzender
+		tint = Color(tint.r * 0.70, tint.g * 0.70, tint.b * 0.72)
+		rough *= 0.4
+	if Settings.biome == 2:
+		rough = 0.80 if Settings.rain else 0.98
+	var maps := _terrain_textures(Biomes.style(Settings.biome)["terrain"])
+	if not _cache.has("grass_shader"):
+		var sh := Shader.new()
+		sh.code = Shaders.GRASS_SHADER
+		_cache["grass_shader"] = sh
+	var m := ShaderMaterial.new()
+	m.shader = _cache["grass_shader"]
+	m.set_shader_parameter("albedo_tex", maps["color"])
+	m.set_shader_parameter("normal_tex", maps["normal"])
+	m.set_shader_parameter("rough_tex", maps["roughness"])
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("uv_scale", uv_scale)
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("normal_depth", 0.10 if Settings.biome == 2 else 0.20)
+	m.set_shader_parameter("noise", _patch_noise())
+	var strength: float = [1.0, 0.55, 0.30, 0.25, 0.9][clampi(Settings.biome, 0, 4)]
+	m.set_shader_parameter("strength", strength * (0.6 if Settings.rain else 1.0))
+	if Settings.biome == 1:   # Wüste: rötliche und helle Sandflächen
+		m.set_shader_parameter("dry", Vector3(1.10, 1.04, 0.95))
+		m.set_shader_parameter("lush", Vector3(0.90, 0.80, 0.70))
+	elif Settings.biome == 2 or Settings.biome == 3:   # Schnee, Stadt: nur hell und dunkel
+		m.set_shader_parameter("dry", Vector3(1.05, 1.05, 1.05))
+		m.set_shader_parameter("lush", Vector3(0.88, 0.90, 0.93))
+	if not _cache.has("grass_list"):
+		_cache["grass_list"] = []
+	(_cache["grass_list"] as Array).append(m)
+	_cache[key] = m
+	return m
+
+
+static func _patch_noise() -> ImageTexture:
+	if _cache.has("patch_noise"):
+		return _cache["patch_noise"]
+	var nz := FastNoiseLite.new()
+	nz.seed = 911
+	nz.frequency = 0.02
+	nz.fractal_octaves = 3
+	var img := nz.get_seamless_image(256, 256)
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	_cache["patch_noise"] = tex
+	return tex
+
+
+## Strecke weiterschieben: die Bodenflecken ziehen mit der Landschaft vorbei.
+static func update_ground(distance: float) -> void:
+	if _cache.has("grass_list"):
+		for m in _cache["grass_list"]:
+			(m as ShaderMaterial).set_shader_parameter("course_distance", distance)
+
+
 static func update_lake_weather(haze: Color, raining: bool, render_scale: float = 1.0, distance: float = 0.0) -> void:
 	for material in [lake_shore(), _lake_mat()]:
 		material.set_shader_parameter("haze_c", haze)
@@ -76,7 +139,7 @@ static func road_asphalt(half_width: float, length: float, biome: int = -1) -> S
 	m.normal_texture = maps["normal"]
 	m.normal_scale = 0.12 if bio == 2 else 0.16
 	m.roughness_texture = maps["roughness"]
-	m.roughness = (0.32 if bio == 3 else 0.38) if Settings.rain else 0.96
+	m.roughness = (0.20 if bio == 3 else 0.24) if Settings.rain else 0.96   # nass: glatt genug für Spiegelungen (SSR)
 	m.uv1_scale = Vector3(half_width * 2.0 / 2.5, length / 2.5, 1.0)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_cache[key] = m

@@ -24,7 +24,7 @@ func test_quality_tiers_reduce_traffic_geometry_without_changing_lights_or_wheel
 			assert_eq((car.get_meta("wheels") as Array).size(), 4)
 			var tail: StandardMaterial3D = car.get_meta("tail_mat")
 			Vehicles.set_braking(car, true)
-			assert_eq(tail.emission_energy_multiplier, 2.0)
+			assert_almost_eq(tail.emission_energy_multiplier, 3.2, 0.001)
 			car.free()
 		counts[quality] = per_kind
 	Cfg.values["quality"] = previous
@@ -58,7 +58,7 @@ func test_high_mounted_brake_lights_share_the_car_brake_material() -> void:
 					if point.y > 0.91 and absf(point.x) < 0.2: high_vertices += 1
 		assert_gt(high_vertices, 0, "centre brake light must use the same material as the rear clusters")
 		Vehicles.set_braking(car, true)
-		assert_eq(tail.emission_energy_multiplier, 2.0)
+		assert_almost_eq(tail.emission_energy_multiplier, 3.2, 0.001)
 
 func test_all_traffic_models_have_low_floors_and_shared_flush_lens_geometry() -> void:
 	for kind in 5:

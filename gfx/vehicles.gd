@@ -5,6 +5,7 @@ const Constants := preload("res://gfx/constants.gd")
 const Geometry := preload("res://gfx/geometry.gd")
 const Materials := preload("res://gfx/materials.gd")
 const Cfg := preload("res://cfg.gd")
+const Settings := preload("res://gfx/settings.gd")
 
 static var _cache := {}
 
@@ -522,7 +523,74 @@ static func _instantiate_car(kind: int, color: Color, style: int, player_body: b
 				elif mi.mesh.surface_get_material(k) == template_tail:
 					mi.set_surface_override_material(k, tail)
 	car.set_meta("wheels", wheels)
+	if Settings.rain:
+		_add_wet_streaks(car, tail)
 	return car
+
+
+## Nasse Straße: die Rücklichter spiegeln sich als lange, rote Leuchtstreifen auf dem Asphalt (wie bei Burnout).
+## Ein vorgetäuschter Reflex ist billig, funktioniert auf jedem Renderer und ist aus der Verfolgerkamera viel
+## deutlicher als echte Bildschirm-Spiegelungen.
+static func _add_wet_streaks(car: Node3D, tail: StandardMaterial3D) -> void:
+	var box := AABB()
+	var first := true
+	for c in car.get_children():
+		if c is MeshInstance3D and not c.name.begins_with("Wheel"):
+			var b: AABB = (c as MeshInstance3D).transform * (c as MeshInstance3D).get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+	if first:
+		return
+	var rear := box.end.z
+	var hx := box.size.x * 0.5 * 0.72
+	for sx in [-1.0, 1.0]:
+		var mi := MeshInstance3D.new()
+		mi.name = "WetStreak"
+		mi.mesh = _streak_mesh()
+		mi.material_override = wet_streak_mat(tail)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(box.get_center().x + sx * hx, 0.03, rear + 1.5)
+		car.add_child(mi)
+
+
+static func _streak_mesh() -> QuadMesh:
+	if not _cache.has("streak_mesh"):
+		var q := QuadMesh.new()
+		q.size = Vector2(0.6, 3.4)
+		q.orientation = PlaneMesh.FACE_Y
+		_cache["streak_mesh"] = q
+	return _cache["streak_mesh"]
+
+
+const STREAK_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 col : source_color = vec3(1.0, 0.15, 0.1);
+uniform float energy = 1.0;
+void fragment() {
+	float along = 1.0 - UV.y;                  // 1 am Auto, 0 zur Kamera hin
+	float across = 1.0 - abs(UV.x * 2.0 - 1.0);
+	float a = smoothstep(1.0, 0.85, along) * pow(along, 1.4) * pow(across, 3.0);
+	a *= 0.75 + 0.25 * sin(UV.y * 23.0 + TIME * 9.0);   // leicht unruhig wie Wasser auf dem Asphalt
+	float fade = 1.0 - smoothstep(60.0, 140.0, length(VERTEX));
+	ALBEDO = col * (0.35 + 0.22 * energy) * a * fade;   // Bremsen: heller, aber nie grell
+}
+"""
+
+
+## Material eines Leuchtstreifens. Folgt der Bremslicht-Helligkeit (Material der Rücklichter als Vorlage).
+static func wet_streak_mat(tail: StandardMaterial3D) -> ShaderMaterial:
+	if not tail.has_meta("streak"):
+		if not _cache.has("streak_shader"):
+			var sh := Shader.new()
+			sh.code = STREAK_SHADER
+			_cache["streak_shader"] = sh
+		var m := ShaderMaterial.new()
+		m.shader = _cache["streak_shader"]
+		tail.set_meta("streak", m)
+	var sm: ShaderMaterial = tail.get_meta("streak")
+	sm.set_shader_parameter("energy", tail.emission_energy_multiplier)
+	return sm
 
 
 static var warmed := {}   # Kombinationen, die in dieser Sitzung schon einmal angewärmt wurden (siehe main.gd)
@@ -553,7 +621,7 @@ static func _build_car_uncached(kind: int, paint: Material, style: int = 0, play
 		car.add_child(Geometry.box(Vector3(0.025, 1.0, 0.03), Materials.shared("seam", Color(0.25, 0.25, 0.27), 0.0, 0.6), Vector3(0, 1.55, 1.805)))
 	var dark := Materials.shared("plastic", Color(0.055, 0.06, 0.065), 0.0, 0.76)
 	var head := Materials.shared("traffic_led", Color("e3eef0"), 0.1, 0.25, 1.2)
-	var tail_mat := Materials.mat(Color("b5292d"), 0.05, 0.45, 0.55)
+	var tail_mat := Materials.mat(Color("b5292d"), 0.05, 0.30, 1.1)
 	car.set_meta("tail_mat", tail_mat)
 
 	if kind == 1 and not player_body:   # dezenter Heckspoiler auf dem Kofferraum
@@ -1202,7 +1270,9 @@ static func set_braking(car: Node3D, braking: bool) -> void:
 	var tail: StandardMaterial3D = car.get_meta("tail_mat")
 	tail.albedo_color = Color("f34e43") if braking else Color("b5292d")
 	tail.emission = tail.albedo_color
-	tail.emission_energy_multiplier = 2.0 if braking else 0.55
+	tail.emission_energy_multiplier = 3.2 if braking else 1.1
+	if tail.has_meta("streak"):
+		(tail.get_meta("streak") as ShaderMaterial).set_shader_parameter("energy", tail.emission_energy_multiplier)
 
 ## Purposeful graphite/amber pursuit kit; no transparent halos or roadway beams.
 static func decorate_hunter(car: Node3D) -> void:

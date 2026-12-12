@@ -47,6 +47,7 @@ func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
 		# langsames Anschieben (Annäherung unter der Grenze): nur ein Rempler, kein Schaden
 		host.speed = maxf(host.MIN_SPEED, host.speed * 0.9)
 		host.show_banner("RAMPLER")
+		host.camrig.kick(0.10)
 		host.audio.play_sfx("bump", -2.0, host.rng.randf_range(0.8, 0.95))
 	elif host.power.shield > 0.0:
 		host.power.shield = 0.0   # Schild hält genau einen Auffahrunfall
@@ -54,6 +55,7 @@ func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
 		host.audio.play_sfx("bump", 0.0, 0.8)
 	elif host.power.invuln <= 0.0:
 		host.audio.play_sfx("crash", 0.0, host.rng.randf_range(0.9, 1.05))
+		host.camrig.kick(0.35)
 		host.health -= 1
 		host.combo.reset()
 		host.power.invuln = Cfg.f("invuln_time")
@@ -95,6 +97,7 @@ func hunter_contact(e: Traffic.Enemy, dx: float) -> void:
 		host.steer.hit_kick = -toward * 17.0
 		e.phase = 2
 		host.audio.play_sfx("crash", 0.0, host.rng.randf_range(0.9, 1.0))
+		host.camrig.kick(0.30)
 		host.show_banner("GERAMMT!")
 		if host.health <= 0:
 			host.end_game()

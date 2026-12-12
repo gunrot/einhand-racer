@@ -22,15 +22,15 @@ static func make_ground_piece(seg_len: float, idx: int) -> Node3D:
 	if Settings.biome == 4:   # Alpen: die Wiese fällt unter der Brücke weg (dort liegt der See); davor und dahinter eine Böschung
 		var wc := minf(Constants.LAKE_HALF, w * 0.5 - 10.0)
 		var wo := w * 0.5 - wc
-		var mc := Materials.ground_mat("grass%d_w%d" % [idx % 2, int(wc * 2.0)], tint, Vector2(wc * 2.0 / 6.0, (seg_len + 0.6) / 6.0))
-		var mo := Materials.ground_mat("grass%d_w%d" % [idx % 2, int(wo)], tint, Vector2(wo / 6.0, (seg_len + 0.6) / 6.0))
+		var mc := Materials.grass_mat("grass%d_w%d" % [idx % 2, int(wc * 2.0)], tint, Vector2(wc * 2.0 / 6.0, (seg_len + 0.6) / 6.0))
+		var mo := Materials.grass_mat("grass%d_w%d" % [idx % 2, int(wo)], tint, Vector2(wo / 6.0, (seg_len + 0.6) / 6.0))
 		var centre := Geometry.plane(Vector2(wc * 2.0, seg_len + 0.6), mc, Vector3(0, -0.34, 0))
 		n.add_child(centre)
 		n.add_child(Geometry.plane(Vector2(wo, seg_len + 0.6), mo, Vector3(-(wc + wo * 0.5), -0.34, 0)))
 		n.add_child(Geometry.plane(Vector2(wo, seg_len + 0.6), mo, Vector3(wc + wo * 0.5, -0.34, 0)))
 		n.set_meta("centre", centre)
 		return n
-	var m := Materials.ground_mat("grass%d_w%d" % [idx % 2, int(w)], tint, Vector2(w / 6.0, (seg_len + 0.6) / 6.0))
+	var m := Materials.grass_mat("grass%d_w%d" % [idx % 2, int(w)], tint, Vector2(w / 6.0, (seg_len + 0.6) / 6.0))
 	n.add_child(Geometry.plane(Vector2(w, seg_len + 0.6), m, Vector3(0, -0.34, 0)))
 	return n
 

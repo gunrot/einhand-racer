@@ -326,7 +326,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 		quad.size = Vector2(3600.0, 1800.0)
 		var xform := Transform3D(Basis(), Vector3(0.0, 150.0, -760.0))
 		var bake := MountainBake.new()
-		bake.setup(mtn_mat, quad, xform, mountain_bake_size(), Vector3(0.0, 4.6, 10.6))
+		bake.setup(mtn_mat, quad, xform, mountain_bake_size(), Vector3(0.0, 3.0, 8.2))
 		root.add_child(bake)
 		var view_shader := Shader.new()
 		view_shader.code = Shaders.MOUNTAIN_VIEW_SHADER

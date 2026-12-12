@@ -115,8 +115,8 @@ func test_player_lamps_keep_brightness_bounded_and_brake_material_bound() -> voi
 	assert_gt(tail_surfaces, 0, "merged rear clusters retain the instanced brake material")
 	assert_gt(head_surfaces, 0, "projector lenses remain visible emissive surfaces")
 	Vehicles.set_braking(player, true)
-	assert_eq(tail.emission_energy_multiplier, 2.0)
-	assert_almost_eq(second_tail.emission_energy_multiplier, 0.55, 0.0001)
+	assert_almost_eq(tail.emission_energy_multiplier, 3.2, 0.001)
+	assert_almost_eq(second_tail.emission_energy_multiplier, 1.1, 0.0001)
 
 func test_player_wheels_keep_rolling_radius_and_fit_the_arches() -> void:
 	var player := Vehicles.build_player_car(Color.RED)

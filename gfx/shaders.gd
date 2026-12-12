@@ -14,11 +14,12 @@ void fragment() {
 	vec3 paint = base_color * vc;
 	vec3 glass = mix(vc * 0.72, vec3(0.085, 0.14, 0.20), 0.3);
 	ALBEDO = mix(paint, glass, gl);
-	METALLIC = mix(0.22, 0.0, gl);
-	SPECULAR = mix(0.38, 0.55, gl);
-	ROUGHNESS = mix(0.38, 0.19, gl);
-	CLEARCOAT = 0.40 * (1.0 - gl);
-	CLEARCOAT_ROUGHNESS = 0.20;
+	// Lack: Metallic-Grundierung unter einer glatten Klarlackschicht, Glas fast spiegelglatt
+	METALLIC = mix(0.18, 0.0, gl);
+	SPECULAR = mix(0.50, 0.85, gl);
+	ROUGHNESS = mix(0.32, 0.04, gl);
+	CLEARCOAT = 1.0 - gl;
+	CLEARCOAT_ROUGHNESS = 0.06;
 	// GHOST_ALPHA
 	// Flachwinkel-Reflexion: Scheiben und Lack bekommen einen hellen Rand
 	float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
@@ -83,7 +84,7 @@ uniform float step_k = 1.0;
 uniform vec3 haze_c = vec3(0.66, 0.73, 0.82);
 uniform sampler2D hash_lut : filter_nearest, repeat_disable;
 uniform bool bake = false;          // true: rechnet die ganze Fläche in eine Textur (MountainBake), Blick von bake_eye
-uniform vec3 bake_eye = vec3(0.0, 4.6, 10.6);
+uniform vec3 bake_eye = vec3(0.0, 3.0, 8.2);
 uniform float bake_scale = 0.5;     // Reserve über 1,0 für helle Schneehänge in der 8-Bit-Textur
 
 varying vec3 wpos;
@@ -272,6 +273,41 @@ void fragment() {
         // Keep the accepted-hit threshold continuous so grazing rays do not
         // flicker between opaque terrain and transparent sky as the camera moves.
         ALPHA = 1.0 - smoothstep(0.0008, 0.0016, mind);
+}
+"""
+
+
+## Wiese: Boden-Textur mit Normalen und Rauheit wie ein StandardMaterial3D, dazu große Farbflecken (trockenere,
+## sattere Stellen) in einem Durchgang. Koordinaten der Flecken an der Strecke verankert (course_distance).
+const GRASS_SHADER := """
+shader_type spatial;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rough_tex : hint_roughness_r, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+uniform vec3 tint : source_color = vec3(0.3, 0.5, 0.2);
+uniform vec2 uv_scale = vec2(1.0);
+uniform float rough = 0.95;
+uniform float normal_depth = 0.2;
+uniform float course_distance = 0.0;
+uniform float strength = 1.0;
+uniform vec3 dry = vec3(1.12, 1.02, 0.70);    // trockene, gelbliche Stellen
+uniform vec3 lush = vec3(0.74, 0.90, 0.70);   // satte, dunklere Stellen
+varying vec2 q;
+void vertex() {
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	q = vec2(wp.x, wp.z - course_distance);
+	UV *= uv_scale;
+}
+void fragment() {
+	float n = texture(noise, q / 90.0).r * 0.6 + texture(noise, q / 27.0 + 0.31).r * 0.4;
+	vec3 patch = mix(lush, dry, smoothstep(0.40, 0.62, n));
+	patch *= 0.90 + 0.10 * texture(noise, q / 7.0 + 0.7).r;
+	patch = mix(vec3(1.0), patch, clamp(strength, 0.0, 1.0));
+	ALBEDO = tint * texture(albedo_tex, UV).rgb * patch;
+	NORMAL_MAP = texture(normal_tex, UV).rgb;
+	NORMAL_MAP_DEPTH = normal_depth;
+	ROUGHNESS = rough * texture(rough_tex, UV).r;
 }
 """
 

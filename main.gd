@@ -61,6 +61,7 @@ const Pickups := preload("res://pickups.gd")
 const Jumps := preload("res://jumps.gd")
 const Gates := preload("res://gates.gd")
 const Sky3DLink := preload("res://sky3d_link.gd")
+const Post := preload("res://gfx/post.gd")
 const Spawner := preload("res://spawner.gd")
 const Results := preload("res://results.gd")
 const Tracks := preload("res://tracks.gd")
@@ -237,6 +238,16 @@ func _apply_quality() -> void:
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
 	else:
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	_apply_post()
+
+
+## Licht-Effekte (SSAO, Spiegelungen, Lichtnebel) im aktuellen Environment, sobald es existiert.
+func _apply_post() -> void:
+	var w := get_viewport().find_world_3d() if is_inside_tree() else null
+	if w != null and w.environment != null:
+		Post.apply(w.environment, Cfg.i("post"))
+	if camrig != null and camrig.cam != null:
+		camrig.build_blur(Cfg.i("post"))
 
 
 ## Gewählte Strecke übernehmen (Tracks.current); bestimmt auch die Umgebung.
@@ -285,6 +296,7 @@ func _ready() -> void:
 	camrig = CameraRig.new(self)
 	camrig.build()
 	cam = camrig.cam
+	camrig.build_blur(Cfg.i("post"))
 	hud = HudLayer.new()
 	add_child(hud)
 	hud.setup(self)
@@ -341,6 +353,7 @@ func make_box(size: Vector3, color: Color, pos: Vector3 = Vector3.ZERO, glow: bo
 func _build_environment() -> void:
 	Gfx.build_sky_and_light(self)
 	clouds = Gfx.build_backdrop(self, rng)
+	_apply_post()
 
 
 ## Schilder mit Sprüchen: zwei Plätze pro Streckenabschnitt (196 m), abwechselnd links und rechts.
@@ -718,7 +731,9 @@ func animate_cars(delta: float) -> void:
 		if not e.flung:
 			spin_wheels(e.node, e.speed * delta)
 	var tail: StandardMaterial3D = player.get_meta("tail_mat")
-	tail.emission_energy_multiplier = 2.0 if throttle < 0.0 else 0.55
+	tail.emission_energy_multiplier = 3.2 if throttle < 0.0 else 1.1
+	if tail.has_meta("streak"):
+		(tail.get_meta("streak") as ShaderMaterial).set_shader_parameter("energy", tail.emission_energy_multiplier)
 	for f in flames:
 		(f as CPUParticles3D).emitting = power.turbo > 0.0 and not game_over
 

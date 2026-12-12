@@ -44,6 +44,7 @@ func update_air(delta: float) -> void:
 		if host.flight.step(delta, host.GRAVITY, host.flight.filter_flip(flip_input()), host.FLIP_RATE):
 			host.award(host.flight.flight_bonus())   # Bonus für die Flugzeit
 			host.audio.play_sfx("land", linear_to_db(clampf(host.flight.time, 0.25, 1.0)) - 2.0)
+			host.camrig.kick(clampf(host.flight.time * 0.18, 0.05, 0.25))   # je länger der Flug, desto härter die Landung
 			land_flip()
 		else:
 			extra_rot = host.flight.flip_ang

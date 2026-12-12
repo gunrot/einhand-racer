@@ -826,6 +826,7 @@ func _update_lake() -> void:
 
 func scroll(dz: float) -> void:
 	_update_lake()
+	Materials.update_ground(host.distance)
 	if Gfx.biome == 4 and not lakes.is_empty():
 		var env: Environment = host.get_world_3d().environment
 		if env != null:
