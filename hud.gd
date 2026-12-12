@@ -21,6 +21,8 @@ var kmh := 0.0
 var kmh_max := 200.0
 var pedal := ""
 var turbo_on := false
+var boost := 0.0        # Füllstand der Boost-Leiste (0..1)
+var boost_chain := 0    # laufende Boost-Kette
 var cockpit := false       # Cockpit-Ansicht: Streckenleiste oben statt unten, damit sie das Armaturenbrett nicht verdeckt
 var hide_speedo := false   # im Cockpit zeigt das Kombiinstrument das Tempo
 var trick := ""
@@ -153,6 +155,7 @@ func _draw() -> void:
 		UI.text(self, "km/h", r.position + Vector2(14, 54 if compact else 87) * k, int((10 if compact else 13) * k), UI.MUTED, r.size.x - 28 * k, HORIZONTAL_ALIGNMENT_RIGHT)
 		draw_rect(Rect2(r.position + Vector2(14, 59 if compact else 95) * k, Vector2(r.size.x - 28 * k, 3 * k)), UI.EDGE)
 		draw_rect(Rect2(r.position + Vector2(14, 59 if compact else 95) * k, Vector2((r.size.x - 28 * k) * clampf(kmh / maxf(kmh_max, 1.0), 0, 1), 3 * k)), UI.ACCENT if turbo_on else UI.TEAL)
+		_draw_boost(r, k)
 	if track:
 		_draw_track(size, k, 12 * k)
 
@@ -197,6 +200,22 @@ static func track_route_rect(view: Vector2, k: float, cockpit_view: bool) -> Rec
 		else:
 			rect.position.y = 120 * k
 	return rect
+
+## Boost-Leiste direkt unter dem Tacho: füllt sich orange, pulsiert kurz vor voll, beim Boost leuchtet sie.
+func _draw_boost(r: Rect2, k: float) -> void:
+	var bar := Rect2(r.position + Vector2(0, r.size.y + 6 * k), Vector2(r.size.x, 9 * k))
+	draw_rect(bar, Color(0.02, 0.03, 0.04, 0.75))
+	var fill := clampf(boost, 0.0, 1.0)
+	var col := Color(1.0, 0.55, 0.12)
+	if turbo_on:
+		fill = 1.0
+		col = Color(1.0, 0.80, 0.30).lerp(Color(1.0, 0.45, 0.10), 0.5 + 0.5 * sin(_t * 18.0))
+	elif boost > 0.8:
+		col = col.lerp(Color(1.0, 0.92, 0.55), 0.5 + 0.5 * sin(_t * 12.0))
+	draw_rect(Rect2(bar.position + Vector2(2, 2) * k, Vector2((bar.size.x - 4 * k) * fill, bar.size.y - 4 * k)), col)
+	var label := "BOOST ×%d" % boost_chain if turbo_on and boost_chain > 1 else "BOOST"
+	UI.text(self, label, bar.position + Vector2(0, bar.size.y + 12 * k), int(10 * k), col if turbo_on else UI.MUTED)
+
 
 func _draw_track(view: Vector2, k: float, _margin: float) -> void:
 	var rects := layout_rects(view, k)

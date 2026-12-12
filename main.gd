@@ -50,6 +50,7 @@ const Flight := preload("res://flight.gd")
 const Steering := preload("res://steering.gd")
 const PointerInput := preload("res://pointer_input.gd")
 const Powerups := preload("res://powerups.gd")
+const Boost := preload("res://boost.gd")
 const Ramps := preload("res://ramps.gd")
 const Records := preload("res://records.gd")
 const WeatherFx := preload("res://weather_fx.gd")
@@ -137,6 +138,7 @@ var new_record_shown := false
 var debug: RefCounted   # DebugTools: Test-Tasten, Fotomodus, Objektschau (nur Debug-Build)
 var steer: Steering     # Steering: Lenkung, Schleudern, Fliehkraft
 
+var boost: Boost   # Boost-Leiste (füllt sich durch riskantes Fahren, zündet von selbst)
 var power: Powerups   # Powerups: Turbo, Schild, Doppelpunkte, Magnet, Zeitlupe, Geist, Unverletzlichkeit
 
 
@@ -274,6 +276,7 @@ func _ready() -> void:
 	flight = Flight.new()
 	steer = Steering.new()
 	power = Powerups.new()
+	boost = Boost.new()
 	weather = WeatherFx.new(self)
 	debug = DebugTools.new(self)
 	ramps = Ramps.new(self)
@@ -718,6 +721,8 @@ func update_speed(delta: float) -> void:
 
 
 func update_powerups(delta: float) -> void:
+	if not game_over and not in_menu and boost.update(delta, clampf((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED), 0.0, 1.0), power.turbo > 0.0):
+		_ignite_boost()
 	if power.update(delta, Engine.time_scale):
 		Engine.time_scale = 1.0   # Zeitlupe ist vorbei
 	car_rig.set_ghost(power.ghost > 0.0)
@@ -752,6 +757,28 @@ func award(points: int, label: String = "") -> void:
 	bonus += pts
 	if label != "":
 		show_banner("%s  +%d" % [label, pts])
+
+
+const BOOST_TIME := 2.5   # so lange hält ein gezündeter Boost (Turbo); Ketten verlängern ihn
+
+
+## Boost-Leiste füllen (riskantes Fahren); ist sie voll, zündet der Boost.
+func add_boost(amount: float) -> void:
+	if game_over or in_menu:
+		return
+	if boost.add(amount):
+		_ignite_boost()
+
+
+func _ignite_boost() -> void:
+	power.turbo += BOOST_TIME
+	camrig.punch(9.0)
+	camrig.kick(0.12)
+	audio.play_sfx("turbo", -2.0, 1.0 + 0.08 * float(mini(boost.chain - 1, 4)))
+	if boost.chain > 1:
+		award(40 * boost.chain, "BOOST-KETTE ×%d" % boost.chain)
+	else:
+		show_banner("BOOST!")
 
 
 func show_banner(text: String) -> void:
@@ -798,6 +825,7 @@ func explode() -> void:
 		(f as CPUParticles3D).restart()
 		(f as CPUParticles3D).emitting = false
 	power.turbo = 0.0
+	boost.reset()
 	hud.reset_vignette()
 	player.visible = false
 	var origin := player.position + Vector3(0.0, 0.8, 0.0)

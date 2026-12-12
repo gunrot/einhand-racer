@@ -3,6 +3,7 @@ extends RefCounted
 ## `host` ist der Main-Node (untypisiert: Spielzustand wird dynamisch gelesen).
 
 const Cfg := preload("res://cfg.gd")
+const Boost := preload("res://boost.gd")
 const Flight := preload("res://flight.gd")
 
 var host
@@ -43,6 +44,7 @@ func update_air(delta: float) -> void:
 	if host.flight.airborne:
 		if host.flight.step(delta, host.GRAVITY, host.flight.filter_flip(flip_input()), host.FLIP_RATE):
 			host.award(host.flight.flight_bonus())   # Bonus für die Flugzeit
+			host.add_boost(Boost.LANDING)
 			host.audio.play_sfx("land", linear_to_db(clampf(host.flight.time, 0.25, 1.0)) - 2.0)
 			host.camrig.kick(clampf(host.flight.time * 0.18, 0.05, 0.25))   # je länger der Flug, desto härter die Landung
 			land_flip()
@@ -67,6 +69,7 @@ func land_flip() -> void:
 		if flips > 0:
 			var pts := Flight.salto_points(flips)
 			host.award(pts)
+			host.add_boost(Boost.SALTO * float(flips))
 			host.audio.play_sfx("salto", -3.0)
 			if flips > 1:
 				host.show_msg("%dFACHER SALTO  +%d" % [flips, pts])

@@ -6,6 +6,7 @@ extends RefCounted
 const Vehicles := preload("res://gfx/vehicles.gd")
 const Gfx := preload("res://gfx.gd")
 const Cfg := preload("res://cfg.gd")
+const Boost := preload("res://boost.gd")
 const Rules := preload("res://traffic_rules.gd")
 
 
@@ -94,6 +95,7 @@ func update(delta: float) -> void:
 				# Beinahe-Treffer: dicht vorbeigefahren, ohne zu berühren
 				e.near_done = true
 				host.award(15, "KNAPP!")
+				host.add_boost(Boost.NEAR_MISS)
 				host.audio.play_sfx("bump", -16.0, 1.9)
 
 

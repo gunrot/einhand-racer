@@ -25,6 +25,8 @@ const LOOK_Y := 0.9
 const LOOK_Z := -22.0
 var shake := 0.0      # Stärke des Kamerawacklers (m), klingt von selbst ab
 var _shake_t := 0.0
+var _base_fov := 60.0
+var fov_punch := 0.0   # kurzer Sichtfeld-Stoß beim Zünden des Boosts (Grad), klingt ab
 var blur: ColorRect   # Randunschärfe bei Tempo (Licht-Effekte ab Stufe 1)
 
 
@@ -41,6 +43,11 @@ static func fov_target(speed: float, min_speed: float, max_speed: float, turbo: 
 ## Kamerawackler auslösen (Aufprall, Landung); a in Metern, der stärkere Stoß gewinnt.
 func kick(a: float) -> void:
 	shake = maxf(shake, a)
+
+
+## Sichtfeld-Stoß (Boost gezündet): springt sofort auf, federt in gut einer halben Sekunde zurück.
+func punch(deg: float) -> void:
+	fov_punch = maxf(fov_punch, deg)
 
 
 ## Leichtes Grundrütteln bei hohem Tempo plus abklingende Stöße. Verschiebt nur das Bild (h/v_offset):
@@ -161,7 +168,9 @@ func update(delta: float) -> void:
 		_update_cockpit(delta)
 	else:
 		_update_chase(delta)
-	cam.fov = lerpf(cam.fov, fov_target(host.speed, host.MIN_SPEED, host.MAX_SPEED, host.power.turbo > 0.0), 4.0 * delta)
+	_base_fov = lerpf(_base_fov, fov_target(host.speed, host.MIN_SPEED, host.MAX_SPEED, host.power.turbo > 0.0), 4.0 * delta)
+	fov_punch *= exp(-5.0 * delta)
+	cam.fov = _base_fov + fov_punch
 	_update_shake(delta)
 	if blur != null:
 		var amt := speed_blur(host.speed, host.MIN_SPEED, host.MAX_SPEED, host.power.turbo > 0.0)

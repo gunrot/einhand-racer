@@ -213,6 +213,8 @@ func update(delta: float) -> void:
 	arcade_hud.kmh_max = host.MAX_SPEED * 1.6
 	arcade_hud.pedal = pedal
 	arcade_hud.turbo_on = host.power.turbo > 0.0
+	arcade_hud.boost = host.boost.meter
+	arcade_hud.boost_chain = host.boost.chain
 	arcade_hud.trick = trick_msg if trick_t > 0.0 else ""
 	arcade_hud.trick_a = trick_t
 	arcade_hud.safe_t = host.power.safe_time()

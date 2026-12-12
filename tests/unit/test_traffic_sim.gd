@@ -65,6 +65,7 @@ class FakeHost:
 	var audio := Stub.new()
 	var traffic
 	func award(_p, _t): pass
+	func add_boost(_a): pass
 
 
 ## Läuft eine Simulation und liefert {avg, max, overtakes, overlaps, cars_seen}.
