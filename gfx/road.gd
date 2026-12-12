@@ -2,6 +2,7 @@ extends RefCounted
 ## Straßenstücke, Alpenbauwerke, Brücken, See und Ufer.
 
 const Biomes := preload("res://gfx/biomes.gd")
+const Town := preload("res://gfx/town.gd")
 const City := preload("res://gfx/city.gd")
 const Constants := preload("res://gfx/constants.gd")
 const Geometry := preload("res://gfx/geometry.gd")
@@ -61,9 +62,9 @@ static func _build_road_piece(seg_len: float, road_half: float, idx: int) -> Nod
 		roadside = Node3D.new()
 		n.add_child(roadside)
 		n.set_meta("roadside", roadside)
-	var shoulder_width := 1.5 if Settings.biome == 3 else 3.6
+	var shoulder_width := 1.5 if Settings.biome in [3, 6] else 3.6
 	for sx in [-1.0, 1.0]:
-		var center: float = sx * (road_half + (0.75 if Settings.biome == 3 else 1.15))
+		var center: float = sx * (road_half + (0.75 if Settings.biome in [3, 6] else 1.15))
 		var shoulder := Geometry.plane(Vector2(shoulder_width, l), Materials.road_shoulder(l), Vector3(center, 0.006, 0))
 		if sx < 0.0:
 			shoulder.rotation.y = PI
@@ -115,6 +116,9 @@ static func _build_road_piece(seg_len: float, road_half: float, idx: int) -> Nod
 		return n
 	if Settings.biome == 3:   # Stadt: Gehweg statt Zaun
 		City._city_roadside(n, road_half, seg_len, idx)
+		return n
+	if Settings.biome == 6:   # Kleinstadt: Bordstein und Pflaster-Gehweg
+		Town.roadside(n, road_half, seg_len)
 		return n
 	# Holzzaun: zwei Latten zwischen Pfosten (Wald: dunkles Braun, Wüste: ausgebleichtes Holz)
 	var wood := Materials.shared("fence_wood_%d%s" % [Settings.biome, "n" if Settings.night else ""], (Color(0.46, 0.40, 0.44) if Settings.night else (Color(0.36, 0.22, 0.15) if Settings.biome == 0 else (Color(0.52, 0.40, 0.30) if Settings.biome == 1 else (Color(0.50, 0.53, 0.57) if Settings.biome == 3 else Color(0.40, 0.31, 0.26))))), 0.0, 0.85)

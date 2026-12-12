@@ -78,12 +78,12 @@ static func grass_mat(key: String, tint: Color, uv_scale: Vector2) -> ShaderMate
 	m.set_shader_parameter("rough", rough)
 	m.set_shader_parameter("normal_depth", 0.10 if Settings.biome == 2 else 0.20)
 	m.set_shader_parameter("noise", _patch_noise())
-	var strength: float = [1.0, 0.55, 0.30, 0.25, 0.9, 1.0][clampi(Settings.biome, 0, 5)]
+	var strength: float = [1.0, 0.55, 0.30, 0.25, 0.9, 1.0, 0.25][clampi(Settings.biome, 0, 6)]
 	m.set_shader_parameter("strength", strength * (0.6 if Settings.rain else 1.0))
 	if Settings.biome == 1:   # Wüste: rötliche und helle Sandflächen
 		m.set_shader_parameter("dry", Vector3(1.10, 1.04, 0.95))
 		m.set_shader_parameter("lush", Vector3(0.90, 0.80, 0.70))
-	elif Settings.biome == 2 or Settings.biome == 3:   # Schnee, Stadt: nur hell und dunkel
+	elif Settings.biome in [2, 3, 6]:   # Schnee, Stadt: nur hell und dunkel
 		m.set_shader_parameter("dry", Vector3(1.05, 1.05, 1.05))
 		m.set_shader_parameter("lush", Vector3(0.88, 0.90, 0.93))
 	if not _cache.has("grass_list"):
@@ -139,7 +139,7 @@ static func road_asphalt(half_width: float, length: float, biome: int = -1) -> S
 	m.normal_texture = maps["normal"]
 	m.normal_scale = 0.12 if bio == 2 else 0.16
 	m.roughness_texture = maps["roughness"]
-	m.roughness = (0.20 if bio == 3 else 0.24) if Settings.rain else 0.96   # nass: glatt genug für Spiegelungen (SSR)
+	m.roughness = (0.20 if bio in [3, 6] else 0.24) if Settings.rain else 0.96   # nass: glatt genug für Spiegelungen (SSR)
 	m.uv1_scale = Vector3(half_width * 2.0 / 2.5, length / 2.5, 1.0)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_cache[key] = m
@@ -175,8 +175,8 @@ static func road_shoulder(length: float, biome: int = -1) -> ShaderMaterial:
 	m.set_shader_parameter("wet_road_tint", _linear_rgb(p["road"] * 0.72))
 	m.set_shader_parameter("gravel_tint", _linear_rgb(p["gravel"]))
 	m.set_shader_parameter("terrain_tint", _linear_rgb(p["ground"]))
-	m.set_shader_parameter("shoulder_width", 1.5 if bio == 3 else 3.6)
-	m.set_shader_parameter("edge_drop", 0.0 if bio == 3 else 0.32)
+	m.set_shader_parameter("shoulder_width", 1.5 if bio in [3, 6] else 3.6)
+	m.set_shader_parameter("edge_drop", 0.0 if bio in [3, 6] else 0.32)
 	m.set_shader_parameter("segment_length", length)
 	m.set_shader_parameter("wet", 1.0 if Settings.rain else 0.0)
 	_cache[key] = m

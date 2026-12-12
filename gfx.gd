@@ -15,7 +15,8 @@ const SkyModule := preload("res://gfx/sky.gd")
 const Vehicles := preload("res://gfx/vehicles.gd")
 const Cfg := preload("res://cfg.gd")
 const BIOME_VILLAGE := 5   # Dorf
-const BIOME_COUNT := 6
+const BIOME_TOWN := 6      # Kleinstadt (Altstadt)
+const BIOME_COUNT := 7
 
 
 static var biome: int:

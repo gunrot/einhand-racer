@@ -1,10 +1,11 @@
 extends GutTest
-## Dorf-Umgebung: Bauten, Ortsdurchfahrten und Strecken.
+## Dorf- und Kleinstadt-Umgebung: Bauten, Ortsdurchfahrten, Marktplätze, Stadttore und Strecken.
 
 const Gfx := preload("res://gfx.gd")
 const Village := preload("res://gfx/village.gd")
 const World := preload("res://world.gd")
 const Tracks := preload("res://tracks.gd")
+const Town := preload("res://gfx/town.gd")
 
 var _biome := 0
 
@@ -58,3 +59,43 @@ func test_three_village_tracks_with_rising_difficulty() -> void:
 	for i in range(1, village.size()):
 		assert_gt(float(village[i]["d1"]), float(village[i - 1]["d1"]), "schwerer als die vorige")
 		assert_gt(float(village[i]["gold"]), float(village[i - 1]["gold"]), "länger als die vorige")
+
+
+func test_town_markets_and_gates() -> void:
+	assert_false(World.market_at(0.0))
+	assert_true(World.market_at(World.MARKET_FIRST + 10.0))
+	assert_false(World.market_at(World.MARKET_FIRST + World.MARKET_LEN + 10.0))
+	assert_true(World.zone_shown("gasse", 100.0))
+	assert_false(World.zone_shown("markt", 100.0))
+	assert_true(World.zone_shown("", 100.0), "ohne Schicht immer sichtbar")
+
+
+func test_town_items_build_and_tracks_exist() -> void:
+	Gfx.biome = Gfx.BIOME_TOWN
+	var rng := RandomNumberGenerator.new()
+	for kind in Town.KINDS:
+		var n := Gfx.scenery_item(rng, kind)
+		assert_not_null(n, kind)
+		n.free()
+	var g := Town.gate(7.5)
+	assert_gt(g.get_child_count(), 0)
+	g.free()
+	var town := 0
+	for tr in Tracks.LIST:
+		if int(tr["biome"]) == Gfx.BIOME_TOWN:
+			town += 1
+	assert_eq(town, 3)
+
+
+func test_town_jumps_do_not_fly_into_a_city_gate() -> void:
+	for tr in Tracks.LIST:
+		if int(tr["biome"]) != Gfx.BIOME_TOWN:
+			continue
+		for e in tr["events"]:
+			if e[1] != "jump":
+				continue
+			var s := float(e[0])
+			var k := floori((s - World.GATE_FIRST) / World.GATE_PERIOD)
+			for kk in [k, k + 1]:
+				var gate := World.GATE_FIRST + float(kk) * World.GATE_PERIOD
+				assert_true(gate < s - 30.0 or gate > s + 300.0, "%s: Sprung bei %d fliegt ins Stadttor bei %d" % [tr["id"], int(s), int(gate)])

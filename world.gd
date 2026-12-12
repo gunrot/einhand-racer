@@ -11,6 +11,7 @@ const Materials := preload("res://gfx/materials.gd")
 const RoadVisuals := preload("res://gfx/road.gd")
 const Constants := preload("res://gfx/constants.gd")
 const Village := preload("res://gfx/village.gd")
+const Town := preload("res://gfx/town.gd")
 const FOLIAGE_BATCH_DEPTH := 16.0
 
 var host   # Main-Node (untypisiert: Zustand wird dynamisch gelesen)
@@ -54,6 +55,8 @@ func build_road() -> void:
 	var base_col: Color = (Color(0.40, 0.46, 0.60) if Gfx.night else Color(0.85, 0.88, 0.93)) if Gfx.biome == 2 else ((Color(0.06, 0.07, 0.12) if Gfx.night else Color(0.40, 0.41, 0.44)) if Gfx.biome == 3 else ((Color(0.05, 0.08, 0.10) if Gfx.night else Color(0.25, 0.38, 0.14)) if Gfx.biome == 4 else (Color(0.05, 0.08, 0.12) if Gfx.night else (Color(0.62, 0.48, 0.30) if Gfx.biome == 1 else Color(0.15, 0.21, 0.11)))))
 	if Gfx.biome == Gfx.BIOME_VILLAGE:
 		base_col = Color(0.05, 0.08, 0.10) if Gfx.night else Color(0.24, 0.36, 0.14)
+	elif Gfx.biome == Gfx.BIOME_TOWN:
+		base_col = Color(0.07, 0.07, 0.10) if Gfx.night else Color(0.46, 0.43, 0.39)
 	if Gfx.rain:   # nass: dunkler, wie die BodenstÃ¼cke davor (Gfx.ground_mat), sonst leuchtet der Horizont
 		base_col = Color(base_col.r * 0.70, base_col.g * 0.70, base_col.b * 0.72)
 	if Gfx.tod == Gfx.TOD_EVENING and not Gfx.rain:   # tiefe Sonne fÃ¤rbt den Boden wÃ¤rmer und dunkler
@@ -602,6 +605,9 @@ func _build_scenery_items() -> void:
 	if Gfx.biome == Gfx.BIOME_VILLAGE:
 		_build_village_scenery()
 		return
+	if Gfx.biome == Gfx.BIOME_TOWN:
+		_build_town_scenery()
+		return
 	# Bewuchs in Gruppen statt einzeln: WÃ¤ldchen, Mischgruppen, Felsen mit BÃ¼schen, dazwischen freie Wiese.
 	for side in [-1.0, 1.0]:
 		var sd: float = side
@@ -834,6 +840,8 @@ func scroll(dz: float) -> void:
 	_update_lake()
 	if Gfx.biome == Gfx.BIOME_VILLAGE:
 		_update_village_signs()
+	elif Gfx.biome == Gfx.BIOME_TOWN:
+		_update_town_gates()
 	Materials.update_ground(host.distance)
 	if Gfx.biome == 4 and not lakes.is_empty():
 		var env: Environment = host.get_world_3d().environment
@@ -943,10 +951,10 @@ func scroll(dz: float) -> void:
 					t.set_meta("xh", true)
 				else:
 					t.remove_meta("xh")
-		if t.has_meta("zone"):   # Dorf: Häuser nur im Ort, Felder nur dazwischen
+		if t.has_meta("zone"):   # Dorf/Kleinstadt: Häuser nur im Ort bzw. in der Gasse, Felder/Marktplatz nur dazwischen
 			if int(t.get_meta("zone_cycle", -2147483648)) != scenery_cycle:
 				t.set_meta("zone_cycle", scenery_cycle)
-				_set_vis(t, (str(t.get_meta("zone")) == "dorf") == village_at(world_s))
+				_set_vis(t, zone_shown(str(t.get_meta("zone")), world_s))
 			if t.has_meta("pitch"):   # Felder liegen flach auf dem Boden und kippen mit dem Hang
 				t.rotation.x = atan(host.course.grade_at(td))
 		if Gfx.biome == 4:   # im Talhang: BÃ¤ume und BÃ¼sche wachsen am unteren Hang, alles andere verschwindet darin
@@ -1148,3 +1156,132 @@ func _update_village_signs() -> void:
 			for s2 in pair2:
 				s2.queue_free()
 			village_signs.erase(idx2)
+
+
+# ---------------------------------------------------------------- Kleinstadt
+const MARKET_FIRST := 700.0      # Kleinstadt: erster Marktplatz
+const MARKET_PERIOD := 900.0     # danach alle 900 m ...
+const MARKET_LEN := 150.0        # ... ein Platz von 150 m Länge, dazwischen geschlossene Häuserzeilen
+const GATE_FIRST := 300.0        # Stadttore über der Straße
+const GATE_PERIOD := 1500.0
+
+var town_gates: Array[Node3D] = []
+
+
+static func market_at(s: float) -> bool:
+	return s >= MARKET_FIRST and fposmod(s - MARKET_FIRST, MARKET_PERIOD) < MARKET_LEN
+
+
+## Ist ein Kulissenteil der Schicht `zone` an der Streckenposition s sichtbar?
+static func zone_shown(zone: String, s: float) -> bool:
+	match zone:
+		"dorf":
+			return village_at(s)
+		"land":
+			return not village_at(s)
+		"markt":
+			return market_at(s)
+		"gasse":
+			return not market_at(s)
+	return true
+
+
+## Kleinstadt: geschlossene Zeilen schmaler Giebelhäuser direkt hinter dem Gehweg ("gasse"), alle 900 m ein Marktplatz
+## mit Rathaus, Brunnen, Ständen und Cafés ("markt"). Laternen stehen überall, Wimpelketten hängen über den Gassen.
+func _build_town_scenery() -> void:
+	var front := ROAD_HALF + 5.5   # Hausfront
+	for side in [-1.0, 1.0]:
+		var sd: float = side
+		# --- Gasse: Häuserzeile ohne Lücken (nur an Schildern eine Gasse frei)
+		var z := -rng.randf_range(0.0, 4.0)
+		while z > -190.0:
+			var h := Gfx.scenery_item(rng, "thouse")
+			_face_road(h, sd)
+			var hw := float(h.get_meta("hw"))
+			var hd := float(h.get_meta("hd"))
+			var pz := z - hd * 0.5
+			if _near_sign(sd * (ROAD_HALF + 8.0), fposmod(pz, 196.0) - 196.0):
+				h.free()
+				z -= 6.0
+				continue
+			_add_item(h, "thouse", sd * (front + hw), pz, "gasse")
+			if rng.randf() < 0.12:   # Café-Tische vor dem Haus
+				var cf := Gfx.scenery_item(rng, "cafe")
+				_add_item(cf, "cafe", sd * (ROAD_HALF + 4.0), pz, "gasse")
+			z -= hd + rng.randf_range(0.0, 0.15)
+		# zweite Reihe: Dächer und ab und zu ein Kirchturm über den Häusern
+		z = -rng.randf_range(0.0, 10.0)
+		var church_done := sd > 0.0
+		while z > -190.0:
+			var k := "thouse"
+			if not church_done and rng.randf() < 0.2:
+				k = "tchurch"
+				church_done = true
+			var b := Gfx.scenery_item(rng, k)
+			_face_road(b, sd)
+			var bhd := float(b.get_meta("hd"))
+			_add_item(b, k, sd * (front + 14.0 + float(b.get_meta("hw")) + rng.randf_range(0.0, 2.0)), z - bhd * 0.5, "gasse")
+			z -= bhd + rng.randf_range(0.5, 6.0)
+		# --- Markt: Pflasterfläche, hinten Häuser bzw. Rathaus, davor Brunnen, Stände, Cafés, Bäume
+		z = 0.0
+		while z > -196.0:
+			_add_item(Gfx.scenery_item(rng, "plaza"), "plaza", sd * (ROAD_HALF + 1.8 + 15.0), z - 15.0, "markt")
+			z -= 29.9
+		z = -rng.randf_range(0.0, 6.0)
+		var hall_done := sd > 0.0
+		while z > -190.0:
+			var mk := "thouse"
+			if not hall_done and z < -40.0:
+				mk = "rathaus"
+				hall_done = true
+			var mb := Gfx.scenery_item(rng, mk)
+			_face_road(mb, sd)
+			var mhd := float(mb.get_meta("hd"))
+			_add_item(mb, mk, sd * (ROAD_HALF + 32.0 + float(mb.get_meta("hw"))), z - mhd * 0.5, "markt")
+			if mk == "rathaus":   # Brunnen vor dem Rathaus
+				_add_item(Gfx.scenery_item(rng, "fountain"), "fountain", sd * (ROAD_HALF + 17.0), z - mhd * 0.5, "markt")
+			z -= mhd + rng.randf_range(0.0, 0.3)
+		z = -rng.randf_range(4.0, 12.0)
+		while z > -190.0:
+			var r := rng.randf()
+			var sk := "stall" if r < 0.55 else ("cafe" if r < 0.8 else "planter")
+			var it := Gfx.scenery_item(rng, sk)
+			it.rotation.y = rng.randf_range(-0.3, 0.3) + (PI * 0.5 if sd < 0.0 else -PI * 0.5)
+			_add_item(it, sk, sd * (ROAD_HALF + rng.randf_range(6.5, 26.0)), z, "markt")
+			z -= rng.randf_range(4.0, 9.0)
+		# --- Laternen (überall), versetzt links und rechts
+		z = -8.0 - (0.0 if sd < 0.0 else 11.0)
+		while z > -190.0:
+			var lx: float = sd * (ROAD_HALF + 2.6)
+			if not _near_sign(lx, fposmod(z, 196.0) - 196.0):
+				var lamp := Gfx.scenery_item(rng, "lantern")
+				if sd > 0.0:
+					lamp.scale.x = -1.0
+				_add_item(lamp, "lantern", lx, z, "")
+				lamp.remove_meta("zone")
+			z -= 22.0
+	# Wimpelketten quer über die Gasse
+	var bz := -rng.randf_range(10.0, 25.0)
+	while bz > -190.0:
+		_add_item(Gfx.scenery_item(rng, "bunting"), "bunting", 0.0, bz, "gasse")
+		bz -= rng.randf_range(30.0, 55.0)
+
+
+## Stadttore: zwei vorgebaute Tore wandern mit und stehen alle 1500 m über der Straße.
+func _update_town_gates() -> void:
+	if town_gates.is_empty():
+		for i in 2:
+			var g := Town.gate(ROAD_HALF)
+			g.visible = false
+			Gfx.apply_ring_fade(g)
+			host.add_child(g)
+			town_gates.append(g)
+	var k0 := maxi(floori((float(host.distance) - 40.0 - GATE_FIRST) / GATE_PERIOD), -1)
+	for i in 2:
+		var g2: Node3D = town_gates[i]
+		var d: float = GATE_FIRST + float(k0 + i) * GATE_PERIOD - float(host.distance)
+		var show: bool = k0 + i >= 0 and d > -40.0 and d < 250.0
+		_set_vis(g2, show)
+		if show:
+			g2.position = Vector3(host.course.bend_at(d), host.course.rise_at(d) - 0.3, -d)
+			g2.rotation = Vector3(atan(host.course.grade_at(d)), -atan(host.course.slope_at(d)), 0.0)
