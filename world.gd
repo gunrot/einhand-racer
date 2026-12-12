@@ -1,10 +1,16 @@
 extends RefCounted
-## Straße und Umgebung: Straßenstücke, Bewuchs und Häuser je Umgebung (Wald, Wüste, Schnee, Stadt, Alpen),
-## Schilder mit Sprüchen und das Mitlaufen aller Teile beim Fahren.
-## Aus main.gd herausgelöst. `host` ist der Main-Node (liefert Kurven/Höhen, distance, add_child, make_box).
+## StraÃŸe und Umgebung: StraÃŸenstÃ¼cke, Bewuchs und HÃ¤user je Umgebung (Wald, WÃ¼ste, Schnee, Stadt, Alpen),
+## Schilder mit SprÃ¼chen und das Mitlaufen aller Teile beim Fahren.
+## Aus main.gd herausgelÃ¶st. `host` ist der Main-Node (liefert Kurven/HÃ¶hen, distance, add_child, make_box).
 
 const Gfx := preload("res://gfx.gd")
 const Cfg := preload("res://cfg.gd")
+const Course := preload("res://course.gd")
+const Geometry := preload("res://gfx/geometry.gd")
+const Materials := preload("res://gfx/materials.gd")
+const RoadVisuals := preload("res://gfx/road.gd")
+const Constants := preload("res://gfx/constants.gd")
+const FOLIAGE_BATCH_DEPTH := 16.0
 
 var host   # Main-Node (untypisiert: Zustand wird dynamisch gelesen)
 var rng: RandomNumberGenerator
@@ -15,9 +21,14 @@ var SEG_COUNT: int
 var segments: Array[Node3D] = []
 var grass: Array[Node3D] = []
 var scenery: Array[Node3D] = []
+var foliage_batches: Array[Dictionary] = []
 var sign_spots: Array[Vector2] = []
 var sign_pool: Array[Node3D] = []
-var piers := {}   # Straßenstück-Nummer -> Brückenpfeiler
+var piers := {}   # StraÃŸenstÃ¼ck-Nummer -> BrÃ¼ckenpfeiler
+var lakes := {}   # One continuous lake surface, independent of the recycled road grid.
+var lake_shore: MeshInstance3D
+var lake_shore_zone := INF
+var tunnel_fill: OmniLight3D
 
 
 func _init(h) -> void:
@@ -29,16 +40,25 @@ func _init(h) -> void:
 
 
 func build_road() -> void:
-	# Tiefe Grundfläche, damit man in Senken nicht ins Leere schaut.
+	if Gfx.biome == 4:
+		tunnel_fill = OmniLight3D.new()
+		tunnel_fill.name = "TunnelFill"
+		tunnel_fill.light_color = Color("d7e4e1")
+		tunnel_fill.light_energy = 1.8
+		tunnel_fill.omni_range = 22.0
+		tunnel_fill.shadow_enabled = false
+		tunnel_fill.visible = false
+		host.add_child(tunnel_fill)
+	# Tiefe GrundflÃ¤che, damit man in Senken nicht ins Leere schaut.
 	var base_col: Color = (Color(0.40, 0.46, 0.60) if Gfx.night else Color(0.85, 0.88, 0.93)) if Gfx.biome == 2 else ((Color(0.06, 0.07, 0.12) if Gfx.night else Color(0.40, 0.41, 0.44)) if Gfx.biome == 3 else ((Color(0.05, 0.08, 0.10) if Gfx.night else Color(0.25, 0.38, 0.14)) if Gfx.biome == 4 else (Color(0.05, 0.08, 0.12) if Gfx.night else (Color(0.62, 0.48, 0.30) if Gfx.biome == 1 else Color(0.15, 0.21, 0.11)))))
-	if Gfx.rain:   # nass: dunkler, wie die Bodenstücke davor (Gfx.ground_mat), sonst leuchtet der Horizont
+	if Gfx.rain:   # nass: dunkler, wie die BodenstÃ¼cke davor (Gfx.ground_mat), sonst leuchtet der Horizont
 		base_col = Color(base_col.r * 0.70, base_col.g * 0.70, base_col.b * 0.72)
-	if Gfx.tod == Gfx.TOD_EVENING and not Gfx.rain:   # tiefe Sonne färbt den Boden wärmer und dunkler
+	if Gfx.tod == Gfx.TOD_EVENING and not Gfx.rain:   # tiefe Sonne fÃ¤rbt den Boden wÃ¤rmer und dunkler
 		base_col = Color(base_col.r * 0.85, base_col.g * 0.72, base_col.b * 0.66)
 	var base = host.make_box(Vector3(4000.0 if Gfx.sky3d else 900.0, 0.1, 4000.0 if Gfx.sky3d else 900.0), base_col, Vector3(0, -40.0, -150))
 	base.material_override.metallic_specular = 0.0   # kein Glanz: sonst spiegelt der Boden am Horizont den dunklen Himmel
 	host.add_child(base)
-	# Die Straße besteht aus Stücken, die einzeln Kurven und Hügeln folgen.
+	# Die StraÃŸe besteht aus StÃ¼cken, die einzeln Kurven und HÃ¼geln folgen.
 	for i in SEG_COUNT:
 		var z := 16.0 - i * SEG_LEN
 		var gnode := Gfx.make_ground_piece(SEG_LEN, i)
@@ -50,10 +70,17 @@ func build_road() -> void:
 		seg.position = Vector3(0, 0, z)
 		host.add_child(seg)
 		segments.append(seg)
-		if Gfx.biome == 4 and i % 3 == 0:   # Brückenpfeiler (nur sichtbar, wenn das Stück zur Brücke gehört)
+		if Gfx.biome == 4 and i % 3 == 0:   # BrÃ¼ckenpfeiler (nur sichtbar, wenn das StÃ¼ck zur BrÃ¼cke gehÃ¶rt)
 			var pier := Gfx.make_pier()
 			host.add_child(pier)
 			piers[i] = pier
+		if Gfx.biome == 4 and i == 0:
+			# One continuous surface: a 3-piece water grid cannot wrap with 32 road pieces.
+			var lake := Gfx.make_lake(BRIDGE_LEN + SEG_LEN * 8.0)
+			host.add_child(lake)
+			lakes[i] = lake
+			lake_shore = RoadVisuals.make_lake_shore(BRIDGE_LEN)
+			host.add_child(lake_shore)
 
 
 ## Bewuchsdichte: ein Teil der Pflanzen wird weggelassen, wenn die Dichte unter 1 liegt.
@@ -67,7 +94,7 @@ func _skip_plant(kind: String) -> bool:
 
 
 func _build_desert_scenery() -> void:
-	# Wüste: lockere Gruppen aus Kakteen, Dornbüschen und roten Felsen, weit hinten Tafelberge.
+	# WÃ¼ste: lockere Gruppen aus Kakteen, DornbÃ¼schen und roten Felsen, weit hinten Tafelberge.
 	for side in [-1.0, 1.0]:
 		var sd: float = side
 		var z := -rng.randf_range(2.0, 10.0)
@@ -135,7 +162,7 @@ func _build_desert_scenery() -> void:
 			z -= rng.randf_range(7.0, 17.0) + radius * 0.4
 
 
-## Stadt: zwei Häuserzeilen (vorn niedrig, dahinter Hochhäuser), Laternen und Straßenbäume am Rand.
+## Stadt: zwei HÃ¤userzeilen (vorn niedrig, dahinter HochhÃ¤user), Laternen und StraÃŸenbÃ¤ume am Rand.
 func _build_city_scenery() -> void:
 	for side in [-1.0, 1.0]:
 		var sd: float = side
@@ -158,7 +185,7 @@ func _build_city_scenery() -> void:
 				host.add_child(item)
 				scenery.append(item)
 			z -= hd + rng.randf_range(0.5, 5.0)
-		# zweite Reihe: Hochhäuser weiter hinten
+		# zweite Reihe: HochhÃ¤user weiter hinten
 		z = -rng.randf_range(0.0, 20.0)
 		while z > -190.0:
 			var tw := Gfx.scenery_item(rng, "tower" if rng.randf() < 0.6 else "bldg")
@@ -171,7 +198,7 @@ func _build_city_scenery() -> void:
 			host.add_child(tw)
 			scenery.append(tw)
 			z -= thd + rng.randf_range(4.0, 24.0)
-		# Laternen am Straßenrand (Arm zeigt zur Straße), dazwischen Bäume
+		# Laternen am StraÃŸenrand (Arm zeigt zur StraÃŸe), dazwischen BÃ¤ume
 		z = -rng.randf_range(2.0, 12.0)
 		while z > -190.0:
 			var lx: float = sd * (ROAD_HALF + 2.9)
@@ -192,7 +219,7 @@ func _build_city_scenery() -> void:
 				tr.position = Vector3(ttx, 0, ttz)
 				host.add_child(tr)
 				scenery.append(tr)
-			# Gehweg-Möbel: Hydrant, Bank oder Mülleimer, selten eine Bushaltestelle
+			# Gehweg-MÃ¶bel: Hydrant, Bank oder MÃ¼lleimer, selten eine Bushaltestelle
 			var pr := rng.randf()
 			var pkind := "bench" if pr < 0.35 else ("bin" if pr < 0.7 else "hydrant")
 			var qx: float = sd * (ROAD_HALF + (2.3 if pkind == "hydrant" else 6.0))
@@ -230,7 +257,7 @@ func _build_city_scenery() -> void:
 			z -= rng.randf_range(24.0, 48.0)
 
 
-## Alpen: Fichtengruppen, Almwiesen mit Kühen und Blumen, Hütten, Felswände und Findlinge.
+## Alpen: Fichtengruppen, Almwiesen mit KÃ¼hen und Blumen, HÃ¼tten, FelswÃ¤nde und Findlinge.
 func _build_alpine_scenery() -> void:
 	for side in [-1.0, 1.0]:
 		var sd: float = side
@@ -296,7 +323,7 @@ func _build_alpine_scenery() -> void:
 				if _skip_plant(kind):
 					continue
 				var item := Gfx.scenery_item(rng, kind)
-				if kind == "chalet":   # Giebelseite mit Balkon zur Straße
+				if kind == "chalet":   # Giebelseite mit Balkon zur StraÃŸe
 					item.rotation.y = (PI * 0.5 if sd < 0.0 else -PI * 0.5) + rng.randf_range(-0.2, 0.2)
 				item.set_meta("bx", px)
 				item.set_meta("kind", kind)
@@ -305,7 +332,7 @@ func _build_alpine_scenery() -> void:
 				scenery.append(item)
 			if rng.randf() < Gfx.ALPINE_FOGBANK_CHANCE:   # Nebelbank im Talgrund
 				var fitem := Gfx.scenery_item(rng, "fogbank")
-				var fpx: float = sd * (ROAD_HALF + rng.randf_range(3.0, 12.0))
+				var fpx: float = sd * (ROAD_HALF + rng.randf_range(22.0, 32.0))
 				fitem.set_meta("bx", fpx)
 				fitem.set_meta("kind", "fogbank")
 				fitem.position = Vector3(fpx, 0, fposmod(z + rng.randf_range(-6.0, 6.0), 196.0) - 196.0)
@@ -314,7 +341,7 @@ func _build_alpine_scenery() -> void:
 			z -= rng.randf_range(7.0, 17.0) + radius * 0.4
 
 
-## Schnee: verschneite Fichtenwälder, weiße Felsen, kahle Büsche, dazwischen freie Flächen.
+## Schnee: verschneite FichtenwÃ¤lder, weiÃŸe Felsen, kahle BÃ¼sche, dazwischen freie FlÃ¤chen.
 func _build_snow_scenery() -> void:
 	for side in [-1.0, 1.0]:
 		var sd: float = side
@@ -382,18 +409,24 @@ func _build_snow_scenery() -> void:
 
 func _near_sign(px: float, pz: float) -> bool:
 	for sp in sign_spots:
-		var dz := absf(fposmod(pz - sp.y + 98.0, 196.0) - 98.0)
-		if absf(px - sp.x) < 8.0 and dz < 7.0:
+		if sign_sightline_blocked(Vector2(px, pz), sp):
 			return true
 	return false
+
+static func sign_sightline_blocked(point: Vector2, sign_position: Vector2) -> bool:
+	var ahead := fposmod(point.y - sign_position.y + 98.0, 196.0) - 98.0
+	return absf(point.x - sign_position.x) < 9.0 and ahead > -12.0 and ahead < 32.0
 
 
 func _make_sign(px: float, pos: Vector3, visible_now: bool) -> Node3D:
 	var item := Gfx.scenery_item(rng, "sign")
+	# Turn each face slightly toward approaching traffic, symmetrically on both verges.
+	item.rotation.y = -signf(px) * 0.20
+	px = roadside_offset(item, px, ROAD_HALF)
 	item.set_meta("bx", px)
 	item.set_meta("sign", true)
 	Gfx.apply_ring_fade(item)
-	item.position = pos
+	item.position = Vector3(px, pos.y, pos.z)
 	item.visible = visible_now
 	host.add_child(item)
 	return item
@@ -403,11 +436,11 @@ func _place_signs() -> void:
 	var side := -1.0 if rng.randf() < 0.5 else 1.0
 	for i in 2:
 		var pz: float = -(45.0 + float(i) * 100.0 + rng.randf_range(-10.0, 10.0))
-		var px: float = side * (ROAD_HALF + 8.4)   # die großen Schilder stehen weiter außen, sonst ragen sie in die Fahrbahn
+		var px: float = side * (ROAD_HALF + 8.4)   # die groÃŸen Schilder stehen weiter auÃŸen, sonst ragen sie in die Fahrbahn
 		scenery.append(_make_sign(px, Vector3(px, 0, fposmod(pz, 196.0) - 196.0), i == 0))
 		sign_spots.append(Vector2(px, pz))
 		side = -side
-	# Vorrat fertiger Schilder mit verschiedenen Sprüchen: beim Umlaufen wird nur getauscht, nichts neu gebaut
+	# Vorrat fertiger Schilder mit verschiedenen SprÃ¼chen: beim Umlaufen wird nur getauscht, nichts neu gebaut
 	# (das Erzeugen der Texte mitten im Spiel hat vorher kurze Ruckler verursacht).
 	for k in 8:
 		sign_pool.append(_make_sign(0.0, Vector3(0.0, 0.0, -50.0), false))
@@ -418,6 +451,8 @@ func _respawn_sign(i: int, old: Node3D) -> void:
 	var k := rng.randi() % sign_pool.size()
 	var n: Node3D = sign_pool[k]
 	var px: float = old.get_meta("bx")
+	n.rotation.y = -signf(px) * 0.20
+	px = roadside_offset(n, px, ROAD_HALF)
 	old.visible = false
 	sign_pool[k] = old
 	n.set_meta("bx", px)
@@ -429,8 +464,121 @@ func _respawn_sign(i: int, old: Node3D) -> void:
 func build_scenery() -> void:
 	_build_scenery_items()
 	for t in scenery:
-		if str(t.get_meta("kind", "")) != "slab":   # Waldkulissen verstecken sich im Nebel
+		var kind := str(t.get_meta("kind", ""))
+		if kind not in ["slab", "shaft", "fogbank", "foliage_batch"]:
+			var px := roadside_offset(t, float(t.get_meta("bx", t.position.x)), ROAD_HALF)
+			t.set_meta("bx", px)
+			t.position.x = px
+		if kind not in ["shaft", "fogbank", "foliage_batch"]:   # auch verschmolzene Wald-/Wüstenstücke weich im Nebel ausblenden
 			Gfx.apply_ring_fade(t)
+	_batch_distant_foliage()
+
+
+func _batch_distant_foliage() -> void:
+	if Gfx.biome not in [0, 2]:
+		return
+	var groups := {}
+	var kept: Array[Node3D] = []
+	for item in scenery:
+		var far: MeshInstance3D
+		for child in item.get_children():
+			if child is MeshInstance3D and child.visibility_range_begin > 0.0:
+				far = child
+				break
+		if far == null or far.mesh == null:
+			kept.append(item)
+			continue
+		var slot := clampi(floori((item.position.z + 196.0) / FOLIAGE_BATCH_DEPTH), 0, 12)
+		if not groups.has(slot):
+			groups[slot] = {
+				"items": [],
+				"meshes": [],
+				"materials": [],
+				"transforms": [],
+				"center_z": -196.0 + (float(slot) + 0.5) * FOLIAGE_BATCH_DEPTH,
+			}
+		groups[slot]["items"].append(item)
+		groups[slot]["meshes"].append(far.mesh)
+		groups[slot]["materials"].append(far.material_override)
+		groups[slot]["transforms"].append(far.transform)
+		item.remove_child(far)
+		far.free()
+		kept.append(item)
+	scenery = kept
+	for slot in groups:
+		var group: Dictionary = groups[slot]
+		var batch := MeshInstance3D.new()
+		batch.mesh = _make_foliage_batch_mesh(group)
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		batch.visibility_range_begin = Constants.PINE_LOD_DIST
+		batch.visibility_range_begin_margin = Constants.LOD_FADE
+		batch.visibility_range_end = Constants.RING_FADE_END
+		batch.visibility_range_end_margin = Constants.RING_FADE_LEN
+		batch.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		batch.position = _foliage_batch_position(float(group["center_z"]))
+		batch.set_meta("kind", "foliage_batch")
+		batch.set_meta("bx", 0.0)
+		host.add_child(batch)
+		scenery.append(batch)
+		group["node"] = batch
+		group["cycle"] = floori((host.distance - batch.position.z) / 196.0)
+		foliage_batches.append(group)
+
+
+func _foliage_batch_position(center_z: float) -> Vector3:
+	var d := -center_z
+	return Vector3(host.course.bend_at(d), host.course.rise_at(d) - 0.3, center_z)
+
+
+func _make_foliage_batch_mesh(group: Dictionary) -> ArrayMesh:
+	var parts: Array = []
+	var center_z: float = group["center_z"]
+	var center := _foliage_batch_position(center_z)
+	if group.has("node"):
+		var batch: MeshInstance3D = group["node"]
+		center = batch.position
+	for i in group["items"].size():
+		var item: Node3D = group["items"][i]
+		var d := -item.position.z
+		var item_origin := Vector3(
+			float(item.get_meta("bx")) + host.course.bend_at(d),
+			host.course.rise_at(d) - 0.3,
+			item.position.z
+		)
+		var tree_xf := Transform3D(item.basis, item_origin - center)
+		var xf: Transform3D = tree_xf * group["transforms"][i]
+		var part: Array = [group["meshes"][i], xf]
+		var override: Material = group["materials"][i]
+		if override != null:
+			part.append(override)
+		parts.append(part)
+	return Geometry._merge_meshes(parts)
+
+
+func _update_foliage_batches() -> void:
+	for group in foliage_batches:
+		var batch: MeshInstance3D = group["node"]
+		var batch_cycle := floori((host.distance - batch.position.z) / 196.0)
+		if batch_cycle == int(group["cycle"]):
+			continue
+		var all_in_cycle := true
+		for item in group["items"]:
+			var source: Node3D = item
+			if floori((host.distance - source.position.z) / 196.0) != batch_cycle:
+				all_in_cycle = false
+				break
+		if all_in_cycle:
+			batch.mesh = _make_foliage_batch_mesh(group)
+			group["cycle"] = batch_cycle
+
+
+## Keep a clear shoulder even when a crown, awning or boulder is wider than its root.
+static func roadside_offset(item: Node3D, desired: float, road_half: float) -> float:
+	if is_zero_approx(desired):
+		return desired
+	var bounds := Transform3D(item.basis, Vector3.ZERO) * Geometry.local_bounds(item)
+	var clearance := road_half + 2.0
+	return maxf(desired, clearance - bounds.position.x) if desired > 0.0 else minf(desired, -clearance - bounds.end.x)
 
 
 func _build_scenery_items() -> void:
@@ -448,7 +596,7 @@ func _build_scenery_items() -> void:
 	if Gfx.biome == 4:
 		_build_alpine_scenery()
 		return
-	# Bewuchs in Gruppen statt einzeln: Wäldchen, Mischgruppen, Felsen mit Büschen, dazwischen freie Wiese.
+	# Bewuchs in Gruppen statt einzeln: WÃ¤ldchen, Mischgruppen, Felsen mit BÃ¼schen, dazwischen freie Wiese.
 	for side in [-1.0, 1.0]:
 		var sd: float = side
 		var z := -rng.randf_range(2.0, 10.0)
@@ -510,10 +658,11 @@ func _build_scenery_items() -> void:
 				item.position = Vector3(px, 0, pz)
 				host.add_child(item)
 				scenery.append(item)
-			# Lichtstrahl durch die Bäume
+			# Lichtstrahl durch die BÃ¤ume
 			if not Gfx.night and not Gfx.rain and rng.randf() < 0.22:   # nachts keine Sonnenstrahlen
 				var sitem := Gfx.scenery_item(rng, "shaft")
 				var spx: float = sd * (ROAD_HALF + rng.randf_range(5.0, 15.0))
+				sitem.set_meta("kind", "shaft")
 				sitem.set_meta("bx", spx)
 				sitem.position = Vector3(spx, 0, fposmod(z + rng.randf_range(-4.0, 4.0), 196.0) - 196.0)
 				host.add_child(sitem)
@@ -528,6 +677,7 @@ func _build_scenery_items() -> void:
 					fitem.set_meta("kind", fk)
 					var fpx: float = fcx + rng.randf_range(-1.6, 1.6)
 					if absf(fpx) < ROAD_HALF + 3.2:
+						fitem.free()
 						continue
 					fitem.set_meta("bx", fpx)
 					fitem.position = Vector3(fpx, 0, fposmod(fcz + rng.randf_range(-1.8, 1.8), 196.0) - 196.0)
@@ -537,8 +687,8 @@ func _build_scenery_items() -> void:
 	_build_forest_backdrop()
 
 
-## Wald in der Tiefe: hinter dem Baumstreifen am Straßenrand steht Wald bis weit nach außen. Je Seite 8 Stücke
-## à 24,5 m (zusammen der Ring von 196 m), jedes ein einziges verschmolzenes Mesh aus groben Bäumen.
+## Wald in der Tiefe: hinter dem Baumstreifen am StraÃŸenrand steht Wald bis weit nach auÃŸen. Je Seite 8 StÃ¼cke
+## Ã  24,5 m (zusammen der Ring von 196 m), jedes ein einziges verschmolzenes Mesh aus groben BÃ¤umen.
 func _build_forest_backdrop() -> void:
 	var dens := clampf(Cfg.f("plant_density"), 0.3, 1.0)
 	for side in [-1.0, 1.0]:
@@ -555,8 +705,8 @@ func _build_forest_backdrop() -> void:
 			scenery.append(item)
 
 
-const WALL_BLK := 200.0    # Länge eines Talabschnitts der Alpen
-const WALL_RAMP := 60.0    # so lang läuft ein Hang am Ende des Abschnitts aus
+const WALL_BLK := 200.0    # LÃ¤nge eines Talabschnitts der Alpen
+const WALL_RAMP := 60.0    # so lang lÃ¤uft ein Hang am Ende des Abschnitts aus
 
 
 ## Hat der Talabschnitt blk an dieser Seite (-1/+1) einen Hang? Etwa 45 % beidseitig (Tal), je 20 % einseitig, 15 % offen.
@@ -573,21 +723,21 @@ func _wall_has(blk: int, side: float) -> bool:
 	return true
 
 
-const FEAT_PERIOD := 640.0   # alle 640 m ein Platz: Brücke, frei, Tunnel, frei
+const FEAT_PERIOD := Course.FEAT_PERIOD   # alle 640 m ein Platz: BrÃ¼cke, frei, Tunnel, frei
 const TUNNEL_LEN := 144.0
-const BRIDGE_LEN := 104.0
-const FEAT_RAMP := 40.0     # so lang blenden Hänge davor und danach ein oder aus
+const BRIDGE_LEN := Course.BRIDGE_LEN
+const FEAT_RAMP := 40.0     # so lang blenden HÃ¤nge davor und danach ein oder aus
 
 
-## Bauwerk-Zone an der Streckenposition s: x = Art (0 frei, 1 Tunnel, 2 Brücke), y = Anfang, z = Länge.
+## Bauwerk-Zone an der Streckenposition s: x = Art (0 frei, 1 Tunnel, 2 BrÃ¼cke), y = Anfang, z = LÃ¤nge.
 func feature_zone(s: float) -> Vector3:
 	if Gfx.biome != 4:
 		return Vector3.ZERO
 	var k := int(floorf(s / FEAT_PERIOD))
 	if k < 1:
 		return Vector3.ZERO
-	var a := float(k) * FEAT_PERIOD + 200.0
-	match (k - 1) % 4:   # feste Abfolge: Brücke, frei, Tunnel, frei
+	var a := float(k) * FEAT_PERIOD + Course.FEAT_OFFSET
+	match (k - 1) % 4:   # feste Abfolge: BrÃ¼cke, frei, Tunnel, frei
 		0:
 			return Vector3(2.0, a, BRIDGE_LEN)
 		2:
@@ -595,7 +745,14 @@ func feature_zone(s: float) -> Vector3:
 	return Vector3.ZERO
 
 
-## Art des Bauwerks genau an s (0 frei, 1 Tunnel, 2 Brücke).
+## HÃ¶henfaktor des Bergs Ã¼ber dem Tunnel an Position s (zone = feature_zone): an den Portalen 0,5 (knapp Ã¼ber der
+## Ã–ffnung, die Stirnwand bleibt niedrig), steigt sanft bis zur Tunnelmitte auf 1.
+func _mound_k(zone: Vector3, s: float) -> float:
+	var d := minf(s - zone.y, zone.y + zone.z - s)
+	return lerpf(0.5, 1.0, smoothstep(0.0, 1.0, clampf(d / 72.0, 0.0, 1.0)))
+
+
+## Art des Bauwerks genau an s (0 frei, 1 Tunnel, 2 BrÃ¼cke).
 func feature_at(s: float) -> int:
 	var z := feature_zone(s)
 	if z.x > 0.0 and s >= z.y and s < z.y + z.z:
@@ -603,7 +760,7 @@ func feature_at(s: float) -> int:
 	return 0
 
 
-## 0..1: Nähe zur Zone (1 in der Zone, läuft über FEAT_RAMP davor und danach aus) und die Art der Zone.
+## 0..1: NÃ¤he zur Zone (1 in der Zone, lÃ¤uft Ã¼ber FEAT_RAMP davor und danach aus) und die Art der Zone.
 func feature_ramp(s: float) -> Vector2:
 	var z := feature_zone(s)
 	if z.x == 0.0:
@@ -612,14 +769,14 @@ func feature_ramp(s: float) -> Vector2:
 	return Vector2(z.x, smoothstep(0.0, 1.0, t))
 
 
-## Ausprägung (0..1) des Hangs an Streckenposition s auf der Seite side. Zusammenhängende Abschnitte gehen ineinander über.
+## AusprÃ¤gung (0..1) des Hangs an Streckenposition s auf der Seite side. ZusammenhÃ¤ngende Abschnitte gehen ineinander Ã¼ber.
 func _alpine_k(s: float, side: float) -> float:
 	var k0 := _alpine_k_base(s, side)
 	var fr := feature_ramp(s)
 	if fr.x == 1.0:
-		return maxf(k0, fr.y)   # Tunnel: beidseitig Hang, damit der Erdhügel anschließt
+		return maxf(k0, fr.y)   # Tunnel: beidseitig Hang, damit der ErdhÃ¼gel anschlieÃŸt
 	if fr.x == 2.0:
-		return k0 * (1.0 - fr.y)   # Brücke: Schlucht, kein Hang
+		return k0 * (1.0 - fr.y)   # BrÃ¼cke: Schlucht, kein Hang
 	return k0
 
 
@@ -634,7 +791,7 @@ func _alpine_k_base(s: float, side: float) -> float:
 	return smoothstep(0.0, 1.0, k)
 
 
-## Stadt: alle CITY_X_PERIOD m eine Querstraße (die erste bei CITY_X_OFF). Abstand eines Weltpunkts zur nächsten.
+## Stadt: alle CITY_X_PERIOD m eine QuerstraÃŸe (die erste bei CITY_X_OFF). Abstand eines Weltpunkts zur nÃ¤chsten.
 const CITY_X_PERIOD := 300.0
 const CITY_X_OFF := 160.0
 
@@ -649,7 +806,33 @@ func _set_vis(n: Node3D, v: bool) -> void:
 		n.visible = v
 
 
+func _update_lake() -> void:
+	if lakes.is_empty(): return
+	var lake: Node3D = lakes[0]
+	var zone := feature_zone(host.distance + SEG_COUNT * SEG_LEN * 0.5)
+	var near_edge: float = host.distance - 32.0
+	var far_edge: float = host.distance + SEG_COUNT * SEG_LEN
+	lake.visible = zone.x == 2.0 and zone.y < far_edge and zone.y + zone.z > near_edge
+	if lake_shore != null: lake_shore.visible = lake.visible
+	if lake.visible:
+		var level: float = host.course.elevation(zone.y) - host.course.elevation(host.distance)
+		lake.position = Vector3(0, level - Gfx.LAKE_DEPTH, host.distance - zone.y - zone.z * 0.5)
+		if lake_shore != null and lake_shore_zone != zone.y:
+			var shaped := RoadVisuals.make_lake_shore(zone.z, host.course, zone.y)
+			lake_shore.mesh = shaped.mesh
+			shaped.free()
+			lake_shore_zone = zone.y
+		if lake_shore != null: lake_shore.position = lake.position + Vector3(0, Gfx.LAKE_DEPTH, 0)
+
 func scroll(dz: float) -> void:
+	_update_lake()
+	if Gfx.biome == 4 and not lakes.is_empty():
+		var env: Environment = host.get_world_3d().environment
+		if env != null:
+			Materials.update_lake_weather(env.fog_light_color, Gfx.rain, Cfg.f("render_scale"), host.distance)
+	if tunnel_fill != null:
+		tunnel_fill.visible = feature_at(host.distance) == 1 or feature_at(host.distance + 12) == 1
+		tunnel_fill.position = Vector3(host.course.bend_at(10), host.course.rise_at(10) + 4.5, -10)
 	var seg_span := SEG_COUNT * SEG_LEN
 	for i in segments.size():
 		var seg := segments[i]
@@ -673,19 +856,38 @@ func scroll(dz: float) -> void:
 			var fprev := feature_at(sc - SEG_LEN)
 			var fnext := feature_at(sc + SEG_LEN)
 			_set_vis(ft["tun"], fc == 1)
+			_set_vis(ft["mound"], fc == 1)
+			if fc == 1:   # Berg: zu den Portalen hin flacher, in der Mitte voll hoch
+				var mz := feature_zone(sc)
+				var mnode: GeometryInstance3D = ft["mound"]
+				mnode.set_instance_shader_parameter("k_far", _mound_k(mz, sc + SEG_LEN * 0.5))
+				mnode.set_instance_shader_parameter("k_near", _mound_k(mz, sc - SEG_LEN * 0.5))
+				if fprev != 1:   # Stirnseiten am Portal: HÃ¶he wie das BergstÃ¼ck dort
+					var cin: GeometryInstance3D = ft["pin_cap"]
+					cin.set_instance_shader_parameter("k_far", _mound_k(mz, sc - SEG_LEN * 0.5))
+					cin.set_instance_shader_parameter("k_near", _mound_k(mz, sc - SEG_LEN * 0.5))
+				if fnext != 1:
+					var cout: GeometryInstance3D = ft["pout_cap"]
+					cout.set_instance_shader_parameter("k_far", _mound_k(mz, sc + SEG_LEN * 0.5))
+					cout.set_instance_shader_parameter("k_near", _mound_k(mz, sc + SEG_LEN * 0.5))
 			_set_vis(ft["pin"], fc == 1 and fprev != 1)
 			_set_vis(ft["pout"], fc == 1 and fnext != 1)
 			_set_vis(ft["brg"], fc == 2)
-			_set_vis(ft["abut_far"], fc == 0 and fnext == 2)
-			_set_vis(ft["abut_near"], fc == 0 and fprev == 2)
-			gr.visible = fc != 2
+			if seg.has_meta("roadside"):
+				_set_vis(seg.get_meta("roadside"), fc == 0)
+			if gr.has_meta("centre"):   # Alpen: nur die Mitte der Wiese fÃ¤llt weg, auÃŸen bleibt sie; dazu die Ufer des Sees
+				# The basin supplies its own land; pitched grass strips must not intersect it.
+				gr.visible = lake_shore == null or not lake_shore.visible or absf(gr.position.z - lake_shore.position.z) >= BRIDGE_LEN * 0.5 + 58.0
+				_set_vis(gr.get_meta("centre"), fc != 2)
+			else:
+				gr.visible = fc != 2
 			if piers.has(i):
 				var pr: Node3D = piers[i]
 				pr.visible = fc == 2
 				if fc == 2:
 					pr.position = Vector3(bx, h - 1.0, seg.position.z)
 					pr.rotation.y = -atan(host.course.slope_at(d))
-		if seg.has_meta("xing"):   # Stadt: dieses Stück ist (oder ist nicht) eine Kreuzung
+		if seg.has_meta("xing"):   # Stadt: dieses StÃ¼ck ist (oder ist nicht) eine Kreuzung
 			var is_x: bool = city_x_dist(host.distance + d) < SEG_LEN * 0.5
 			_set_vis(seg.get_meta("xing"), is_x)
 			_set_vis(seg.get_meta("sidew"), not is_x)
@@ -712,34 +914,45 @@ func scroll(dz: float) -> void:
 			if t.has_meta("sign"):
 				_respawn_sign(si, t)
 				t = scenery[si]
+		var kind := str(t.get_meta("kind", ""))
+		var base_x := float(t.get_meta("bx"))
 		var td := -t.position.z
-		t.position.x = float(t.get_meta("bx")) + host.course.bend_at(td)
+		t.position.x = base_x + host.course.bend_at(td)
 		t.position.y = host.course.rise_at(td) - 0.3
-		if Gfx.biome == 3 and not t.has_meta("sign"):   # an der Querstraße Häuser, Laternen und Bäume weglassen
-			var cbx: float = t.get_meta("bx")
-			var gone: bool = absf(cbx) < ROAD_HALF + Gfx.CITY_X_REACH \
-					and city_x_dist(host.distance + td) < 8.5 + float(t.get_meta("hd", 0.0)) * 0.5
+		var world_s: float = host.distance + td
+		var scenery_cycle: int = floori(world_s / 196.0)
+		if Gfx.biome == 3 and not t.has_meta("sign"):   # an der QuerstraÃŸe HÃ¤user, Laternen und BÃ¤ume weglassen
+			if int(t.get_meta("city_x_cycle", -2147483648)) != scenery_cycle:
+				var gone: bool = absf(base_x) < ROAD_HALF + Gfx.CITY_X_REACH \
+						and city_x_dist(world_s) < 8.5 + float(t.get_meta("hd", 0.0)) * 0.5
+				t.set_meta("city_x_cycle", scenery_cycle)
+				t.set_meta("city_x_gone", gone)
+			var gone: bool = bool(t.get_meta("city_x_gone", false))
 			if gone != t.has_meta("xh"):
 				t.visible = not gone
 				if gone:
 					t.set_meta("xh", true)
 				else:
 					t.remove_meta("xh")
-		if Gfx.biome == 4:   # im Talhang: Bäume und Büsche wachsen am unteren Hang, alles andere verschwindet darin
-			var tbx := float(t.get_meta("bx"))
-			var kk := _alpine_k(host.distance + td, signf(tbx))
-			var vis := true
-			if kk > 0.01 and absf(tbx) > 9.9:
-				var hh := Gfx.hill_height(absf(tbx)) * kk
-				var kd := str(t.get_meta("kind", ""))
-				if kd in ["chalet", "cow", "cliff", "sign"] or hh > Gfx.HILL_TREE_LINE:
-					vis = false
-				else:
-					t.position.y += hh - 0.3
-			var zf := feature_zone(host.distance + td)
-			if zf.x > 0.0:
-				var st: float = host.distance + td
-				var pad := 30.0 if str(t.get_meta("kind", "")) == "fogbank" else 6.0   # Nebelbänke sind breit
-				if st > zf.y - pad and st < zf.y + zf.z + pad and (zf.x == 2.0 or absf(tbx) < 24.0):
-					vis = false   # Brückenschlucht: kein Boden; Tunnel: im Erdhügel
-			t.visible = vis
+		if Gfx.biome == 4:   # im Talhang: BÃ¤ume und BÃ¼sche wachsen am unteren Hang, alles andere verschwindet darin
+			if int(t.get_meta("alpine_cycle", -2147483648)) != scenery_cycle:
+				var kk := _alpine_k(world_s, signf(base_x))
+				var vis := true
+				var y_offset := 0.0
+				if kk > 0.01 and absf(base_x) > 9.9:
+					var hh := Gfx.hill_height(absf(base_x)) * kk
+					if kind in ["chalet", "cow", "cliff", "sign"] or hh > Gfx.HILL_TREE_LINE:
+						vis = false
+					else:
+						y_offset = hh - 0.3
+				var zf := feature_zone(world_s)
+				if zf.x > 0.0:
+					var pad := 30.0 if kind == "fogbank" else 6.0   # NebelbÃ¤nke sind breit
+					if world_s > zf.y - pad and world_s < zf.y + zf.z + pad and (zf.x == 2.0 or absf(base_x) < 24.0):
+						vis = false   # BrÃ¼ckenschlucht: kein Boden; Tunnel: im ErdhÃ¼gel
+				t.set_meta("alpine_cycle", scenery_cycle)
+				t.set_meta("alpine_y_offset", y_offset)
+				t.set_meta("alpine_visible", vis)
+			t.position.y += float(t.get_meta("alpine_y_offset", 0.0))
+			_set_vis(t, bool(t.get_meta("alpine_visible", true)))
+	_update_foliage_batches()

@@ -143,11 +143,11 @@ func test_alpine_valley_haze_sets_height_fog() -> void:
 	assert_gt(env.fog_height_density, 0.0, "Senken sind dichter als Kuppen")
 
 
-func test_fogbank_is_three_soft_flat_layers_sharing_one_material() -> void:
+func test_fogbank_is_two_subtle_flat_layers_sharing_one_material() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var fb: Node3D = Gfx.scenery_item(rng, "fogbank")
-	assert_eq(fb.get_child_count(), 3, "drei übereinanderliegende Schwaden")
+	assert_eq(fb.get_child_count(), 2, "two restrained ground-mist layers")
 	var mat: Material = (fb.get_child(0) as MeshInstance3D).material_override
 	for ch in fb.get_children():
 		var mi := ch as MeshInstance3D
@@ -156,5 +156,7 @@ func test_fogbank_is_three_soft_flat_layers_sharing_one_material() -> void:
 		assert_lt(mi.position.y, 4.0, "Nebel bleibt knapp über dem Boden")
 	var sm := mat as StandardMaterial3D
 	assert_true(sm.proximity_fade_enabled, "weiche Kante zum Boden")
+	assert_lte(sm.albedo_color.a, 0.2, "mist must not become a bright sheet")
+	assert_true(sm.albedo_texture.get_image().has_mipmaps())
 	assert_eq(sm.transparency, BaseMaterial3D.TRANSPARENCY_ALPHA)
 	fb.free()

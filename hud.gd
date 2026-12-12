@@ -1,7 +1,16 @@
 extends Control
-## Arcade-Anzeige: Punkte oben links, Herzen oben Mitte, Tempo-Anzeige unten rechts,
-## Powerups als leuchtende Balken unten links. Alles wird im Code gezeichnet.
+## Centered score, health at left, toolbar at right, speed and powers below.
+## Drawing uses the shared UI palette; toolbar buttons consume GUI input before driving.
 ## main.gd füllt jeden Frame die Felder und ruft queue_redraw() auf.
+
+const UI := preload("res://ui/style.gd")
+signal pause_requested
+signal settings_requested
+signal mute_requested
+var _actions: Array[Button] = []
+var event_text := ""
+var combo_text := ""
+var combo_fraction := 0.0
 
 var score := 0
 var best := 0
@@ -28,6 +37,7 @@ var _last_health := -1
 # Strecken-Modus
 var track := false
 var track_name := ""
+var gate_hint: Dictionary = {}
 var time_left := 0.0
 var progress := 0.0
 var marks := PackedFloat32Array()
@@ -42,6 +52,14 @@ var pop_v := 0.0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for entry in [["pause", "Pause", pause_requested], ["settings", "Einstellungen", settings_requested], ["sound", "Ton", mute_requested]]:
+		var button := UI.button("", entry[0])
+		button.tooltip_text = entry[1]
+		button.pressed.connect(func(): entry[2].emit())
+		add_child(button)
+		_actions.append(button)
+	resized.connect(_layout_actions)
+	call_deferred("_layout_actions")
 
 
 func _process(delta: float) -> void:
@@ -54,198 +72,161 @@ func _process(delta: float) -> void:
 	_hurt = maxf(0.0, _hurt - delta * 1.6)
 
 
-func _txt(text: String, pos: Vector2, size: int, col: Color, outline: int = 8, align: int = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
-	var f := ThemeDB.fallback_font
-	draw_string_outline(f, pos, text, align, width, size, outline, Color(0.05, 0.03, 0.10, 0.95))
-	draw_string(f, pos, text, align, width, size, col)
+static func layout_rects(view: Vector2, k: float) -> Dictionary:
+	var compact := view.x / k < 700.0
+	var m := 12.0 * k if compact else 20.0 * k
+	var score_w := minf(208.0 * k, view.x * 0.60)
+	var health_w := minf(140.0 * k, (view.x - 2 * m - 8 * k) * 0.5) if compact else 190.0 * k
+	var speed_w := minf(104.0 * k, view.x * 0.27) if compact else 148.0 * k
+	return {
+		"score": Rect2((view.x - score_w) * 0.5, m, score_w, 42.0 * k),
+		"health": Rect2(m, m + 50 * k if compact else m, health_w, 54.0 * k),
+		"actions": Rect2(view.x - m - 156.0 * k, m + 50.0 * k if compact else m, 156.0 * k, 48.0 * k),
+		"time": Rect2(m if compact else view.x - m - 208.0 * k, m + 112.0 * k if compact else m + 60.0 * k, health_w if compact else 208.0 * k, 76.0 * k),
+		"speed": Rect2(view.x - m - speed_w, view.y - m - (114.0 if compact else 158.0) * k, speed_w, (64.0 if compact else 106.0) * k),
+		"route": Rect2((view.x - minf(view.x - 2.0 * m, 550.0 * k)) * 0.5, view.y - m - 42.0 * k, minf(view.x - 2.0 * m, 550.0 * k), 42.0 * k),
+	}
 
 
-func _heart(c: Vector2, s: float, fill: Color, edge: Color) -> void:
-	var tri := PackedVector2Array([c + Vector2(-0.50, -0.04) * s, c + Vector2(0.50, -0.04) * s, c + Vector2(0.0, 0.56) * s])
-	var lobe := 0.29 * s
-	for k in 2:   # Umriss zuerst, etwas größer
-		var grow := 1.0 if k == 0 else 0.0
-		var col := edge if k == 0 else fill
-		var e := 0.07 * s * grow
-		draw_circle(c + Vector2(-0.24, -0.12) * s, lobe + e, col)
-		draw_circle(c + Vector2(0.24, -0.12) * s, lobe + e, col)
-		var t2 := PackedVector2Array([c + Vector2(-0.52, -0.02) * s + Vector2(-e, 0), c + Vector2(0.52, -0.02) * s + Vector2(e, 0), c + Vector2(0.0, 0.60) * s + Vector2(0, e * 1.6)])
-		if k == 1:
-			t2 = tri
-		draw_colored_polygon(t2, col)
+static func scoring_popup_rect(view: Vector2, k: float) -> Rect2:
+	var compact := view.x / k < 700.0
+	var width := minf(view.x - 24 * k, 420 * k)
+	return Rect2((view.x - width) * 0.5, maxf((216 if compact else 150) * k, view.y * 0.25), width, 36 * k)
+
+
+func _layout_actions() -> void:
+	var k := UI.scale_for_control(self)
+	var r: Rect2 = layout_rects(size, k)["actions"]
+	for i in _actions.size():
+		_actions[i].theme = UI.theme(k)
+		_actions[i].custom_minimum_size = Vector2(48, 48) * k
+		_actions[i].position = r.position + Vector2(float(i) * 54.0 * k, 0)
+		_actions[i].size = Vector2(48, 48) * k
+
+
+func set_actions_enabled(on: bool) -> void:
+	for button in _actions:
+		button.disabled = not on
+
+
+func _txt(value: String, pos: Vector2, fs: int, color: Color, _outline: int = 0, align: int = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
+	UI.text(self, value, pos, fs, color, width, align, fs >= 26)
 
 
 func _draw() -> void:
-	var vs := size
-	var k := clampf(vs.y / 720.0, 0.75, 2.2)
-	var m := 26.0 * k
-
-	# ---- Punkte (oben links)
-	_txt("SCORE", Vector2(m, m + 18.0 * k), int(22 * k), Color(1.0, 0.55, 0.25), int(7 * k))
-	var sc_col := Color(1.0, 0.92, 0.35)
-	if record_flash and int(_t * 5.0) % 2 == 0:
-		sc_col = Color(0.55, 1.0, 0.55)
-	_txt("%d" % int(round(_shown_score)), Vector2(m, m + 78.0 * k), int(64 * k), sc_col, int(12 * k))
-	_txt("BEST %d" % maxi(best, score), Vector2(m, m + 108.0 * k), int(22 * k), Color(0.65, 0.85, 1.0), int(7 * k))
-	if trick != "" and trick_a > 0.0:
-		var a := clampf(trick_a * 2.0, 0.0, 1.0)
-		_txt(trick, Vector2(m, m + 148.0 * k), int(30 * k), Color(1.0, 0.62, 0.15, a), int(9 * k))
-
-	# ---- Leben (oben Mitte): Herzen
-	var hs := 38.0 * k
-	var gap := hs * 1.18
-	var hx := vs.x * 0.5 - gap * (float(max_health) - 1.0) * 0.5
-	var hy := m + 16.0 * k
+	var k := UI.scale_for_control(self)
+	var compact := size.x / k < 700.0
+	var rects := layout_rects(size, k)
+	var r: Rect2 = rects["score"]
+	UI.panel(self, r)
+	UI.draw_icon(self, "star", Rect2(r.position + Vector2(10, 12) * k, Vector2(18, 18) * k), UI.ACCENT)
+	UI.text(self, str(int(round(_shown_score))), r.position + Vector2(36, 29) * k, int(22 * k), UI.TEAL if record_flash else UI.TEXT, r.size.x - 46 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
+	r = rects["health"]
+	UI.panel(self, r)
+	var hc := UI.DANGER if health <= 1 else UI.TEAL
+	UI.draw_icon(self, "health", Rect2(r.position + Vector2(12, 10) * k, Vector2(22, 22) * k), hc)
+	UI.text(self, "LEBEN", r.position + Vector2(42, 20) * k, int(11 * k), UI.MUTED)
+	UI.text(self, "%d / %d" % [health, max_health], r.position + Vector2(42, 37) * k, int(16 * k), UI.TEXT, r.size.x - 52 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
 	for i in max_health:
-		var c := Vector2(hx + gap * float(i), hy)
-		var full := i < health
-		var pulse := 1.0
-		if full and health <= 1:
-			pulse = 1.0 + 0.10 * sin(_t * 9.0)   # letztes Leben pocht
-		if full:
-			_heart(c, hs * pulse, Color(1.0, 0.2, 0.28), Color(0.25, 0.02, 0.08))
-			draw_circle(c + Vector2(-0.30, -0.22) * hs, 0.08 * hs, Color(1.0, 0.8, 0.85, 0.9))
-		else:
-			_heart(c, hs * 0.92, Color(0.14, 0.10, 0.16, 0.75), Color(0.45, 0.40, 0.50, 0.9))
-	if _hurt > 0.0:
-		var fl := Color(1.0, 0.1, 0.1, _hurt * 0.25)
-		draw_rect(Rect2(Vector2.ZERO, vs), fl)
-
-	# ---- Unverletzlich (unter den Herzen)
+		var w := (r.size.x - 24.0 * k) / float(maxi(max_health, 1))
+		draw_rect(Rect2(r.position + Vector2(12 * k + float(i) * w, 45 * k), Vector2(w - 3 * k, 3 * k)), hc if i < health else UI.EDGE)
+	# Status pills sit below the centered score, or below the right toolbar on phones.
+	r = rects["actions"] if compact else rects["score"]
+	var by := r.end.y + 8.0 * k
 	if safe_t > 0.0:
-		_safe_max = maxf(_safe_max, safe_t)
-		var bw := 300.0 * k
-		var bh := 18.0 * k
-		var bx := vs.x * 0.5 - bw * 0.5
-		var by := hy + hs * 0.95
-		var f := clampf(safe_t / _safe_max, 0.0, 1.0)
-		var blink := 1.0
-		if safe_t < 1.0:
-			blink = 0.55 + 0.45 * sin(_t * 18.0)   # läuft gleich ab: blinkt
-		draw_rect(Rect2(bx - 3, by - 3, bw + 6, bh + 6), Color(0.05, 0.03, 0.10, 0.85))
-		draw_rect(Rect2(bx, by, bw * f, bh), Color(0.35, 0.95, 1.0, blink))
-		draw_rect(Rect2(bx, by, bw * f, bh * 0.4), Color(1.0, 1.0, 1.0, 0.35 * blink))
-		_txt("UNVERLETZLICH  %.1f" % safe_t, Vector2(bx, by + bh + 22.0 * k), int(22 * k), Color(0.7, 1.0, 1.0, blink), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, bw)
-	else:
-		_safe_max = 1.0
+		UI.panel(self, Rect2(r.position.x, by, r.size.x, 30 * k))
+		UI.draw_icon(self, "shield", Rect2(r.position.x + 8 * k, by + 6 * k, 18 * k, 18 * k), UI.TEAL)
+		UI.text(self, "SICHER %.1f s" % safe_t, Vector2(r.position.x + 32 * k, by + 21 * k), int(12 * k), UI.TEAL)
+		by += 36.0 * k
+	if combo_text != "":
+		UI.panel(self, Rect2(r.position.x, by, r.size.x, 32 * k))
+		UI.text(self, combo_text, Vector2(r.position.x + 12 * k, by + 21 * k), int(14 * k), UI.ACCENT, r.size.x - 24 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
+		draw_rect(Rect2(r.position.x + 12 * k, by + 27 * k, (r.size.x - 24 * k) * combo_fraction, 2 * k), UI.ACCENT)
+	if _hurt > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(1.0, 0.12, 0.12, _hurt * 0.07))
 
-	# ---- Tempo (unten rechts): Bogen-Tacho
 	if not hide_speedo:
-		var r := 92.0 * k
-		var cc := Vector2(vs.x - m - r - 8.0 * k, vs.y - m - r * 0.78)
-		var a0 := deg_to_rad(135.0)
-		var a1 := deg_to_rad(405.0)
-		var fr := clampf(kmh / maxf(kmh_max, 1.0), 0.0, 1.0)
-		draw_arc(cc, r, a0, a1, 48, Color(0.05, 0.03, 0.10, 0.75), 20.0 * k, true)
-		var gcol := Color(0.35, 1.0, 0.45).lerp(Color(1.0, 0.85, 0.2), clampf(fr * 2.0, 0.0, 1.0)).lerp(Color(1.0, 0.25, 0.15), clampf(fr * 2.0 - 1.0, 0.0, 1.0))
-		if turbo_on:
-			gcol = Color(1.0, 0.55 + 0.25 * sin(_t * 30.0), 0.1)
-		if fr > 0.01:
-			draw_arc(cc, r, a0, a0 + (a1 - a0) * fr, 48, gcol, 14.0 * k, true)
-		for i in 11:   # Skalenstriche
-			var an := a0 + (a1 - a0) * float(i) / 10.0
-			var d := Vector2(cos(an), sin(an))
-			draw_line(cc + d * (r + 14.0 * k), cc + d * (r + (24.0 if i % 5 == 0 else 19.0) * k), Color(1, 1, 1, 0.55), 2.0 * k)
-		_txt("%d" % int(round(kmh)), cc + Vector2(-r, 14.0 * k), int(60 * k), Color(1, 1, 1), int(11 * k), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
-		_txt("KM/H", cc + Vector2(-r, 44.0 * k), int(20 * k), Color(0.65, 0.85, 1.0), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
-		if pedal != "":
-			_txt(pedal, cc + Vector2(-r * 1.6, -r - 30.0 * k), int(20 * k), Color(1.0, 0.9, 0.5), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, r * 3.2)
-
+		r = rects["speed"]
+		UI.panel(self, r)
+		UI.text(self, "TEMPO", r.position + Vector2(12 if compact else 14, 14 if compact else 22) * k, int((10 if compact else 12) * k), UI.MUTED)
+		UI.text(self, str(roundi(kmh)), r.position + Vector2(12 if compact else 14, 42 if compact else 67) * k, int((30 if compact else 44) * k), UI.ACCENT if turbo_on else UI.TEXT, r.size.x - 28 * k, HORIZONTAL_ALIGNMENT_RIGHT, true)
+		UI.text(self, "km/h", r.position + Vector2(14, 54 if compact else 87) * k, int((10 if compact else 13) * k), UI.MUTED, r.size.x - 28 * k, HORIZONTAL_ALIGNMENT_RIGHT)
+		draw_rect(Rect2(r.position + Vector2(14, 59 if compact else 95) * k, Vector2(r.size.x - 28 * k, 3 * k)), UI.EDGE)
+		draw_rect(Rect2(r.position + Vector2(14, 59 if compact else 95) * k, Vector2((r.size.x - 28 * k) * clampf(kmh / maxf(kmh_max, 1.0), 0, 1), 3 * k)), UI.ACCENT if turbo_on else UI.TEAL)
 	if track:
-		_draw_track(vs, k, m)
+		_draw_track(size, k, 12 * k)
 
-	# ---- Powerups (unten links): Balken mit Restzeit
-	var cw := 270.0 * k
-	var ch := 34.0 * k
-	var py := vs.y - m - 70.0 * k
-	var seen := {}
-	for p in powers:
-		var nm: String = p[0]
-		var tt: float = p[1]
-		var col: Color = p[2]
-		seen[nm] = true
-		_pw_max[nm] = maxf(float(_pw_max.get(nm, 0.0)), tt)
-		var fq := clampf(tt / maxf(float(_pw_max[nm]), 0.01), 0.0, 1.0)
-		var blink := 1.0
-		if tt < 2.0:
-			blink = 0.5 + 0.5 * sin(_t * 16.0)
-		var x := m
-		draw_rect(Rect2(x - 3, py - 3, cw + 6, ch + 6), Color(0.05, 0.03, 0.10, 0.85))
-		draw_rect(Rect2(x, py, cw, ch), col.darkened(0.65))
-		draw_rect(Rect2(x, py, cw * fq, ch), Color(col.r, col.g, col.b, blink))
-		draw_rect(Rect2(x, py, cw * fq, ch * 0.38), Color(1, 1, 1, 0.28 * blink))
-		_txt(nm, Vector2(x + 10.0 * k, py + ch - 8.0 * k), int(22 * k), Color.WHITE, int(7 * k))
-		_txt("%.1f" % tt, Vector2(x, py + ch - 8.0 * k), int(22 * k), Color.WHITE, int(7 * k), HORIZONTAL_ALIGNMENT_RIGHT, cw - 10.0 * k)
-		py -= ch + 12.0 * k
-	for nm in _pw_max.keys():
-		if not seen.has(nm):
-			_pw_max.erase(nm)
-
-
-## Zeit oben rechts, Fortschrittsleiste mit Checkpoint-Marken unten in der Mitte.
-func _draw_track(vs: Vector2, k: float, m: float) -> void:
-	var low := time_left < 10.0
-	var tc := Color(1.0, 0.95, 0.5)
-	if low:
-		tc = Color(1.0, 0.25, 0.2) if int(_t * 4.0) % 2 == 0 else Color(1.0, 0.7, 0.2)
-	var mins := int(time_left) / 60
-	var secs := fmod(time_left, 60.0)
-	_txt("ZEIT", Vector2(vs.x - m - 150.0 * k, m + 18.0 * k), int(22 * k), Color(0.65, 0.85, 1.0), int(7 * k), HORIZONTAL_ALIGNMENT_RIGHT, 150.0 * k)
-	_txt("%d:%04.1f" % [mins, secs], Vector2(vs.x - m - 260.0 * k, m + 78.0 * k), int(64 * k), tc, int(12 * k), HORIZONTAL_ALIGNMENT_RIGHT, 260.0 * k)
-	if pop_a > 0.0:
-		var a := clampf(pop_a, 0.0, 1.0)
-		var up := (2.0 - pop_a) * 18.0 * k
-		_txt("+%d s" % int(round(pop_v)), Vector2(vs.x - m - 260.0 * k, m + 118.0 * k - up), int(40 * k), Color(0.4, 1.0, 0.5, a), int(10 * k), HORIZONTAL_ALIGNMENT_RIGHT, 260.0 * k)
-
-	_draw_countdown(vs, k)
-	var bw := minf(vs.x * 0.34, 480.0 * k)
-	var bh := 16.0 * k
-	var bx := vs.x * 0.5 - bw * 0.5
-	var by := vs.y - m - 30.0 * k
-	if cockpit:
-		bh = 9.0 * k
-		by = 6.0 * k
-	draw_rect(Rect2(bx - 4, by - 4, bw + 8, bh + 8), Color(0.05, 0.03, 0.10, 0.85))
-	draw_rect(Rect2(bx, by, bw, bh), Color(0.16, 0.13, 0.26))
-	draw_rect(Rect2(bx, by, bw * progress, bh), Color(1.0, 0.8, 0.2))
-	draw_rect(Rect2(bx, by, bw * progress, bh * 0.4), Color(1, 1, 1, 0.3))
-	for i in marks.size():
-		var mx := bx + bw * marks[i]
-		var passed := i < marks_done
-		draw_rect(Rect2(mx - 2.0 * k, by - 7.0 * k, 4.0 * k, bh + 14.0 * k), Color(0.3, 1.0, 0.8) if passed else Color(0.9, 0.95, 1.0))
-	# Zielflagge
-	var fx := bx + bw
-	draw_rect(Rect2(fx + 6.0 * k, by - 10.0 * k, 4.0 * k, bh + 20.0 * k), Color(0.9, 0.9, 0.95))
-	for ry in 3:
-		for cx in 3:
-			var cc := Color(0.05, 0.05, 0.06) if (ry + cx) % 2 == 0 else Color(1, 1, 1)
-			draw_rect(Rect2(fx + 10.0 * k + 6.0 * k * float(cx), by - 10.0 * k + 6.0 * k * float(ry), 6.0 * k, 6.0 * k), cc)
-	# Wagenmarke
-	var px := bx + bw * progress
-	if cockpit:
-		draw_rect(Rect2(px - 3.0 * k, by - 4.0 * k, 6.0 * k, bh + 8.0 * k), Color(1.0, 0.3, 0.25))
-		_txt("ETAPPE %d/%d" % [sect, sect_n], Vector2(bx - 190.0 * k, by + bh + 2.0 * k), int(18 * k), Color(0.85, 0.92, 1.0), int(6 * k), HORIZONTAL_ALIGNMENT_RIGHT, 180.0 * k)
-		return
-	draw_colored_polygon(PackedVector2Array([Vector2(px, by - 4.0 * k), Vector2(px - 9.0 * k, by - 18.0 * k), Vector2(px + 9.0 * k, by - 18.0 * k)]), Color(1.0, 0.3, 0.25))
-	_txt("%s   ETAPPE %d/%d" % [track_name, sect, sect_n], Vector2(bx, by - 26.0 * k), int(20 * k), Color(0.85, 0.92, 1.0), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, bw)
-	# Schwierigkeit
-	var dn := clampi(int(ceil(diff * 4.0)), 1, 5)
-	var dx := bx + bw * 0.5 - 2.0 * 14.0 * k
-	for d in 5:
-		draw_circle(Vector2(dx + 14.0 * k * float(d), by + bh + 16.0 * k), 4.5 * k, Color(1.0, 0.45, 0.15) if d < dn else Color(0.25, 0.22, 0.35))
+	var y := size.y - 62.0 * k
+	var max_powers := 3 if compact else 5
+	for i in mini(powers.size(), max_powers):
+		var p: Array = powers[i]
+		var name: String = p[0]
+		var remaining: float = p[1]
+		_pw_max[name] = maxf(float(_pw_max.get(name, 0.0)), remaining)
+		var width := minf(220.0 * k, size.x * 0.42)
+		var pr := Rect2(12 * k, y - 40 * k, width, 34 * k)
+		UI.panel(self, pr)
+		var symbol := "shield" if name in ["SCHILD", "GEIST"] else ("clock" if name.contains("ZEIT") else "bolt")
+		UI.draw_icon(self, symbol, Rect2(pr.position + Vector2(8, 7) * k, Vector2(20, 20) * k), p[2])
+		UI.text(self, name, pr.position + Vector2(34, 21) * k, int(11 * k), UI.TEXT, width - 82 * k)
+		UI.text(self, "%.0fs" % remaining, pr.position + Vector2(0, 21) * k, int(12 * k), UI.MUTED, width - 10 * k, HORIZONTAL_ALIGNMENT_RIGHT)
+		draw_rect(Rect2(pr.position + Vector2(8, 30) * k, Vector2((width - 16 * k) * clampf(remaining / maxf(float(_pw_max[name]), 0.01), 0, 1), 2 * k)), p[2])
+		y -= 40 * k
+	if powers.size() > max_powers:
+		UI.text(self, "+%d Effekte" % (powers.size() - max_powers), Vector2(18 * k, y - 12 * k), int(12 * k), UI.TEXT)
+	if event_text != "" or (trick != "" and trick_a > 0.0):
+		var message := event_text if event_text != "" else trick
+		# Scoring feedback belongs in the middle, above the road's vanishing point.
+		var plus := message.rfind("+")
+		if plus > 0:
+			message = message.substr(plus) + " · " + message.left(plus).strip_edges()
+		var event := scoring_popup_rect(size, k)
+		if compact and cockpit and track:
+			event.position.y = maxf(event.position.y, 260 * k)
+		var w := event.size.x
+		UI.panel(self, event)
+		UI.text(self, message, event.position + Vector2(10, 25) * k, int(17 * k), UI.ACCENT, w - 20 * k, HORIZONTAL_ALIGNMENT_CENTER, true)
 
 
-## Letzte 10 Sekunden: riesige Zahl in der Bildmitte, pocht bei jedem Sekundenwechsel.
-func _draw_countdown(vs: Vector2, k: float) -> void:
+static func track_route_rect(view: Vector2, k: float, cockpit_view: bool) -> Rect2:
+	var rect: Rect2 = layout_rects(view, k)["route"]
+	if cockpit_view:
+		if view.x / k < 700:
+			rect.size.y = 30 * k
+			rect.position.y = view.y - 12 * k - rect.size.y
+		else:
+			rect.position.y = 120 * k
+	return rect
+
+func _draw_track(view: Vector2, k: float, _margin: float) -> void:
+	var rects := layout_rects(view, k)
+	var r: Rect2 = rects["time"]
+	UI.panel(self, r)
+	UI.draw_icon(self, "clock", Rect2(r.position + Vector2(12, 12) * k, Vector2(18, 18) * k), UI.DANGER if time_left < 10 else UI.MUTED)
+	UI.text(self, "+%ds ZEIT" % roundi(pop_v) if pop_a > 0.0 else "RESTZEIT", r.position + Vector2(38, 25) * k, int(11 * k), UI.TEAL if pop_a > 0.0 else UI.MUTED, r.size.x - 50 * k)
+	var fs := 28 if view.x / k < 700 else 34
+	UI.text(self, "%d:%04.1f" % [int(time_left) / 60, fmod(maxf(time_left, 0.0), 60.0)], r.position + Vector2(12, 60) * k, int(fs * k), UI.DANGER if time_left < 10 else UI.TEXT, r.size.x - 24 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
+	r = track_route_rect(view, k, cockpit)
+	var slim := r.size.y < 40 * k
+	var hint_color := UI.ACCENT if gate_hint.is_empty() or gate_hint.get("finish", false) else UI.TEAL
+	var caption := "%s · %d/%d" % [track_name, sect, sect_n]
+	if not gate_hint.is_empty():
+		# Ten-metre increments stay readable instead of flickering at motorway speed.
+		caption = "%s · %dm" % [gate_hint["text"], ceili(maxf(gate_hint["distance"], 0) / 10.0) * 10]
+	UI.panel(self, r)
+	UI.draw_icon(self, "clock" if not gate_hint.is_empty() and not gate_hint.get("finish", false) else "flag", Rect2(r.position + Vector2(10, 5 if slim else 9) * k, Vector2(18 if slim else 20, 18 if slim else 20) * k), hint_color)
+	UI.text(self, caption, r.position + Vector2(38, 19 if slim else 22) * k, int(12 * k), UI.TEXT, r.size.x - 52 * k, HORIZONTAL_ALIGNMENT_LEFT, not gate_hint.is_empty())
+	var bar := Rect2(r.position + Vector2(38, 24 if slim else 30) * k, Vector2(r.size.x - 52 * k, (2 if slim else 3) * k))
+	draw_rect(bar, UI.EDGE)
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * progress, bar.size.y)), UI.TEAL)
+	for mark in marks:
+		draw_circle(bar.position + Vector2(bar.size.x * mark, 1.5 * k), 3 * k, UI.MUTED)
+	_draw_countdown(view, k)
+
+
+func _draw_countdown(view: Vector2, k: float) -> void:
 	if time_left <= 0.0 or time_left > 10.0:
 		return
-	var n := int(ceil(time_left))
-	var frac := time_left - floorf(time_left)          # 0.99 direkt nach dem Wechsel, fällt auf 0
-	var base := 230.0 * k
-	var sz := int(base * (1.0 + 0.40 * pow(frac, 6.0)))
-	var col := Color(1.0, 0.25, 0.2) if n > 3 else Color(1.0, 0.12, 0.1)
-	col.a = 0.55 + 0.45 * smoothstep(0.0, 0.5, frac) if n > 3 else 0.95
-	var w := 420.0 * k
-	var cy := vs.y * 0.36 + float(sz) * 0.36
-	_txt("%d" % n, Vector2(vs.x * 0.5 - w * 0.5, cy), sz, col, int(26.0 * k), HORIZONTAL_ALIGNMENT_CENTER, w)
-	_txt("ZEIT!" if n > 3 else "ZEIT!!!", Vector2(vs.x * 0.5 - w * 0.5, cy + 52.0 * k), int(40 * k), Color(1.0, 0.9, 0.5, 0.95), int(10 * k), HORIZONTAL_ALIGNMENT_CENTER, w)
+	# Keep urgency inside the timer card instead of covering other HUD fields on phones.
+	var r: Rect2 = layout_rects(view, k)["time"]
+	draw_rect(Rect2(r.position + Vector2(12 * k, r.size.y - 5 * k), Vector2(r.size.x - 24 * k, 2 * k)), UI.DANGER)

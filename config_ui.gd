@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Zwei Seiten mit je eigenen Presets: "Spiel" (Fahren, Strecke, Sprünge, Gegner, Ton) und "Qualität".
 ## »Übernehmen & Neustart« speichert alles und startet die Runde neu, Esc/Abbrechen verwirft die Änderungen.
 
+const UI := preload("res://ui/style.gd")
 const Cfg := preload("res://cfg.gd")
 
 signal apply_requested
@@ -10,6 +11,10 @@ signal closed
 
 const PAGES := {"game": "Spiel", "quality": "Qualität"}
 
+var _surface: Control
+var _k := 1.0
+var _compact := false
+var _resize_queued := false
 var page := "game"
 var edits := {"game": {}, "quality": {}}     # bearbeitete Werte je Seite (gehen beim Seitenwechsel nicht verloren)
 var names := {"game": "", "quality": ""}      # zuletzt geladenes Preset je Seite
@@ -25,6 +30,7 @@ var delete_btn: Button
 func _ready() -> void:
 	layer = 100
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Cfg._ensure()
 	for p in PAGES:
 		edits[p] = Cfg.values[p].duplicate()
 		names[p] = Cfg.active[p]
@@ -33,130 +39,140 @@ func _ready() -> void:
 
 
 # ---------------------------------------------------------------- Aufbau
-func _lbl(text: String, size: int = 18, color: Color = Color(0.92, 0.93, 0.95)) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	return l
+func _lbl(text: String, font_size: int = 18, color: Color = UI.TEXT) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_override("font", UI.font())
+	label.add_theme_font_size_override("font_size", int(font_size * _k))
+	label.add_theme_color_override("font_color", color)
+	return label
 
 
-func _btn(text: String, size: int = 18) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.add_theme_font_size_override("font_size", size)
-	b.focus_mode = Control.FOCUS_NONE
-	return b
+func _btn(text: String, font_size: int = 18, symbol := "check") -> Button:
+	var button := UI.button(text, symbol, _k)
+	button.add_theme_font_size_override("font_size", int(font_size * _k))
+	return button
 
 
 func _build() -> void:
+	_surface = Control.new()
+	add_child(_surface)
+	_surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_k = UI.scale_for_control(_surface)
+	_compact = _surface.size.x / _k < 900
+	_surface.theme = UI.theme(_k)
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.82)
+	dim.color = Color(0.015, 0.025, 0.035, 0.90)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-
+	_surface.add_child(dim)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 30)
-	add_child(margin)
-
+		margin.add_theme_constant_override("margin_" + side, int((12 if _compact else 24) * _k))
+	_surface.add_child(margin)
 	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.07, 0.08, 0.10, 0.98)
-	sb.set_corner_radius_all(6)
-	sb.border_color = Color(0.85, 0.22, 0.12, 0.95)
-	sb.set_border_width_all(2)
-	sb.set_content_margin_all(18)
-	panel.add_theme_stylebox_override("panel", sb)
+	panel.add_theme_stylebox_override("panel", UI.box(UI.PANEL, false, 12 * _k))
 	margin.add_child(panel)
-
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 12)
+	root.add_theme_constant_override("separation", int(10 * _k))
 	panel.add_child(root)
-
-	# Kopfzeile: Titel, Seiten, Schließen
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 10)
-	head.add_child(_lbl("EINSTELLUNGEN", 28, Color(1.0, 0.78, 0.30)))
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(sp)
-	var grp := ButtonGroup.new()
-	for p in PAGES:
-		var tb := _btn(PAGES[p], 20)
-		tb.toggle_mode = true
-		tb.button_group = grp
-		tb.custom_minimum_size = Vector2(130, 0)
-		tb.pressed.connect(_switch_page.bind(p))
-		head.add_child(tb)
-		tab_btns[p] = tb
-	var sp2 := Control.new()
-	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(sp2)
-	var x := _btn("✕", 20)
-	x.pressed.connect(_close)
-	head.add_child(x)
+	var title := _lbl("Einstellungen", 23, UI.TEXT)
+	title.add_theme_font_override("font", UI.font(true))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var close := _btn("", 18, "close")
+	close.tooltip_text = "Schließen und Änderungen verwerfen"
+	close.pressed.connect(_close)
+	head.add_child(close)
 	root.add_child(head)
-
-	# Preset-Leiste
-	var pr := HBoxContainer.new()
-	pr.add_theme_constant_override("separation", 8)
-	pr.add_child(_lbl("Preset:", 18))
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", int(8 * _k))
+	var group := ButtonGroup.new()
+	tab_btns.clear()
+	for p in PAGES:
+		var tab := _btn(PAGES[p], 18, "route" if p == "game" else "sun")
+		tab.toggle_mode = true
+		tab.button_group = group
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(_switch_page.bind(p))
+		tabs.add_child(tab)
+		tab_btns[p] = tab
+	root.add_child(tabs)
+	var presets_box := VBoxContainer.new()
+	presets_box.visible = not _compact
+	var preset_toggle := _btn("Presets verwalten", 16, "star")
+	preset_toggle.toggle_mode = true
+	preset_toggle.button_pressed = not _compact
+	preset_toggle.toggled.connect(func(on): presets_box.visible = on)
+	root.add_child(preset_toggle)
+	root.add_child(presets_box)
+	var preset_flow := HFlowContainer.new()
+	preset_flow.add_theme_constant_override("h_separation", int(8 * _k))
+	preset_flow.add_theme_constant_override("v_separation", int(8 * _k))
+	presets_box.add_child(preset_flow)
 	preset_opt = OptionButton.new()
-	preset_opt.custom_minimum_size = Vector2(220, 0)
-	preset_opt.add_theme_font_size_override("font_size", 18)
-	preset_opt.focus_mode = Control.FOCUS_NONE
-	pr.add_child(preset_opt)
-	var load_b := _btn("Laden")
-	load_b.pressed.connect(_on_load)
-	pr.add_child(load_b)
-	delete_btn = _btn("Löschen")
+	preset_opt.custom_minimum_size = Vector2(160 if _compact else 200, 48) * _k
+	preset_opt.tooltip_text = "Preset auswählen"
+	preset_flow.add_child(preset_opt)
+	var load_button := _btn("Laden", 16, "check")
+	load_button.pressed.connect(_on_load)
+	preset_flow.add_child(load_button)
+	delete_btn = _btn("Löschen", 16, "close")
 	delete_btn.pressed.connect(_on_delete)
-	pr.add_child(delete_btn)
-	var sp3 := Control.new()
-	sp3.custom_minimum_size = Vector2(18, 0)
-	pr.add_child(sp3)
-	pr.add_child(_lbl("Speichern als:", 18))
+	preset_flow.add_child(delete_btn)
 	name_edit = LineEdit.new()
-	name_edit.placeholder_text = "Name des Presets"
-	name_edit.custom_minimum_size = Vector2(220, 0)
-	name_edit.add_theme_font_size_override("font_size", 18)
-	pr.add_child(name_edit)
-	var save_b := _btn("Speichern")
-	save_b.pressed.connect(_on_save)
-	pr.add_child(save_b)
-	var sp4 := Control.new()
-	sp4.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pr.add_child(sp4)
-	var reset_b := _btn("Alles auf Standard")
-	reset_b.pressed.connect(_on_reset_all)
-	pr.add_child(reset_b)
-	root.add_child(pr)
-
-	# Parameter (scrollbar)
+	name_edit.placeholder_text = "Neuer Presetname"
+	name_edit.custom_minimum_size = Vector2(160 if _compact else 200, 48) * _k
+	preset_flow.add_child(name_edit)
+	var save_button := _btn("Speichern", 16, "star")
+	save_button.pressed.connect(_on_save)
+	preset_flow.add_child(save_button)
+	var reset_button := _btn("Standardwerte", 16, "reset")
+	reset_button.pressed.connect(_on_reset_all)
+	preset_flow.add_child(reset_button)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	root.add_child(scroll)
 	content = VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 6)
+	content.add_theme_constant_override("separation", int(12 * _k))
 	scroll.add_child(content)
-
-	# Fußzeile
-	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 10)
-	status = _lbl("", 17, Color(0.70, 0.78, 0.86))
+	var foot: BoxContainer = VBoxContainer.new() if _compact else HBoxContainer.new()
+	foot.add_theme_constant_override("separation", int(8 * _k))
+	status = _lbl("", 13, UI.MUTED)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(status)
-	var ok := _btn("Übernehmen & Neustart", 20)
-	ok.pressed.connect(_on_apply)
-	foot.add_child(ok)
-	var cancel := _btn("Abbrechen", 20)
+	var apply := _btn("Übernehmen & Neustart", 17, "play")
+	apply.custom_minimum_size.y = 56 * _k
+	apply.pressed.connect(_on_apply)
+	foot.add_child(apply)
+	var cancel := _btn("Abbrechen", 17, "close")
 	cancel.pressed.connect(_close)
 	foot.add_child(cancel)
 	root.add_child(foot)
+	_surface.resized.connect(_queue_resize)
+
+
+func _queue_resize() -> void:
+	if not _resize_queued:
+		_resize_queued = true
+		call_deferred("_rebuild")
+
+
+func _rebuild() -> void:
+	if not is_inside_tree():
+		return
+	var preset_text := name_edit.text
+	var editing := name_edit.has_focus()
+	_surface.free()
+	_build()
+	_switch_page(page)
+	name_edit.text = preset_text
+	if editing: name_edit.call_deferred("grab_focus")
+	_resize_queued = false
 
 
 # ---------------------------------------------------------------- Seiten und Zeilen
@@ -168,73 +184,73 @@ func _switch_page(p: String) -> void:
 
 
 func _populate() -> void:
-	for c in content.get_children():
-		c.queue_free()
+	for child in content.get_children():
+		content.remove_child(child)
+		child.queue_free()
 	rows.clear()
 	var defs := Cfg.defaults(page)
 	var last_group := ""
-	var grid: GridContainer = null
-	for e in Cfg.table(page):
-		if e["g"] != last_group:
-			last_group = e["g"]
-			var hdr := _lbl(last_group.to_upper(), 20, Color(1.0, 0.78, 0.30))
-			var pad := MarginContainer.new()
-			pad.add_theme_constant_override("margin_top", 14)
-			pad.add_child(hdr)
-			content.add_child(pad)
-			content.add_child(HSeparator.new())
-			grid = GridContainer.new()
-			grid.columns = 5
-			grid.add_theme_constant_override("h_separation", 14)
-			grid.add_theme_constant_override("v_separation", 6)
-			grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			content.add_child(grid)
-		var k: String = e["k"]
-		var name_l := _lbl(e["t"], 18)
-		name_l.custom_minimum_size = Vector2(250, 0)
-		grid.add_child(name_l)
+	for entry in Cfg.table(page):
+		if entry["g"] != last_group:
+			last_group = entry["g"]
+			var heading := _lbl(last_group.to_upper(), 14, UI.ACCENT)
+			heading.add_theme_font_override("font", UI.font(true))
+			content.add_child(heading)
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UI.box(Color(0.06, 0.09, 0.12), false, 10 * _k))
+		content.add_child(card)
+		var row_box: BoxContainer = VBoxContainer.new() if _compact else HBoxContainer.new()
+		row_box.add_theme_constant_override("separation", int(10 * _k))
+		card.add_child(row_box)
+		var labels := VBoxContainer.new()
+		labels.custom_minimum_size.x = 0 if _compact else 260 * _k
+		labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var name_label := _lbl(entry["t"], 17)
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		labels.add_child(name_label)
+		var description := _lbl(entry.get("h", ""), 13, UI.MUTED)
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if description.text != "": labels.add_child(description)
+		else: description.free()
+		row_box.add_child(labels)
+		var controls := HBoxContainer.new()
+		controls.add_theme_constant_override("separation", int(8 * _k))
+		controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row_box.add_child(controls)
+		var key: String = entry["k"]
 		var row := {}
-		if e.get("bool", false):
-			var cb := CheckButton.new()
-			cb.button_pressed = float(edits[page][k]) >= 0.5
-			cb.focus_mode = Control.FOCUS_NONE
-			cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			cb.toggled.connect(_on_check.bind(k))
-			grid.add_child(cb)
-			row["check"] = cb
-			var vl := _lbl("", 17, Color(0.80, 0.88, 0.80))
-			vl.custom_minimum_size = Vector2(110, 0)
-			vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			grid.add_child(vl)
-			row["value"] = vl
+		if entry.get("bool", false):
+			var check := CheckButton.new()
+			check.custom_minimum_size = Vector2(72, 48) * _k
+			check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			check.button_pressed = float(edits[page][key]) >= 0.5
+			check.toggled.connect(_on_check.bind(key))
+			controls.add_child(check)
+			row["check"] = check
 		else:
-			var sl := HSlider.new()
-			sl.min_value = e["min"]
-			sl.max_value = e["max"]
-			sl.step = e["step"]
-			sl.value = float(edits[page][k])
-			sl.custom_minimum_size = Vector2(340, 26)
-			sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			sl.focus_mode = Control.FOCUS_NONE
-			sl.scrollable = false   # Mausrad / Touchpad-Wischen scrollt nur die Liste, verstellt keine Regler
-			sl.value_changed.connect(_on_slider.bind(k))
-			grid.add_child(sl)
-			row["slider"] = sl
-			var vl2 := _lbl("", 17, Color(0.80, 0.88, 0.80))
-			vl2.custom_minimum_size = Vector2(110, 0)
-			vl2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			grid.add_child(vl2)
-			row["value"] = vl2
-		var rb := _btn("↺", 17)
-		rb.tooltip_text = "auf Standard (%s)" % _fmt(e, float(defs[k]))
-		rb.pressed.connect(_on_reset_one.bind(k))
-		grid.add_child(rb)
-		var hint := _lbl(e.get("h", ""), 15, Color(0.58, 0.62, 0.68))
-		hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(hint)
-		rows[k] = row
-		_update_value_label(e, k)
+			var slider := HSlider.new()
+			slider.min_value = entry["min"]
+			slider.max_value = entry["max"]
+			slider.step = entry["step"]
+			slider.value = float(edits[page][key])
+			slider.custom_minimum_size = Vector2(80 if _compact else 180, 48) * _k
+			slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			slider.scrollable = false
+			slider.value_changed.connect(_on_slider.bind(key))
+			controls.add_child(slider)
+			row["slider"] = slider
+		var value := _lbl("", 15, UI.TEAL)
+		value.custom_minimum_size.x = 68 * _k
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		controls.add_child(value)
+		row["value"] = value
+		var reset := _btn("", 16, "reset")
+		reset.tooltip_text = "Standard: %s" % _fmt(entry, float(defs[key]))
+		reset.pressed.connect(_on_reset_one.bind(key))
+		controls.add_child(reset)
+		rows[key] = row
+		_update_value_label(entry, key)
 	_update_status()
 
 

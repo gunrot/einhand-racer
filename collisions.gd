@@ -21,6 +21,7 @@ func stomp(e: Traffic.Enemy, dx: float) -> void:
 	host.traffic.fling(e, dir)
 	host.kills += 1
 	host.award(250 if e.hunter else 150, "AUF DAS AUTO GESPRUNGEN!")
+	host.fx.collision(host.player.position + Vector3(0, 0.2, 0), Vector3.UP, 0.8)
 	host.flight.bounce(1.35, 11.0)
 	host.audio.play_sfx("crash", -4.0, host.rng.randf_range(1.2, 1.4))
 
@@ -33,6 +34,7 @@ func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
 		dir = 1.0 if host.rng.randf() < 0.5 else -1.0
 	host.traffic.fling(e, dir)
 
+	host.fx.collision(host.player.position + Vector3(-dir * 0.9, 0.5, 0), Vector3(-dir, 0.2, 1), 0.65 if is_side else 1.0, host.power.shield > 0.0)
 	if is_side:
 		host.kills += 1
 		host.award(25, "GERAMMT")
@@ -69,6 +71,8 @@ func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
 func hunter_contact(e: Traffic.Enemy, dx: float) -> void:
 	if host.power.ghost > 0.0 or host.finishing:
 		return
+	if host.power.invuln <= 0.0 or host.power.shield > 0.0 or host.power.turbo > 0.0:
+		host.fx.collision(host.player.position + Vector3(-signf(dx) * 0.9, 0.5, 0), Vector3(-signf(dx), 0.2, 0), 0.8, host.power.shield > 0.0)
 	var toward := signf(e.x - host.player.position.x)   # Richtung vom Spieler zum Jäger
 	if toward == 0.0:
 		toward = e.side

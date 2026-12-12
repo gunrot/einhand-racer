@@ -48,6 +48,7 @@ const Course := preload("res://course.gd")
 const Combo := preload("res://combo.gd")
 const Flight := preload("res://flight.gd")
 const Steering := preload("res://steering.gd")
+const PointerInput := preload("res://pointer_input.gd")
 const Powerups := preload("res://powerups.gd")
 const Ramps := preload("res://ramps.gd")
 const Records := preload("res://records.gd")
@@ -140,9 +141,16 @@ var power: Powerups   # Powerups: Turbo, Schild, Doppelpunkte, Magnet, Zeitlupe,
 
 var flight: Flight       # Flight: Höhe, Salto-Drehung und Landung
 
-var pointer_down := false
-var pointer_x := 0.0
-var pointer_y := 0.0
+var pointer := PointerInput.new()
+var pointer_down: bool:
+	get:
+		return pointer.down
+var pointer_x: float:
+	get:
+		return pointer.position.x
+var pointer_y: float:
+	get:
+		return pointer.position.y
 var throttle := 0.0     # +1 Gas, -1 Bremse, 0 Ausrollen
 
 
@@ -225,7 +233,7 @@ func _apply_quality() -> void:
 	vp.msaa_3d = Viewport.MSAA_4X if m >= 4 else (Viewport.MSAA_2X if m >= 2 else Viewport.MSAA_DISABLED)
 	var sc := Cfg.f("render_scale")
 	vp.scaling_3d_scale = sc
-	if sc < 0.999 and Cfg.b("fsr"):
+	if sc < 0.999 and Cfg.b("fsr") and RenderingServer.get_current_rendering_method() == "forward_plus":
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
 	else:
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
@@ -357,7 +365,7 @@ func open_config() -> void:
 	add_child(cfg_ui)
 	cfg_ui.apply_requested.connect(_on_cfg_apply)
 	cfg_ui.closed.connect(close_config)
-	pointer_down = false
+	pointer.reset()
 	get_tree().paused = true
 
 
@@ -365,7 +373,7 @@ func close_config() -> void:
 	if cfg_ui != null:
 		cfg_ui.queue_free()
 		cfg_ui = null
-	pointer_down = false
+	pointer.reset()
 	get_tree().paused = false
 
 
@@ -377,7 +385,7 @@ func _on_cfg_apply() -> void:
 
 ## Rennen anhalten (Esc): Auswahl WEITER / NEUSTART / RENNEN ABBRECHEN.
 func open_pause() -> void:
-	pointer_down = false
+	pointer.reset()
 	get_tree().paused = true
 	hud.open_pause()
 
@@ -386,8 +394,10 @@ func open_pause() -> void:
 func _on_over_choice(id: String) -> void:
 	hud.over_ui.close()
 	get_tree().paused = false
-	pointer_down = false
+	pointer.reset()
 	match id:
+		"settings":
+			open_config()
 		"resume":
 			return
 		"again":
@@ -449,22 +459,21 @@ func _input(event: InputEvent) -> void:
 		show_banner("COCKPIT" if Gfx.cockpit else "AUSSENKAMERA")
 	if ke != null and ke.pressed and not ke.echo and ke.keycode == KEY_F3:
 		hud.toggle_fps()
-	var mb := event as InputEventMouseButton
-	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
-		pointer_down = mb.pressed
-		pointer_x = mb.position.x
-		pointer_y = mb.position.y
+
+
+## Erst nach der GUI: Menü- und Einstellungs-Tipps dürfen das Auto nicht steuern.
+func _unhandled_input(event: InputEvent) -> void:
+	if in_menu or not warm_done or game_over or boom_t >= 0.0 or cfg_ui != null or get_tree().paused:
+		pointer.reset()
 		return
-	var mm := event as InputEventMouseMotion
-	if mm != null and pointer_down:
-		pointer_x = mm.position.x
-		pointer_y = mm.position.y
+	if pointer.handle(event):
+		get_viewport().set_input_as_handled()
 
 
 func _notification(what: int) -> void:
-	# Verliert das Fenster den Fokus, geht das Loslassen der Maustaste verloren.
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-		pointer_down = false
+	# Bei Fokusverlust oder App-Unterbrechung kann das Loslassen verloren gehen.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		pointer.reset()
 
 
 ## Lenkeingang -1..1 aus Tasten, Gamepad-Stick und Steuerkreuz.
@@ -486,9 +495,7 @@ func read_steer_dir() -> float:
 
 
 func update_steering(delta: float) -> void:
-	var pointer_norm := NAN   # Maus/Finger: gewünschte Seitenposition -1..1
-	if pointer_down:
-		pointer_norm = pointer_x / get_viewport().get_visible_rect().size.x * 2.0 - 1.0
+	var pointer_norm := pointer.steering(get_viewport().get_visible_rect())
 	steer.step(delta, read_steer_dir(), cur_speed, player.position.x, flight.airborne, course.curvature(distance), pointer_norm)
 	if steer.speed_drag > 0.0:
 		speed = maxf(MIN_SPEED, speed - steer.speed_drag)
@@ -513,6 +520,8 @@ var _cover: ColorRect
 
 
 func _begin_warmup(min_t: float, need: int) -> void:
+	pointer.reset()
+	hud.arcade_hud.set_actions_enabled(false)
 	_warm_min_t = min_t
 	_warm_need = need
 	warm_done = false
@@ -555,6 +564,7 @@ func _warmup_step(raw_delta: float) -> bool:
 		(f as CPUParticles3D).emitting = true
 	if (_warm_t > _warm_min_t and _warm_calm >= _warm_need) or _warm_t > 3.0:
 		warm_done = true
+		hud.arcade_hud.set_actions_enabled(true)
 		weather.update_dust(false, player.position, 0.0)
 		for f in flames:
 			(f as CPUParticles3D).emitting = false
@@ -567,7 +577,6 @@ func _warmup_step(raw_delta: float) -> bool:
 func _process(delta: float) -> void:
 	hud.update_fps(delta)
 	var raw_delta := delta
-	delta = minf(delta, 0.03)   # bei Rucklern nicht durch Gegner hindurchspringen
 	for c in clouds:
 		var cn: Node3D = c
 		cn.position.x += 2.0 * delta
@@ -588,6 +597,23 @@ func _process(delta: float) -> void:
 		over_t += delta
 		return
 
+	_advance_simulation(delta)
+
+
+## Die gesamte Bildzeit verarbeiten, ohne bei Rucklern durch Gegner zu springen.
+## Godot liefert skalierte Spielzeit: Pause und Zeitlupe behalten ihre Wirkung.
+func _advance_simulation(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	var steps := int(ceil(delta / 0.03))
+	var step_delta := delta / float(steps)
+	for i in steps:
+		_simulate_step(step_delta)
+		if game_over or boom_t >= 0.0:
+			break
+
+
+func _simulate_step(delta: float) -> void:
 	update_steering(delta)
 	update_powerups(delta)
 	if DebugTools.immortal:
@@ -617,9 +643,10 @@ func _process(delta: float) -> void:
 	update_speed(delta)
 	cur_speed = speed * (1.5 if power.turbo > 0.0 else 1.0)
 	distance += cur_speed * delta
-	weather.update_dust(flight.height < 0.25 and speed > 14.0 and not game_over, player.position, cur_speed)
+	var sheltered: bool = world.feature_at(distance) == 1
+	weather.update_dust(flight.height < 0.25 and speed > 14.0 and not game_over, player.position, cur_speed, sheltered)
 	if Gfx.rain:
-		weather.update_rain(delta, cur_speed)
+		weather.update_rain(delta, cur_speed, sheltered)
 	score = int(distance / 10.0) + bonus
 
 	course.update(distance)
@@ -659,8 +686,7 @@ func read_pedals() -> float:
 		t -= 1.0
 	t = clampf(t, -1.0, 1.0)
 	if t == 0.0 and pointer_down:
-		var h := get_viewport().get_visible_rect().size.y
-		t = -1.0 if pointer_y > h * 0.75 else 1.0
+		t = pointer.pedal(get_viewport().get_visible_rect())
 	if t == 0.0 and Cfg.b("auto_gas"):
 		t = 1.0   # automatisches Gas: nur Bremsen ist nötig
 	return t
@@ -692,7 +718,7 @@ func animate_cars(delta: float) -> void:
 		if not e.flung:
 			spin_wheels(e.node, e.speed * delta)
 	var tail: StandardMaterial3D = player.get_meta("tail_mat")
-	tail.emission_energy_multiplier = 5.0 if throttle < 0.0 else 1.6
+	tail.emission_energy_multiplier = 2.0 if throttle < 0.0 else 0.55
 	for f in flames:
 		(f as CPUParticles3D).emitting = power.turbo > 0.0 and not game_over
 
@@ -742,6 +768,8 @@ func end_game(forced := false) -> void:
 
 
 func explode() -> void:
+	pointer.reset()
+	hud.arcade_hud.set_actions_enabled(false)
 	boom_t = 0.0
 	power.slow = 0.0
 	Engine.time_scale = 1.0
@@ -770,6 +798,7 @@ func update_boom(delta: float) -> void:
 
 
 func show_game_over() -> void:
+	pointer.reset()
 	game_over = true
 	audio.silence_loops()   # Motor, Wind, Quietschen, Turbo aus: Audio-Update läuft nach dem Ende nicht mehr
 	over_t = 0.0

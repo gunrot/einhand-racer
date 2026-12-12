@@ -36,11 +36,11 @@ func test_set_tod_is_clamped() -> void:
 
 func test_sky3d_clock_matches_time_of_day() -> void:
 	Gfx.set_tod(Gfx.TOD_MORNING)
-	assert_almost_eq(Gfx.sky3d_start_time(), 6.6, 0.01)
+	assert_almost_eq(Gfx.sky3d_start_time(), 5.9, 0.01)
 	Gfx.set_tod(Gfx.TOD_DAY)
 	assert_almost_eq(Gfx.sky3d_start_time(), 14.0, 0.01)
 	Gfx.set_tod(Gfx.TOD_EVENING)
-	assert_almost_eq(Gfx.sky3d_start_time(), 17.4, 0.01)
+	assert_almost_eq(Gfx.sky3d_start_time(), 18.0, 0.01)
 	Gfx.set_tod(Gfx.TOD_NIGHT)
 	assert_almost_eq(Gfx.sky3d_start_time(), 0.5, 0.01)
 

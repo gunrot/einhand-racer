@@ -83,6 +83,8 @@ func update(delta: float) -> void:
 	else:
 		_update_chase(delta)
 	cam.fov = lerpf(cam.fov, fov_target(host.speed, host.MIN_SPEED, host.MAX_SPEED, host.power.turbo > 0.0), 4.0 * delta)
+	if cockpit_on:
+		cockpit_node.update_view(cam.fov, host.get_viewport().get_visible_rect().size)
 
 
 func _update_chase(delta: float) -> void:
@@ -104,7 +106,7 @@ func _update_cockpit(dt: float) -> void:
 	if absf(_x - player.position.x) > 3.0:
 		_x = player.position.x
 	_x = lerpf(_x, player.position.x, 1.0 - exp(-4.5 * dt))
-	var eye := Vector3(_x, player.position.y + 1.42, 0.1)
+	var eye := Vector3(_x - Cockpit.DRIVER_OFFSET, player.position.y + 1.42, 0.1)
 	cam.position = eye
 	var dx: float = -sin(player.rotation.y) * 30.0 * 0.25 + course.bend_at(26.0) * 0.6
 	var dy: float = course.rise_at(26.0) * 0.6 - 0.2
@@ -115,4 +117,5 @@ func _update_cockpit(dt: float) -> void:
 	cam.rotation.x += _pitch
 	_roll = lerpf(_roll, player.rotation.z * 0.2, k)
 	cam.rotation.z = _roll
-	cockpit_node.update_state(host.cur_speed * 1.6, host.MAX_SPEED * 1.6, host.steer.yaw / maxf(host.MAX_YAW, 0.01), Gfx.night or Gfx.rain)
+	var dim: bool = Gfx.night or Gfx.rain or host.world.feature_at(host.distance) == 1
+	cockpit_node.update_state(host.cur_speed * 1.6, host.MAX_SPEED * 1.6, host.steer.yaw / maxf(host.MAX_YAW, 0.01), dim, host.throttle < 0, host.power.turbo > 0)

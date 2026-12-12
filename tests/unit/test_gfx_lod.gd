@@ -79,7 +79,7 @@ func test_far_pine_is_not_much_thinner_than_the_near_one() -> void:
 		near_tris += (near.surface_get_arrays(si)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
 	for si in far.get_surface_count():
 		far_tris += (far.surface_get_arrays(si)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
-	assert_gt(far_tris, near_tris * 0.5, "Fernversion hat mindestens halb so viele Dreiecke")
+	assert_gt(float(far_tris), near_tris * 0.5, "Fernversion hat mindestens halb so viele Dreiecke")
 
 
 func test_small_plants_have_a_view_limit() -> void:

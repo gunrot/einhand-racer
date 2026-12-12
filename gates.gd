@@ -22,15 +22,30 @@ func build() -> void:
 		return
 	var cps := Tracks.checkpoints(host.trk, host.trk_len)
 	for i in cps.size():
-		var n: Node3D = Gfx.build_gate(false, host.ROAD_HALF, "CHECKPOINT %d" % (i + 1))
+		var seconds := Tracks.checkpoint_bonus(float(host.trk["cp_bonus"]), Cfg.f("time_factor"), i + 1)
+		var caption := "ZEIT +%ds" % roundi(seconds)
+		var n: Node3D = Gfx.build_gate(false, host.ROAD_HALF, caption)
 		n.visible = false
 		host.add_child(n)
-		list.append({"s": cps[i], "kind": "cp", "node": n, "done": false})
+		list.append({"s": cps[i], "kind": "cp", "node": n, "done": false, "caption": caption})
 		host.cp_marks.append(cps[i] / host.trk_len)
 	var fin: Node3D = Gfx.build_gate(true, host.ROAD_HALF, "ZIEL")
 	fin.visible = false
 	host.add_child(fin)
-	list.append({"s": host.trk_len, "kind": "finish", "node": fin, "done": false})
+	list.append({"s": host.trk_len, "kind": "finish", "node": fin, "done": false, "caption": "ZIEL"})
+
+## Give fast approaches roughly three seconds of notice in the existing HUD strip.
+func upcoming_hint() -> Dictionary:
+	var reach := clampf(host.cur_speed * 3.0, 245.0, 450.0)
+	var nearest := INF
+	var hint := {}
+	for gate in list:
+		var d: float = float(gate["s"]) - host.distance
+		if gate["done"] or d < 0 or d > reach or d >= nearest: continue
+		nearest = d
+		var finish: bool = gate["kind"] == "finish"
+		hint = {"text": gate.get("caption", "ZIEL" if finish else "ZEIT"), "distance": d, "finish": finish}
+	return hint
 
 
 ## Bögen mit der Straße mitbewegen; Checkpoint und Ziel lösen beim Durchfahren aus.
@@ -61,6 +76,7 @@ func _checkpoint() -> void:
 	host.show_banner("CHECKPOINT %d   +%d s" % [host.cp_done, int(round(b))])
 	host.audio.play_sfx("salto", -2.0)
 	host.audio.play_sfx("repair", -4.0, 1.4)
+	host.fx.checkpoint(Vector3(host.course.bend_at(0.0), host.course.rise_at(0.0), 0), host.ROAD_HALF)
 
 
 func _finish() -> void:
@@ -68,8 +84,10 @@ func _finish() -> void:
 	host.finish_t = 0.0
 	host.show_banner("ZIEL!")
 	host.audio.play_sfx("salto", 0.0)
-	var cols := [Color(3.0, 1.0, 0.4, 1.0), Color(0.6, 2.0, 3.0, 1.0), Color(3.0, 3.0, 0.6, 1.0), Color(2.5, 0.6, 2.5, 1.0)]
-	for k in 7:   # Feuerwerk über dem Ziel
-		var p := Vector3(host.course.bend_at(45.0) + host.rng.randf_range(-14.0, 14.0), host.rng.randf_range(7.0, 15.0) + host.course.rise_at(45.0), -host.rng.randf_range(35.0, 70.0))
-		var c: Color = cols[k % 4]
-		host.fx.make_burst(p, 90, 1.7, Vector2(6.0, 16.0), 180.0, Vector3(0, -6.0, 0), Vector2(0.3, 0.7), c, Color(c.r, c.g, c.b, 0.0), true, true)
+	var cols := [Color("f2ce78"), Color("4edbc2")]
+	for k in 4:   # restrained finish celebration above the verges
+		var side := -1.0 if k % 2 == 0 else 1.0
+		var d: float = host.rng.randf_range(35.0, 65.0)
+		var p := Vector3(host.course.bend_at(d) + side * (host.ROAD_HALF + 6.0), host.rng.randf_range(9.0, 13.0) + host.course.rise_at(d), -d)
+		var c: Color = cols[k % 2]
+		host.fx.make_burst(p, 28, 0.9, Vector2(2.0, 5.0), 70.0, Vector3(0, -3.0, 0), Vector2(0.3, 0.6), c, Color(c, 0), true, true)

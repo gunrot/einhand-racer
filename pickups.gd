@@ -77,7 +77,7 @@ func bomb() -> void:
 		host.traffic.fling(e, dir)
 		n += 1
 		host.kills += 1
-		host.fx.bomb_blast(e.node.position + Vector3(0.0, 0.9, 0.0), 0.05 + 0.04 * float(n))
+		host.fx.bomb_blast(e.node.position + Vector3(0.0, 0.9, 0.0), 0.05 + 0.04 * float(n), e.node)
 	host.fx.bomb_wave()
 	host.audio.play_sfx("explosion", -2.0, 1.2)
 	host.award(30 * n, "BOMBE! %d AUTOS" % n if n > 0 else "BOMBE!")

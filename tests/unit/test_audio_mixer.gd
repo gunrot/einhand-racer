@@ -3,6 +3,26 @@ extends GutTest
 
 const AudioMixer := preload("res://audio_mixer.gd")
 
+func test_shutdown_releases_loop_and_effect_streams_and_is_repeatable() -> void:
+	var mixer := AudioMixer.new()
+	add_child_autofree(mixer)
+	for looping in [false, true]:
+		var stream := AudioStreamWAV.new()
+		stream.format = AudioStreamWAV.FORMAT_16_BITS
+		stream.mix_rate = 8000
+		stream.data = PackedByteArray([0, 0, 0, 0])
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD if looping else AudioStreamWAV.LOOP_DISABLED
+		stream.loop_end = 2
+		var player := AudioStreamPlayer.new()
+		player.stream = stream
+		mixer.add_child(player)
+		player.play()
+	mixer.shutdown()
+	mixer.shutdown()
+	for player in mixer.get_children():
+		assert_false(player.playing)
+		assert_null(player.stream, "shutdown drops the player-owned playback resource")
+
 
 func test_speed_norm_clamps_and_scales() -> void:
 	assert_eq(AudioMixer.speed_norm(10.0, 15.0, 105.0), 0.0)

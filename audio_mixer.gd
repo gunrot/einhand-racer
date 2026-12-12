@@ -22,6 +22,16 @@ var eng_db := 0.0
 var skid_vol := 0.0
 var turbo_vol := 0.0
 
+## Explicitly release both looping and pooled playback before leaving the tree.
+func shutdown() -> void:
+	for child in get_children():
+		if child is AudioStreamPlayer:
+			child.stop()
+			child.stream = null
+
+func _exit_tree() -> void:
+	shutdown()
+
 
 ## Normiertes Tempo 0..1 für Motor und Wind.
 static func speed_norm(cur_speed: float, min_speed: float, max_speed: float) -> float:

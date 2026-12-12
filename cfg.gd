@@ -144,16 +144,12 @@ static func is_builtin(page: String, name: String) -> bool:
 ## Werte eines Presets (fehlende Schlüssel werden mit Standardwerten aufgefüllt).
 static func preset_values(page: String, name: String) -> Dictionary:
 	_ensure()
-	var out := defaults(page)
 	var src: Dictionary = {}
 	if page == "quality" and QUALITY_BUILTIN.has(name):
 		src = QUALITY_BUILTIN[name]
 	elif presets[page].has(name):
 		src = presets[page][name]
-	for k in src:
-		if out.has(k):
-			out[k] = float(src[k])
-	return out
+	return _sanitize_values(page, src)
 
 
 static func f(key: String) -> float:
@@ -175,11 +171,7 @@ static func b(key: String) -> bool:
 ## Übernimmt die Werte eines Bereichs (aus dem Einstellungsfenster) und speichert alles.
 static func apply_page(page: String, vals: Dictionary, preset_name: String) -> void:
 	_ensure()
-	var v := defaults(page)
-	for k in vals:
-		if v.has(k):
-			v[k] = float(vals[k])
-	values[page] = v
+	values[page] = _sanitize_values(page, vals)
 	active[page] = preset_name
 	save()
 
@@ -188,7 +180,7 @@ static func save_preset(page: String, name: String, vals: Dictionary) -> void:
 	_ensure()
 	if is_builtin(page, name) or name.strip_edges() == "":
 		return
-	presets[page][name] = vals.duplicate()
+	presets[page][name] = _sanitize_values(page, vals)
 	save()
 
 
@@ -213,40 +205,75 @@ static func cycle_quality() -> String:
 	return nxt
 
 
-static func _ensure() -> void:
+## Nur endliche Zahlen übernehmen; Schalter dürfen zusätzlich JSON-Booleans sein.
+## Grenzen und Schrittweiten stammen aus derselben Tabelle wie die Einstellungen.
+static func _sanitize_values(page: String, raw: Variant, migrate := false) -> Dictionary:
+	var out := defaults(page)
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	for e in table(page):
+		var key: String = e["k"]
+		var value: Variant = raw.get(key)
+		var toggle: bool = e.get("bool", false)
+		if toggle and typeof(value) == TYPE_BOOL:
+			out[key] = 1.0 if value else 0.0
+			continue
+		if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+			continue
+		var number := float(value)
+		if not is_finite(number):
+			continue
+		if migrate and MIGRATE.has(key) and is_equal_approx(number, MIGRATE[key][0]):
+			number = MIGRATE[key][1]
+		if toggle:
+			out[key] = 1.0 if number >= 0.5 else 0.0
+		else:
+			var low: float = e["min"]
+			var high: float = e["max"]
+			var step: float = e["step"]
+			number = clampf(number, low, high)
+			out[key] = clampf(low + round((number - low) / step) * step, low, high)
+	if page == "game":
+		# Spawn-Intervalle dürfen auch einzeln gültig nicht verkehrt herum sein.
+		for prefix in ["hunter", "ramp", "goodie"]:
+			out[prefix + "_max"] = maxf(out[prefix + "_min"], out[prefix + "_max"])
+		out["base_speed"] = clampf(out["base_speed"], out["min_speed"], out["max_speed"])
+	return out
+
+
+static func _ensure(path: String = FILE) -> void:
 	if _loaded:
 		return
 	_loaded = true
 	values["game"] = defaults("game")
 	values["quality"] = defaults("quality")
-	if not FileAccess.file_exists(FILE):
+	presets = {"game": {}, "quality": {}}
+	active = {"game": GAME_DEFAULT_NAME, "quality": "Niedrig"}
+	if not FileAccess.file_exists(path):
 		return
-	var fa := FileAccess.open(FILE, FileAccess.READ)
+	var fa := FileAccess.open(path, FileAccess.READ)
 	if fa == null:
 		return
-	var parsed: Variant = JSON.parse_string(fa.get_as_text())
+	var json := JSON.new()
+	if json.parse(fa.get_as_text()) != OK:
+		return   # beschädigte Datei: Standards behalten, keinen Engine-Fehler auslösen
+	var parsed: Variant = json.data
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	var data: Dictionary = parsed
 	for page in ["game", "quality"]:
-		var pd: Dictionary = data.get(page, {})
-		var base := defaults(page)
-		var stored: Dictionary = pd.get("values", {})
-		for k in stored:
-			if base.has(k):
-				base[k] = float(stored[k])
-				if MIGRATE.has(k) and is_equal_approx(base[k], MIGRATE[k][0]):
-					base[k] = MIGRATE[k][1]
-		values[page] = base
-		active[page] = str(pd.get("active", active[page]))
-		var pr: Dictionary = pd.get("presets", {})
-		for n in pr:
-			if typeof(pr[n]) == TYPE_DICTIONARY and not is_builtin(page, str(n)):
-				var pv: Dictionary = pr[n]
-				for mk in MIGRATE:
-					if pv.has(mk) and is_equal_approx(float(pv[mk]), MIGRATE[mk][0]):
-						pv[mk] = MIGRATE[mk][1]
-				presets[page][str(n)] = pv
+		var pd: Variant = data.get(page)
+		if typeof(pd) != TYPE_DICTIONARY:
+			continue
+		values[page] = _sanitize_values(page, pd.get("values"), true)
+		var pr: Variant = pd.get("presets")
+		if typeof(pr) == TYPE_DICTIONARY:
+			for n in pr:
+				if typeof(n) == TYPE_STRING and not n.strip_edges().is_empty() and not is_builtin(page, n) and typeof(pr[n]) == TYPE_DICTIONARY:
+					presets[page][n] = _sanitize_values(page, pr[n], true)
+		var selected: Variant = pd.get("active")
+		if typeof(selected) == TYPE_STRING and (is_builtin(page, selected) or presets[page].has(selected)):
+			active[page] = selected
 
 
 static func save() -> void:

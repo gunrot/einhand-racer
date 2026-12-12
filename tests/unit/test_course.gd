@@ -103,3 +103,21 @@ func test_track_mode_uses_track_sections() -> void:
 	var expected_e := Tracks.height_val(track["sections"], starts, s) * course.hill_amp / 12.0
 	assert_almost_eq(course.curvature(s), expected_c, 0.0000001)
 	assert_almost_eq(course.elevation(s), expected_e, 0.0000001)
+
+
+func test_alps_bridge_is_level_and_profile_stays_smooth() -> void:
+	var track: Dictionary = Tracks.LIST[4]
+	course.set_track(track, Tracks.starts_of(track["sections"]))
+	course.biome = Course.ALPS
+	var a := Course.FEAT_PERIOD + Course.FEAT_OFFSET   # erste Brücke
+	var c := course.elevation(a)
+	for s in [a, a + 30.0, a + 70.0, a + Course.BRIDGE_LEN]:
+		assert_almost_eq(course.elevation(s), c, 0.0001, "Brücke waagerecht bei s=%d" % int(s))
+	var prev := course.elevation(a - Course.BRIDGE_RAMP - 50.0)
+	var s := a - Course.BRIDGE_RAMP - 49.0
+	while s < a + Course.BRIDGE_LEN + Course.BRIDGE_RAMP + 50.0:
+		var e := course.elevation(s)
+		assert_lt(absf(e - prev), 1.6, "kein Sprung im Höhenprofil bei s=%d" % int(s))
+		prev = e
+		s += 1.0
+	assert_almost_eq(course.elevation(a + Course.BRIDGE_LEN + Course.BRIDGE_RAMP + 5.0), course.raw_elevation(a + Course.BRIDGE_LEN + Course.BRIDGE_RAMP + 5.0), 0.0001, "danach wieder das ursprüngliche Profil")

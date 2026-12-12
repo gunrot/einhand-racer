@@ -12,6 +12,10 @@ const ALPS_RISE_TRACK := 4.5    # Alpenpass: Höhenprofil der Strecke wird so ge
 const ALPS_WAVE := 3.5          # dazu kurze Wellen (m): die Straße geht ständig rauf und runter
 const ALPS_WAVE_K := 0.021
 const ALPS_CURVE_TRACK := 1.8   # und die Kurven deutlich enger (S-Kurven im Wechsel alle 350 m)
+const FEAT_PERIOD := 640.0      # Alpen: alle 640 m ein Platz für ein Bauwerk (Brücke, frei, Tunnel, frei), Zonen beginnen bei k * 640 + 200
+const FEAT_OFFSET := 200.0
+const BRIDGE_LEN := 104.0       # Länge der Brücke
+const BRIDGE_RAMP := 150.0      # so lang läuft die Straße vor und hinter der Brücke in die Ebene aus bzw. wieder an
 
 var curve_amp := 0.0040   # Kurvenstärke (größer = engere Kurven)
 var hill_amp := 12.0      # Höhe der Hügel (größer = steilere Berge)
@@ -47,8 +51,28 @@ func curvature(s: float) -> float:
 	return curve_amp * (1.4 if biome == ALPS else 1.0) * ramp * (0.7 * sin(s * 0.012) + 0.3 * sin(s * 0.031 + 2.0) + 0.25 * sin(s * 0.057 + 0.7))
 
 
-## Höhenprofil der Strecke an der Streckenposition s (Hügel rauf und runter).
+## Höhenprofil der Strecke an der Streckenposition s (Hügel rauf und runter). In den Alpen liegt die Straße auf der
+## Brücke waagerecht (der See darunter braucht einen festen Wasserspiegel); der Anstieg wandert davor und dahinter.
 func elevation(s: float) -> float:
+	var e := raw_elevation(s)
+	if biome != ALPS:
+		return e
+	var j := maxi(int(floorf((s - (FEAT_PERIOD + FEAT_OFFSET)) / (4.0 * FEAT_PERIOD))), 0)
+	for jj in [j, j + 1]:
+		var a := float(1 + 4 * jj) * FEAT_PERIOD + FEAT_OFFSET   # Anfang der Brücke
+		var b := a + BRIDGE_LEN
+		if s > a - BRIDGE_RAMP and s < b + BRIDGE_RAMP:
+			var c := raw_elevation(a)
+			if s < a:
+				return lerpf(e, c, smoothstep(a - BRIDGE_RAMP, a, s))
+			if s <= b:
+				return c
+			return lerpf(c, e, smoothstep(b, b + BRIDGE_RAMP, s))
+	return e
+
+
+## Höhenprofil ohne Brückenebene.
+func raw_elevation(s: float) -> float:
 	if not trk.is_empty():
 		var th := Tracks.height_val(trk["sections"], trk_starts, s) * hill_amp / 12.0
 		if biome == ALPS:

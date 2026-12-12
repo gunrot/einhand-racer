@@ -1,109 +1,69 @@
 extends Control
-## Startanzeige im Arcade-Stil: LOS! poppt groß herein, darunter die Steuerung als Tastenkappen.
-## Alles wird in einem Zug gezeichnet und untereinander angeordnet, nichts kann sich überlappen.
-## main.gd setzt jeden Frame age (Sekunden seit Start), fade (0..1, am Ende ausblenden) und endless.
-
+## Prominent keyboard/touch onboarding with readable key cards.
+const UI := preload("res://ui/style.gd")
 var age := 0.0
 var fade := 1.0
 var endless := true
-var head_start := 0.0   # Vorsprung (s) für den Steuerhinweis: war er schon hinter dem schwarzen Bild zu sehen, steht er sofort voll da
-
-const OUTLINE := Color(0.25, 0.05, 0.02)
-const GOLD := Color(1.0, 0.86, 0.35)
-const WHITE := Color(1.0, 0.97, 0.85)
-
-
+var head_start := 0.0
+var touch_mode := OS.has_feature("mobile")
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	visible = false
-
-
+ set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ mouse_filter = Control.MOUSE_FILTER_IGNORE
+ visible = false
 func _process(_delta: float) -> void:
-	if visible:
-		queue_redraw()
+ if visible: queue_redraw()
+func _input(event: InputEvent) -> void:
+ if event is InputEventScreenTouch: touch_mode = true
+ elif event is InputEventKey and event.pressed: touch_mode = false
 
-
-func _w(text: String, fs: int) -> float:
-	return ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-
-
-func _txt(text: String, pos: Vector2, fs: int, col: Color, ol: int) -> void:
-	var f := ThemeDB.fallback_font
-	draw_string_outline(f, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ol, OUTLINE)
-	draw_string(f, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
-
-
-## Tastenkappe mit Beschriftung; liefert die Breite (ohne zu zeichnen, wenn draw_it falsch ist).
-func _cap(x: float, y: float, key: String, size: float, draw_it: bool) -> float:
-	var fs := int(size * 0.62)
-	var w := maxf(size, _w(key, fs) + size * 0.5)
-	if draw_it:
-		var r := Rect2(x, y - size * 0.78, w, size)
-		draw_rect(Rect2(r.position + Vector2(0, size * 0.10), r.size), Color(0.05, 0.02, 0.02, 0.9))
-		draw_rect(Rect2(r.position - Vector2(3, 3) * size / 50.0, r.size + Vector2(6, 6) * size / 50.0), OUTLINE)
-		draw_rect(r, Color(0.96, 0.93, 0.82))
-		draw_rect(Rect2(r.position + Vector2(size * 0.08, size * 0.08), r.size - Vector2(size * 0.16, size * 0.22)), Color(1.0, 0.99, 0.94))
-		var f := ThemeDB.fallback_font
-		draw_string(f, Vector2(x, y - size * 0.78 + size * 0.68), key, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color(0.2, 0.08, 0.04))
-	return w
-
-
-## Eine Reihe aus [Tasten..., Beschriftung]-Gruppen, mittig; liefert nichts, zeichnet nur.
-func _row(cy: float, groups: Array, cap_size: float, fs: int, col: Color, a: float) -> void:
-	var gap := cap_size * 0.55
-	var total := 0.0
-	for g in groups:
-		for kk in g[0]:
-			total += _cap(0, 0, kk, cap_size, false) + cap_size * 0.12
-		total += _w(g[1], fs) + cap_size * 0.25 + gap
-	total -= gap
-	var x := get_size().x * 0.5 - total * 0.5
-	for g in groups:
-		for kk in g[0]:
-			x += _cap(x, cy, kk, cap_size, true) + cap_size * 0.12
-		x += cap_size * 0.25
-		var c := Color(col.r, col.g, col.b, a)
-		_txt(g[1], Vector2(x, cy - cap_size * 0.08 + float(fs) * 0.0), fs, c, int(fs * 0.3))
-		x += _w(g[1], fs) + gap
-
-
+static func hint_rect(view: Vector2, k: float) -> Rect2:
+ var compact := view.x / k < 700.0
+ if compact:
+  var left := minf(140 * k, (view.x - 32 * k) * 0.5) + 20 * k
+  return Rect2(left, 122 * k, view.x - left - 12 * k, 80 * k)
+ var width := minf(view.x - 24 * k, 360 * k)
+ return Rect2(20 * k, 82 * k, width, 88 * k)
 func _draw() -> void:
-	if age < 0.0:
-		return
-	var vs := get_size()
-	var k := clampf(vs.y / 720.0, 0.7, 2.4)
-	var f := ThemeDB.fallback_font
+ if age < 0.0: return
+ var k := UI.scale_for_control(self)
+ var compact := size.x / k < 700.0
+ var alpha := fade * clampf((age + head_start - 0.5) / 0.4, 0, 1)
+ if age < 1.8 and not compact:
+  var w := minf(size.x - 24 * k, 220 * k)
+  var start := Rect2((size.x - w) * 0.5, size.y * (0.17 if compact else 0.10), w, 56 * k)
+  UI.panel(self, start)
+  UI.text(self, "LOS!", start.position + Vector2(12, 39) * k, int(32 * k), UI.ACCENT, w - 24 * k, HORIZONTAL_ALIGNMENT_CENTER, true)
+ if alpha <= 0.0: return
+ var r := hint_rect(size, k)
+ UI.panel(self, r, false, Color(0.025, 0.045, 0.06, 0.94 * alpha))
+ if compact:
+  _compact_hint(r, k, alpha)
+  return
+ UI.text(self, "EINHÄNDIG FAHREN", r.position + Vector2(12, 24) * k, int(18 * k), Color(UI.TEXT, alpha), r.size.x - 24 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
+ if touch_mode:
+  UI.text(self, "Ziehen: Lenken · Halten: Gas", r.position + Vector2(12, 51) * k, int(17 * k), Color(UI.ACCENT, alpha), r.size.x - 24 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
+ else:
+  for entry in [[12, Vector2.LEFT], [40, Vector2.RIGHT], [130, Vector2.UP], [194, Vector2.DOWN]]:
+   _arrow_key(Rect2(r.position + Vector2(entry[0], 33) * k, Vector2(24, 26) * k), entry[1], k, alpha)
+  for entry in [[70, "Lenken", 56], [160, "Gas", 28], [224, "Bremse", 60]]:
+   UI.text(self, entry[1], r.position + Vector2(entry[0], 51) * k, int(15 * k), Color(UI.TEXT, alpha), entry[2] * k, HORIZONTAL_ALIGNMENT_LEFT, true)
+ UI.text(self, "Unten halten: Bremse" if touch_mode else "WASD optional · Esc Pause", r.position + Vector2(12, 75) * k, int(14 * k), Color(UI.TEXT, alpha), r.size.x - 24 * k)
 
-	# LOS! — von groß hereinpoppen, wippen, nach 1,8 s ausblenden
-	var la := clampf((1.8 - age) / 0.5, 0.0, 1.0)
-	if la > 0.0:
-		var gs := 1.0 + clampf(0.40 - age, 0.0, 0.40) * 3.0 + sin(age * 9.0) * 0.02
-		var fs := int(150.0 * k * gs)
-		var tw := _w("LOS!", fs)
-		var pos := Vector2((vs.x - tw) * 0.5, 215.0 * k + (gs - 1.0) * 40.0 * k)
-		draw_string(f, pos + Vector2(0, 10.0 * k), "LOS!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.5, 0.1, 0.05, la))
-		draw_string_outline(f, pos, "LOS!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(26.0 * k), Color(OUTLINE, la))
-		var gold := GOLD.lerp(Color(1.0, 0.55, 0.15), 0.5 + 0.5 * sin(age * 8.0))
-		draw_string(f, pos, "LOS!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(gold, la))
+func _compact_hint(r: Rect2, k: float, alpha: float) -> void:
+ if touch_mode:
+  for entry in [["Ziehen: Lenken", 23], ["Halten: Gas", 47], ["Unten: Bremse", 70]]:
+   UI.text(self, entry[0], r.position + Vector2(8, entry[1]) * k, int(13 * k), Color(UI.TEXT, alpha), r.size.x - 16 * k)
+  return
+ for entry in [[8, 8, Vector2.LEFT], [32, 8, Vector2.RIGHT], [8, 34, Vector2.UP], [60, 34, Vector2.DOWN]]:
+  _arrow_key(Rect2(r.position + Vector2(entry[0], entry[1]) * k, Vector2(20, 20) * k), entry[2], k, alpha)
+ for entry in [[58, 23, "Lenken", 64], [32, 49, "Gas", 24], [84, 49, "Bremse", 54], [8, 70, "WASD optional", 128]]:
+  UI.text(self, entry[2], r.position + Vector2(entry[0], entry[1]) * k, int(13 * k), Color(UI.TEXT, alpha), entry[3] * k, HORIZONTAL_ALIGNMENT_LEFT, true)
 
-	# Steuerung — erscheint nach 0,5 s unter dem LOS!, bleibt bis zum Ende stehen
-	var ha := fade * clampf((age + head_start - 0.5) / 0.4, 0.0, 1.0)
-	if ha <= 0.0:
-		return
-	var y := 300.0 * k
-	var cs := 50.0 * k
-	_row(y, [[["←", "→"], "LENKEN"], [["↑"], "GAS"], [["↓"], "BREMSE"]], cs, int(36.0 * k), WHITE, ha)
-	y += 66.0 * k
-	_txt_center("ODER MAUS: HALTEN = GAS  ·  UNTEN = BREMSE", y, int(26.0 * k), Color(WHITE, ha * 0.9))
-	y += 62.0 * k
-	var small: Array = [[["ESC"], "PAUSE"], [["M"], "TON"], [["N"], "MUSIK"]]
-	if endless:
-		small.append([["B"], "UMGEBUNG"])
-	small.append([["V"], "COCKPIT"])
-	small.append([["F11"], "VOLLBILD"])
-	_row(y, small, 32.0 * k, int(22.0 * k), GOLD, ha)
-
-
-func _txt_center(text: String, y: float, fs: int, col: Color) -> void:
-	_txt(text, Vector2((get_size().x - _w(text, fs)) * 0.5, y), fs, col, int(fs * 0.3))
+func _arrow_key(rect: Rect2, direction: Vector2, k: float, alpha: float) -> void:
+ UI.panel(self, rect, false, Color(0.15, 0.21, 0.25, alpha), 4 * k)
+ var center := rect.get_center()
+ var side := Vector2(-direction.y, direction.x)
+ var tip := center + direction * 6 * k
+ var color := Color(UI.ACCENT, alpha)
+ draw_line(center - direction * 6 * k, tip, color, 2 * k, true)
+ draw_polyline(PackedVector2Array([tip - direction * 4 * k + side * 4 * k, tip, tip - direction * 4 * k - side * 4 * k]), color, 2 * k, true)

@@ -86,10 +86,11 @@ func update(delta: float) -> void:
 		g.z += host.cur_speed * delta
 		if host.power.magnet > 0.0 and g.z > host.SPAWN_Z * 0.95:
 			g.x = move_toward(g.x, host.player.position.x - host.course.bend_at(-g.z), 22.0 * delta)   # Magnet zieht zur Spur des Spielers
-		g.node.position = Vector3(g.x + host.course.bend_at(-g.z), host.course.rise_at(-g.z) + 1.0 + sin(g.t * 4.0) * 0.2, g.z)
-		g.node.rotation.y += 3.0 * delta
+		g.node.position = Vector3(g.x + host.course.bend_at(-g.z), host.course.rise_at(-g.z) + 1.0 + sin(g.t * 2.5) * 0.12, g.z)
+		g.node.rotation.y = sin(g.t * 1.4) * 0.22
 
 		if absf(g.x - host.player.position.x) < 1.5 and absf(g.z - host.player.position.z) < 2.4 and host.flight.height < 1.8:
+			host.fx.pickup(g.node.position, g.type)
 			host.pickups.collect(g.type)
 			g.node.queue_free()
 			list.remove_at(i)

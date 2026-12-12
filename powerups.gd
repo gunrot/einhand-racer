@@ -1,4 +1,6 @@
 extends RefCounted
+
+const Objects := preload("res://gfx/objects.gd")
 ## Zeitgesteuerte Effekte des Spielerautos: Turbo, Schild, Doppelpunkte, Magnet, Zeitlupe, Geist
 ## und die Unverletzlichkeit nach einem Treffer. Alle Werte sind Restzeiten in Sekunden (0 = aus).
 ## Reine Logik ohne Abhängigkeit zu Szene oder Main.
@@ -54,17 +56,17 @@ func clear() -> void:
 func bars() -> Array:
 	var out: Array = []
 	if turbo > 0.0:
-		out.append(["TURBO", turbo, Color(1.0, 0.55, 0.12)])
+		out.append(["TURBO", turbo, Objects.pickup_color(0)])
 	if shield > 0.0:
-		out.append(["SCHILD", shield, Color(0.35, 0.8, 1.0)])
+		out.append(["SCHILD", shield, Objects.pickup_color(1)])
 	if double_pts > 0.0:
-		out.append(["PUNKTE x2", double_pts, Color(0.75, 0.45, 1.0)])
+		out.append(["PUNKTE x2", double_pts, Objects.pickup_color(4)])
 	if magnet > 0.0:
-		out.append(["MAGNET", magnet, Color(1.0, 0.35, 0.35)])
+		out.append(["MAGNET", magnet, Objects.pickup_color(6)])
 	if slow > 0.0:
-		out.append(["ZEITLUPE", slow, Color(0.25, 0.9, 0.85)])
+		out.append(["ZEITLUPE", slow, Objects.pickup_color(7)])
 	if ghost > 0.0:
-		out.append(["GEIST", ghost, Color(0.8, 0.85, 1.0)])
+		out.append(["GEIST", ghost, Objects.pickup_color(9)])
 	return out
 
 

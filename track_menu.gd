@@ -3,6 +3,7 @@ extends Control
 ## Gezeichnet wird alles im Code. main.gd reicht Tasten und Mausklicks an handle_input() durch;
 ## das Menü meldet seine Wünsche über Signale.
 
+const UI := preload("res://ui/style.gd")
 const Tracks := preload("res://tracks.gd")
 const Records := preload("res://records.gd")
 const Gfx := preload("res://gfx.gd")
@@ -23,6 +24,14 @@ var items: Array = []   # je Eintrag: {name, sub, biome, length, cps, diff, best
 var sel := 0
 var _t := 0.0
 var _rects: Array[Rect2] = []
+var _chips := {}
+var _body := Rect2()
+var _scroll := 0.0
+var _scroll_max := 0.0
+var _touch_id := -1
+var _touch_origin := Vector2.ZERO
+var _touch_last := Vector2.ZERO
+var _touch_moved := false
 
 
 func _ready() -> void:
@@ -97,128 +106,154 @@ func entry_at(p: Vector2) -> int:
 	return -1
 
 
-## Tasten und Mausklicks im Menü: wählen, Umgebung ändern, starten, Rekorde löschen.
+## Keyboard selection is preserved; touch cards select, the large Start button confirms.
+func cancel_gesture() -> void:
+	_touch_id = -1
+	_touch_moved = false
+
+
 func handle_input(event: InputEvent) -> void:
-	var ke := event as InputEventKey
-	var n := items.size()
-	if ke != null and ke.pressed and not ke.echo:
-		match ke.keycode:
-			KEY_UP, KEY_W:
-				sel = posmod(sel - 1, n)
-			KEY_DOWN, KEY_S:
-				sel = posmod(sel + 1, n)
+	if event is InputEventKey and event.pressed and not event.echo:
+		var n := items.size()
+		if n == 0:
+			return
+		match event.keycode:
+			KEY_UP, KEY_W: sel = posmod(sel - 1, n)
+			KEY_DOWN, KEY_S: sel = posmod(sel + 1, n)
 			KEY_LEFT, KEY_A:
-				if sel == 0:   # Endlos: Landschaft wählen
-					bio = posmod(bio - 1, BIOMES.size())
+				if sel == 0: bio = posmod(bio - 1, BIOMES.size())
 			KEY_RIGHT, KEY_D:
-				if sel == 0:
-					bio = posmod(bio + 1, BIOMES.size())
-			KEY_T:   # Tageszeit: Morgen, Tag, Abend, Nacht
-				tod = (tod + 1) % Gfx.TOD_NAMES.size()
-			KEY_G:   # Wetter: trocken / Regen
-				raining = not raining
-			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-				start_requested.emit(sel)
+				if sel == 0: bio = posmod(bio + 1, BIOMES.size())
+			KEY_T: tod = (tod + 1) % Gfx.TOD_NAMES.size()
+			KEY_G: raining = not raining
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: start_requested.emit(sel)
+			KEY_C:
+				cancel_gesture()
+				config_requested.emit()
+			KEY_M: mute_requested.emit()
 			KEY_R:
 				if sel > 0:
 					Tracks.reset_result(Tracks.LIST[sel - 1]["id"])
 					setup()
-			KEY_C:
-				config_requested.emit()
-			KEY_M:
-				mute_requested.emit()
-	var mm := event as InputEventMouseMotion
-	if mm != null:
-		var hi := entry_at(mm.position)
-		if hi >= 0:
-			sel = hi
-	var mb := event as InputEventMouseButton
-	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-		var ci := entry_at(mb.position)
-		var ez := env_zone(mb.position) if ci == 0 else 0
-		if ez == 1:
-			sel = 0
-			bio = posmod(bio + 1, BIOMES.size())
-		elif ez == 2:
-			sel = 0
-			tod = (tod + 1) % Gfx.TOD_NAMES.size()
-		elif ez == 3:
-			sel = 0
-			raining = not raining
-		elif ci >= 0:
-			sel = ci
-			start_requested.emit(ci)
+		_ensure_visible()
+		queue_redraw()
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed and not event.canceled and _touch_id < 0:
+			_touch_id = event.index
+			_touch_origin = event.position
+			_touch_last = event.position
+			_touch_moved = false
+		elif event.index == _touch_id and (not event.pressed or event.canceled):
+			var activate: bool = not _touch_moved and not event.canceled and event.position.distance_to(_touch_origin) <= 8.0 * UI.scale_for_control(self)
+			cancel_gesture()
+			if activate: _activate_at(event.position)
+		return
+	if event is InputEventScreenDrag:
+		if event.index == _touch_id:
+			_touch_moved = _touch_moved or event.position.distance_to(_touch_origin) > 8.0 * UI.scale_for_control(self)
+			if _touch_moved and _body.has_point(_touch_origin):
+				_scroll = clampf(_scroll - (event.position.y - _touch_last.y), 0.0, _scroll_max)
+				queue_redraw()
+			_touch_last = event.position
+		return
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_activate_at(event.position)
+		elif event.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]:
+			_scroll = clampf(_scroll + (48.0 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -48.0) * UI.scale_for_control(self), 0, _scroll_max)
+			queue_redraw()
 
 
-func _process(delta: float) -> void:
-	_t += delta
-	queue_redraw()
+func _activate_at(point: Vector2) -> void:
+	for key in _chips:
+		if (_chips[key] as Rect2).has_point(point):
+			match key:
+				"biome":
+					if sel == 0: bio = posmod(bio + 1, BIOMES.size())
+				"tod": tod = (tod + 1) % Gfx.TOD_NAMES.size()
+				"weather": raining = not raining
+				"config": config_requested.emit()
+				"mute": mute_requested.emit()
+				"start": start_requested.emit(sel)
+			queue_redraw()
+			return
+	if _body.has_point(point):
+		var index := entry_at(point)
+		if index >= 0:
+			sel = index
+			queue_redraw()
 
 
-func _txt(text: String, pos: Vector2, size: int, col: Color, outline: int = 8, align: int = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
-	var f := ThemeDB.fallback_font
-	draw_string_outline(f, pos, text, align, width, size, outline, Color(0.05, 0.03, 0.10, 0.95))
-	draw_string(f, pos, text, align, width, size, col)
+func _ensure_visible() -> void:
+	if sel < _rects.size() and _body.has_area():
+		var r := _rects[sel]
+		if r.position.y < _body.position.y: _scroll -= _body.position.y - r.position.y
+		if r.end.y > _body.end.y: _scroll += r.end.y - _body.end.y
+		_scroll = clampf(_scroll, 0, _scroll_max)
 
 
-func _star(c: Vector2, r: float, col: Color) -> void:
-	var pts := PackedVector2Array()
-	for i in 10:
-		var a := -PI * 0.5 + TAU * float(i) / 10.0
-		var rr := r if i % 2 == 0 else r * 0.45
-		pts.append(c + Vector2(cos(a), sin(a)) * rr)
-	draw_colored_polygon(pts, col)
+func layout_cards(view: Vector2, k: float) -> void:
+	var compact := view.x / k < 700.0
+	var short := view.y / k < 650.0
+	var m := (12.0 if short else 20.0) * k
+	var header := (44.0 if short else 64.0) * k
+	var gap := 6.0 * k if short else 10.0 * k
+	var chip_y := m + header + 8 * k
+	var chip_w := (view.x - 2 * m - 12 * k) / 3.0
+	_chips = {"config": Rect2(view.x - m - 104 * k, m, 48 * k, 48 * k), "mute": Rect2(view.x - m - 48 * k, m, 48 * k, 48 * k)}
+	for i in 3:
+		_chips[["biome", "tod", "weather"][i]] = Rect2(m + i * (chip_w + 6 * k), chip_y, chip_w, 48 * k)
+	_chips["start"] = Rect2(m, view.y - m - 56 * k, view.x - 2 * m, 56 * k)
+	_body = Rect2(m, chip_y + 60 * k, view.x - 2 * m, maxf(56 * k, view.y - m - 64 * k - (chip_y + 60 * k)))
+	var columns := 1 if compact else 2
+	var row_count := ceili(float(items.size()) / columns)
+	var height := clampf((_body.size.y - maxf(row_count - 1, 0) * gap) / maxf(row_count, 1), 56 * k, 104 * k)
+	var width := (_body.size.x - (columns - 1) * gap) / columns
+	_scroll_max = maxf(0.0, row_count * (height + gap) - gap - _body.size.y)
+	_scroll = clampf(_scroll, 0, _scroll_max)
+	_rects.clear()
+	for i in items.size():
+		_rects.append(Rect2(_body.position + Vector2((i % columns) * (width + gap), (i / columns) * (height + gap) - _scroll), Vector2(width, height)))
 
 
 func _draw() -> void:
-	var vs := size
-	var k := _scale(vs.y)
-	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.03, 0.02, 0.08, 0.62))
-	_txt("EINHAND RACER", Vector2(0, 70.0 * k), int(64 * k), Color(1.0, 0.88, 0.3), int(14 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
-	_txt("STRECKE WÄHLEN", Vector2(0, 108.0 * k), int(26 * k), Color(0.65, 0.85, 1.0), int(8 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
-
-	var cw := minf(760.0 * k, vs.x - 40.0)
-	var ch := 84.0 * k
-	var gap := 10.0 * k
-	var x0 := vs.x * 0.5 - cw * 0.5
-	var y0 := 140.0 * k
-	_rects.clear()
-	var biome_cols := {-1: Color(0.9, 0.35, 0.8), 0: Color(0.30, 0.70, 0.30), 1: Color(0.95, 0.65, 0.25), 2: Color(0.75, 0.88, 1.0), 3: Color(0.55, 0.60, 0.85), 4: Color(0.45, 0.75, 0.95)}
+	var k := UI.scale_for_control(self)
+	layout_cards(size, k)
+	var compact := size.x / k < 700.0
+	var m := _body.position.x
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.025, 0.04, 0.06, 0.90))
+	UI.text(self, "EINHAND RACER", Vector2(m, m + 29 * k), int(24 * k if compact else 36 * k), UI.TEXT, size.x - 2 * m - 116 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
+	if size.y / k >= 650:
+		UI.text(self, "DEINE STRECKE. DEIN TEMPO.", Vector2(m, m + 54 * k), int(12 * k), UI.MUTED)
+	for key in ["config", "mute"]:
+		var r: Rect2 = _chips[key]
+		UI.panel(self, r)
+		UI.draw_icon(self, "settings" if key == "config" else "sound", Rect2(r.position + Vector2(12, 12) * k, Vector2(24, 24) * k))
+	var selected_biome := env_biome() if sel == 0 else int(items[sel]["biome"])
+	var texts := [BIOME_NAMES[selected_biome], Gfx.TOD_NAMES[tod], "Regen" if raining else "Trocken"]
+	var symbols := ["route", "moon" if tod == Gfx.TOD_NIGHT else "sun", "rain" if raining else "sun"]
+	for i in 3:
+		var r: Rect2 = _chips[["biome", "tod", "weather"][i]]
+		UI.panel(self, r)
+		UI.draw_icon(self, symbols[i], Rect2(r.position + Vector2(9, 14) * k, Vector2(20, 20) * k), UI.MUTED if i == 0 and sel > 0 else UI.ACCENT)
+		UI.text(self, texts[i], r.position + Vector2(35, 30) * k, int(14 * k), UI.TEXT, r.size.x - 43 * k)
 	for i in items.size():
-		var it: Dictionary = items[i]
-		var r := Rect2(x0, y0 + (ch + gap) * float(i), cw, ch)
-		_rects.append(r)
-		var on := i == sel
-		var pulse := 0.5 + 0.5 * sin(_t * 6.0)
-		var bc: Color = biome_cols[int(it["biome"])]
-		var sub_txt := "%s  ·  %s · %s" % [str(it["sub"]), Gfx.TOD_NAMES[tod], WEATHER[1 if raining else 0]]
-		var sub_col := Color(0.7, 0.8, 1.0)
-		if i == 0:
-			bc = biome_cols[env_biome()]
-			sub_txt = "◄ %s ►  ·  %s (T)  ·  %s (G)" % [BIOME_NAMES[env_biome()], Gfx.TOD_NAMES[tod], WEATHER[1 if raining else 0]]
-			sub_col = Color(1.0, 0.92, 0.55) if on else Color(0.8, 0.85, 1.0)
-		draw_rect(Rect2(r.position - Vector2(4, 4), r.size + Vector2(8, 8)),
-			Color(1.0, 0.85, 0.3, 0.7 + 0.3 * pulse) if on else Color(0.05, 0.03, 0.10, 0.85))
-		draw_rect(r, Color(0.16, 0.12, 0.30, 0.96) if on else Color(0.09, 0.07, 0.18, 0.92))
-		draw_rect(Rect2(r.position, Vector2(14.0 * k, r.size.y)), bc)
-		_txt(str(it["name"]), r.position + Vector2(34.0 * k, 38.0 * k), int(34 * k), Color.WHITE if on else Color(0.85, 0.85, 0.95), int(9 * k))
-		_txt(sub_txt, r.position + Vector2(34.0 * k, 66.0 * k), int(20 * k), sub_col, int(6 * k))
-		# rechte Seite: Länge, Checkpoints, Schwierigkeit, Bestzeit
-		var rx := r.position.x + r.size.x - 22.0 * k
-		if float(it["length"]) > 0.0:
-			_txt("%.1f km  ·  %d Etappen" % [float(it["length"]) / 1000.0, int(it["cps"])], Vector2(rx - 330.0 * k, r.position.y + 34.0 * k), int(20 * k), Color(1.0, 0.85, 0.5), int(6 * k), HORIZONTAL_ALIGNMENT_RIGHT, 330.0 * k)
-			var bt := float(it["best_time"])
-			_txt("BESTZEIT %s" % (Tracks.format_time(bt) if bt > 0.0 else "--"), Vector2(rx - 330.0 * k, r.position.y + 62.0 * k), int(20 * k), Color(0.65, 1.0, 0.75), int(6 * k), HORIZONTAL_ALIGNMENT_RIGHT, 330.0 * k - 125.0 * k)
-			for sidx in 3:   # erreichte Sterne
-				_star(Vector2(rx - 66.0 * k + 26.0 * k * float(sidx) - 26.0 * k, r.position.y + 56.0 * k), 11.0 * k, Color(1.0, 0.85, 0.2) if sidx < int(it["stars"]) else Color(0.25, 0.22, 0.35))
-		else:
-			var bs := int(it["best_score"])
-			_txt("REKORD %d" % bs, Vector2(rx - 330.0 * k, r.position.y + 48.0 * k), int(22 * k), Color(0.65, 1.0, 0.75), int(6 * k), HORIZONTAL_ALIGNMENT_RIGHT, 330.0 * k)
-		# Schwierigkeit als Flammen-Punkte
-		var dn := clampi(int(round(float(it["diff"]) * 5.0)) + (1 if float(it["length"]) > 0.0 else 0), 1, 5)
-		for d in 5:
-			draw_circle(Vector2(r.position.x + 34.0 * k + 18.0 * k * float(d), r.position.y + ch - 8.0 * k), 5.0 * k, Color(1.0, 0.45, 0.15) if d < dn else Color(0.25, 0.22, 0.35))
-
-	var hy := y0 + (ch + gap) * float(items.size()) + 20.0 * k
-	_txt("↑ ↓ wählen    ← → Umgebung    T Tageszeit    G Wetter    Enter = Start    C = Einstellungen    R = Rekorde löschen    F11 = Vollbild", Vector2(0, hy), int(20 * k), Color(0.85, 0.9, 1.0), int(7 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
-	_txt("Auf der Strecke: Checkpoints geben Zeit, Stoppuhren auch. Kommst du vor Zeitablauf ins Ziel?", Vector2(0, hy + 32.0 * k), int(18 * k), Color(0.7, 0.75, 0.9), int(6 * k), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+		var r := _rects[i]
+		if not _body.encloses(r):
+			continue
+		UI.panel(self, r, i == sel, Color(0.07, 0.15, 0.17, 0.98) if i == sel else UI.PANEL)
+		UI.draw_icon(self, "route" if i == 0 else "flag", Rect2(r.position + Vector2(12, 14) * k, Vector2(24, 24) * k), UI.TEAL if i == sel else UI.MUTED)
+		var item: Dictionary = items[i]
+		UI.text(self, str(item["name"]), r.position + Vector2(48, 27) * k, int(17 * k if compact else 21 * k), UI.TEXT, r.size.x - 62 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var description := "Freie Fahrt · Umgebung wählbar" if i == 0 else "%s · %.1f km" % [BIOME_NAMES[int(item["biome"])], float(item["length"]) / 1000.0]
+		UI.text(self, description, r.position + Vector2(48, 46) * k, int(12 * k), UI.MUTED, r.size.x - 62 * k)
+		if r.size.y >= 85 * k:
+			var best_text := "REKORD %d" % int(item["best_score"]) if i == 0 else "BESTZEIT %s" % (Tracks.format_time(float(item["best_time"])) if float(item["best_time"]) > 0.0 else "—")
+			UI.text(self, best_text, r.position + Vector2(48, 78) * k, int(12 * k), UI.ACCENT, r.size.x - 62 * k)
+	var start: Rect2 = _chips["start"]
+	UI.panel(self, start, true, Color(0.07, 0.23, 0.22, 0.98))
+	UI.draw_icon(self, "play", Rect2(start.position + Vector2(16, 16) * k, Vector2(24, 24) * k), UI.TEAL)
+	UI.text(self, "FAHRT STARTEN", start.position + Vector2(52, 36) * k, int(20 * k), UI.TEXT, start.size.x - 68 * k, HORIZONTAL_ALIGNMENT_CENTER, true)

@@ -32,11 +32,7 @@ func flip_input() -> float:
 	if Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S):
 		f += 1.0
 	if f == 0.0 and host.pointer_down:
-		var h: float = host.get_viewport().get_visible_rect().size.y
-		if host.pointer_y < h * 0.25:
-			f = -1.0
-		elif host.pointer_y > h * 0.75:
-			f = 1.0
+		f = host.pointer.flip(host.get_viewport().get_visible_rect())
 	return f
 
 

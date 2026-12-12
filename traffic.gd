@@ -3,6 +3,7 @@ extends RefCounted
 ## Die Folgen eines Kontakts für den Spieler (Leben, Punkte, Tempo) bleiben in main.gd:
 ## stomp(), on_enemy_contact() und hunter_contact(). `host` ist der Main-Node.
 
+const Vehicles := preload("res://gfx/vehicles.gd")
 const Gfx := preload("res://gfx.gd")
 const Cfg := preload("res://cfg.gd")
 const Rules := preload("res://traffic_rules.gd")
@@ -47,7 +48,9 @@ func _init(h) -> void:
 func update(delta: float) -> void:
 	for i in range(list.size() - 1, -1, -1):
 		var e: Enemy = list[i]
+		var previous_speed := e.speed
 		update_speed(e, delta)
+		Vehicles.set_braking(e.node, not e.flung and e.speed < previous_speed - 0.01)
 		if overtaking and not e.hunter and not e.flung:
 			update_overtake(e, delta)
 		e.z += (host.cur_speed - e.speed) * delta
@@ -189,9 +192,9 @@ func update_overtake(e: Enemy, delta: float) -> void:
 func update_hunter(e: Enemy, delta: float) -> void:
 	e.blink_t += delta
 	if e.bar_mat != null:
-		var red := int(e.blink_t * 8.0) % 2 == 0
-		var c := Color(1.0, 0.1, 0.1) if red else Color(0.15, 0.35, 1.0)
-		var c2 := Color(0.15, 0.35, 1.0) if red else Color(1.0, 0.1, 0.1)
+		var red := int(e.blink_t * 2.5) % 2 == 0
+		var c := Color("f9b357") if red else Color("283b44")
+		var c2 := Color("283b44") if red else Color("f9b357")
 		e.bar_mat.albedo_color = c
 		e.bar_mat.emission = c
 		e.bar_mat2.albedo_color = c2
@@ -228,10 +231,11 @@ func spawn_hunter() -> void:
 	e.z = host.player.position.z + 26.0
 	e.speed = host.cur_speed + 17.0
 	e.want = e.speed
-	e.node = Gfx.build_car(1, Color(0.95, 0.38, 0.04), true)
+	e.node = Gfx.build_car(1, Color("344650"), true)
+	Vehicles.decorate_hunter(e.node)
 	# Warnlicht auf dem Dach
-	var bar: MeshInstance3D = host.make_box(Vector3(0.26, 0.07, 0.14), Color(1.0, 0.1, 0.1), Vector3(-0.17, 1.26, 0.35), true)
-	var bar2: MeshInstance3D = host.make_box(Vector3(0.26, 0.07, 0.14), Color(0.15, 0.35, 1.0), Vector3(0.17, 1.26, 0.35), true)
+	var bar: MeshInstance3D = host.make_box(Vector3(0.26, 0.07, 0.14), Color("f9b357"), Vector3(-0.17, 1.26, 0.35), true)
+	var bar2: MeshInstance3D = host.make_box(Vector3(0.26, 0.07, 0.14), Color("f9b357"), Vector3(0.17, 1.26, 0.35), true)
 	e.bar_mat = bar.material_override as StandardMaterial3D
 	e.bar_mat2 = bar2.material_override as StandardMaterial3D
 	e.node.add_child(bar)

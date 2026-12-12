@@ -4,6 +4,7 @@ extends CanvasLayer
 ## `host` ist der Main-Node; er liefert den Spielzustand, das Modul zeichnet ihn.
 
 const Cfg := preload("res://cfg.gd")
+const UI := preload("res://ui/style.gd")
 const Gfx := preload("res://gfx.gd")
 const Tracks := preload("res://tracks.gd")
 const ArcadeHud := preload("res://hud.gd")
@@ -17,16 +18,20 @@ uniform float speed = 0.0;
 uniform float turbo = 0.0;
 void fragment() {
 	vec2 uv = UV - 0.5;
-	uv.x *= 1.7;
-	float r = length(uv);
-	float vig = smoothstep(0.45, 1.05, r) * (0.12 + 0.22 * speed);
-	float a = atan(uv.y, uv.x);
-	float n = fract(sin(floor(a * 45.0) * 12.9898) * 43758.5453);
-	float streak = step(0.8, n) * smoothstep(0.30, 0.85, r) * turbo;
-	float flick = 0.65 + 0.35 * sin(TIME * 40.0 + n * 60.0);
-	float la = streak * 0.45 * flick;
-	vec3 col = mix(vec3(0.0), vec3(1.0, 0.9, 0.7), la / (la + vig + 0.0001));
-	COLOR = vec4(col, clamp(la + vig, 0.0, 1.0));
+	float edge = smoothstep(0.32, 0.5, abs(uv.x));
+	float speed_strength = smoothstep(0.35, 1.0, speed);
+	float angle = atan(uv.y, uv.x * 1.5);
+	float lane = floor(angle * 65.0);
+	float seed = fract(sin(lane * 12.9898) * 43758.5453);
+	float radius = length(uv * vec2(1.5, 1.0));
+	float pulse = pow(max(0.0, sin(radius * 48.0 - TIME * (10.0 + speed * 22.0) + seed * 9.0)), 12.0);
+	float line = 1.0 - smoothstep(0.02, 0.10, abs(fract(angle * 65.0) - 0.5));
+	float streak = step(0.76, seed) * pulse * edge * line;
+	float strength = max(speed_strength * 0.16, turbo * 0.30);
+	vec3 tint = mix(vec3(0.52, 0.82, 0.79), vec3(0.98, 0.70, 0.34), turbo);
+	float vignette = edge * (0.025 + 0.045 * speed_strength);
+	COLOR = vec4(mix(vec3(0.02, 0.04, 0.05), tint, step(0.01, streak)), vignette + streak * strength);
+
 }
 """
 
@@ -95,6 +100,9 @@ func setup(h) -> void:
 
 	arcade_hud = ArcadeHud.new()
 	layer.add_child(arcade_hud)
+	arcade_hud.pause_requested.connect(host.open_pause)
+	arcade_hud.settings_requested.connect(host.open_config)
+	arcade_hud.mute_requested.connect(func(): AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0)))
 	over_ui = GameOverUI.new()
 	layer.add_child(over_ui)
 
@@ -164,10 +172,12 @@ func setup(h) -> void:
 
 
 func _style_label(l: Label, font_size: int) -> void:
-	l.add_theme_font_size_override("font_size", font_size)
-	l.add_theme_color_override("font_color", Color.WHITE)
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
-	l.add_theme_constant_override("outline_size", 4)
+	var k := UI.scale_for_control(arcade_hud) if is_instance_valid(arcade_hud) else 1.0
+	l.add_theme_font_override("font", UI.font(true))
+	l.add_theme_font_size_override("font_size", int(mini(font_size, 30) * k))
+	l.add_theme_color_override("font_color", UI.TEXT)
+	l.add_theme_color_override("font_outline_color", UI.PANEL)
+	l.add_theme_constant_override("outline_size", 2)
 
 
 func update(delta: float) -> void:
@@ -207,6 +217,7 @@ func update(delta: float) -> void:
 	arcade_hud.trick_a = trick_t
 	arcade_hud.safe_t = host.power.safe_time()
 	arcade_hud.track = not host.trk.is_empty()
+	arcade_hud.gate_hint = host.gates.upcoming_hint() if arcade_hud.track else {}
 	if arcade_hud.track:
 		arcade_hud.time_left = host.time_left
 		arcade_hud.progress = clampf(host.distance / host.trk_len, 0.0, 1.0)
@@ -227,7 +238,7 @@ func update(delta: float) -> void:
 		intro_t -= delta
 		intro_age += delta
 		msg.text = ""
-		intro_ui.visible = not host.game_over
+		intro_ui.visible = not host.game_over and banner_t <= 0.0
 		intro_ui.age = intro_age
 		# Steuerhinweis ausblenden, sobald links, rechts und Gas einmal benutzt wurden
 		var vw := get_viewport().get_visible_rect().size.x
@@ -254,13 +265,16 @@ func update(delta: float) -> void:
 func _update_overlays(delta: float) -> void:
 	if banner_t > 0.0:
 		banner_t -= delta
-	banner.visible = banner_t > 0.0 and not host.game_over
+	banner.visible = false
+	arcade_hud.event_text = banner.text if banner_t > 0.0 and not host.game_over else ""
 	var pop := 1.0 + clampf(banner_t - 1.5, 0.0, 0.3) * 1.2
 	banner.pivot_offset = banner.size * 0.5
 	banner.scale = Vector2(pop, pop)
 	var show_combo: bool = host.combo.active() and not host.game_over
-	combo_label.visible = show_combo
-	combo_bar.visible = show_combo
+	combo_label.visible = false
+	combo_bar.visible = false
+	arcade_hud.combo_text = "KOMBO ×%d" % host.combo.multiplier() if show_combo else ""
+	arcade_hud.combo_fraction = host.combo.fraction()
 	if show_combo:
 		combo_label.text = "KOMBO ×%d" % host.combo.multiplier()
 		var vs := get_viewport().get_visible_rect().size
