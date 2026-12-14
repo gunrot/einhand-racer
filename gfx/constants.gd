@@ -32,7 +32,7 @@ const WHEEL_Z := 1.22      # Achsabstand: Räder bei z = ±WHEEL_Z
 const WHEEL_R := 0.29      # Reifenradius (Mittelpunkt liegt in derselben Höhe)
 
 
-const ARCH_R := 0.36       # Radausschnitt in der Karosserie
+const ARCH_R := 0.312      # Radausschnitt in der Karosserie: eng um den Reifen (ca. 3 cm Spalt), wie bei Burnout
 
 
 ## kind: 0 = Limousine, 1 = Sportwagen, 2 = Transporter. Vorne ist -z, die Rücklichter bei +z.

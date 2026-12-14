@@ -26,7 +26,7 @@ void fragment() {
 	// Scheiben sind in den Vertexfarben dunkelblau codiert: dort glänzt es wie Glas
 	float gl = smoothstep(0.025, 0.07, vc.b - vc.r);
 	vec3 paint = base_color * vc;
-	vec3 glass = mix(vc * 0.72, vec3(0.085, 0.14, 0.20), 0.3);
+	vec3 glass = vec3(0.020, 0.028, 0.034);   // fast schwarzes Glas, lebt von der Spiegelung
 	ALBEDO = mix(paint, glass, gl);
 	// Lack: Metallic-Grundierung unter einer glatten Klarlackschicht, Glas fast spiegelglatt
 	METALLIC = mix(0.18, 0.0, gl);
@@ -39,7 +39,7 @@ void fragment() {
 	float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
 	float h = r.y;
-	vec3 env = mix(env_ground, env_horizon, smoothstep(-0.10, 0.0, h));
+	vec3 env = mix(env_ground, env_horizon, smoothstep(-0.02, 0.0, h));   // harte Horizontlinie
 	env = mix(env, env_sky, smoothstep(0.03, 0.40, h));
 	// Silhouette knapp über dem Horizont: seitlich gespiegelt zieht sie nach hinten weg
 	float along = r.z / max(abs(r.x), 0.25);
@@ -47,7 +47,7 @@ void fragment() {
 	float sil = smoothstep(-0.01, 0.01, h) * (1.0 - smoothstep(top - 0.015, top + 0.015, h)) * smoothstep(0.2, 0.6, abs(r.x));
 	env = mix(env, env_sil, sil * 0.85);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
-	float refl = mix(0.05 + 0.65 * fres, 0.22 + 0.70 * fres, gl);
+	float refl = mix(0.05 + 0.65 * fres, 0.16 + 0.84 * fr, gl);
 	EMISSION = vec3(0.30, 0.34, 0.40) * fr * mix(0.05, 0.04, gl) + env * refl * env_strength;
 }
 """

@@ -58,7 +58,7 @@ static func _half_profile(st: Array, y0: float = -1.0) -> Array:
 	var hs := maxf(dk - yb, 0.05)
 	if y0 < 0.0:
 		y0 = yb
-	var cl_top := maxf(y0 + maxf(dk - y0, 0.05) * 0.42 + 0.002, yb + hs * 0.42 + 0.002)   # Sockelband, am Radlauf als gleichmäßige dunkle Leiste um den Ausschnitt
+	var cl_top := maxf(y0, yb) + 0.045   # nur ein schmaler dunkler Schwellerstreifen, am Radlauf als dünne Leiste um den Ausschnitt
 	var white := Color.WHITE
 	var glass := Color(0.15, 0.21, 0.29)
 	var under := Color(0.07, 0.07, 0.08)
@@ -204,6 +204,12 @@ static func _add_frames(sts: Array, width: float = 0.018) -> Array:
 
 ## Karosserie: runde Querschnitte entlang der Länge, Radausschnitte, Enden als abgerundete Kappen.
 ## Stationen: [z, halbe Breite, Unterkante, Höhe Motorhaube/Kofferraum, Dachhöhe, Seitenfenster, Front-/Heckscheibe]
+## Tieferlegung aller Karosserien (lokale Einheiten, mal CAR_SCALE ca. 8 cm): weniger Bodenfreiheit.
+const RIDE_DROP := 0.055
+## Räder weiter außen: Reifenflanke bündig mit der Karosserie.
+const WHEEL_X := 0.82
+
+
 static func _car_loft(mb: Geometry.MB, stations: Array, lid: Array = [], player_body: bool = false) -> void:
 	# Zusatzstationen für die Radausschnitte
 	var sts: Array = _smooth_stations(stations)
@@ -229,6 +235,7 @@ static func _car_loft(mb: Geometry.MB, stations: Array, lid: Array = [], player_
 	var hps := []   # Profile je Station, für die Kofferraum-Fugen
 	for st in sts:
 		var s: Array = (st as Array).duplicate()
+		s[2] = float(s[2]) - RIDE_DROP   # tiefergelegt: Schweller dicht über der Straße
 		var z: float = s[0]
 		var yb: float = s[2]
 		for wz in [-Constants.WHEEL_Z, Constants.WHEEL_Z]:
@@ -722,7 +729,7 @@ static func _build_car_uncached(kind: int, paint: Material, style: int = 0, play
 		for sz in [-1.0, 1.0]:
 			var pivot := Node3D.new()
 			pivot.name = "Wheel%d" % wheels.size()
-			pivot.position = Vector3(sx * 0.79, Constants.WHEEL_R, sz * Constants.WHEEL_Z)
+			pivot.position = Vector3(sx * WHEEL_X, Constants.WHEEL_R, sz * Constants.WHEEL_Z)
 			if player_body:
 				_build_player_wheel(pivot, sx)
 				car.add_child(pivot)

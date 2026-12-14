@@ -184,7 +184,7 @@ func test_player_wheelhouses_clear_the_tyres_and_keep_a_low_central_floor() -> v
 				clearance = minf(clearance, Vector2(v.z - axle, v.y - Constants.WHEEL_R).length())
 				samples += 1
 		assert_gt(samples, 50)
-		assert_gte(clearance, Constants.WHEEL_R + 0.035, "painted outer arch stays off the tyre")
+		assert_gte(clearance, Constants.WHEEL_R + 0.015, "painted outer arch stays off the tyre")
 		assert_lt(floor_height, 0.27, "wheel opening does not lift the whole underside")
 
 func test_body_geometry_and_wheel_anchors_stay_bounded() -> void:
