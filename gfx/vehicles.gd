@@ -210,7 +210,7 @@ const RIDE_DROP := 0.055
 const WHEEL_X := 0.82
 
 
-static func _car_loft(mb: Geometry.MB, stations: Array, lid: Array = [], player_body: bool = false) -> void:
+static func _car_loft(mb: Geometry.MB, stations: Array, lid: Array = [], player_body: bool = false, is_van: bool = false) -> void:
 	# Zusatzstationen für die Radausschnitte
 	var sts: Array = _smooth_stations(stations)
 	sts = _add_frames(sts, 0.024 if player_body else 0.018)
@@ -246,6 +246,7 @@ static func _car_loft(mb: Geometry.MB, stations: Array, lid: Array = [], player_
 		s[2] = minf(yb, float(s[3]) - 0.06)
 		var hp := _half_profile(s, y_orig)
 		_player_glazing(hp, s, player_body)
+		_shoulder_and_hips(hp, s, y_orig, z, player_body, is_van)
 		# Keep the central floor low. Only the outer wheelhouse rises over
 		# the tyre; lifting the whole ring produced a hollow, SUV-like belly.
 		hp[0][1] = y_orig
@@ -269,25 +270,9 @@ static func _car_loft(mb: Geometry.MB, stations: Array, lid: Array = [], player_
 	# Painted bumper caps must not inherit the underside's dark wedges.
 	for end in [0, colrings.size() - 1]:
 		for i in colrings[end].size(): colrings[end][i] = Color.WHITE
-	var caps := [1.0, 0.96, 0.85, 0.65, 0.35]
-	var cap_e := 0.10
-	var rows := []
-	var colrows := []
-	for ci in caps.size():
-		var r: float = caps[ci]
-		var f := pow(maxf(1.0 - pow(r, 2.5), 0.0), 0.4)
-		rows.append(_shrink_ring(rings[0], f, (rings[0][0] as Vector3).z - cap_e * r))
-		colrows.append(colrings[0])
-	for i in rings.size():
-		rows.append(rings[i])
-		colrows.append(colrings[i])
-	for ci in range(caps.size() - 1, -1, -1):
-		var r2: float = caps[ci]
-		var f2 := pow(maxf(1.0 - pow(r2, 2.5), 0.0), 0.4)
-		var last: Array = rings[rings.size() - 1]
-		rows.append(_shrink_ring(last, f2, (last[0] as Vector3).z + cap_e * r2))
-		colrows.append(colrings[colrings.size() - 1])
-	mb.add_grid(rows, colrows)
+	mb.add_grid(rings, colrings)
+	_end_cap(mb, rings[0], colrings[0], -1.0)
+	_end_cap(mb, rings[rings.size() - 1], colrings[colrings.size() - 1], 1.0)
 	if lid.size() == 2:
 		_trunk_lid(mb, sts, hps, float(lid[0]), float(lid[1]))
 
@@ -344,6 +329,121 @@ static func _trunk_lid(mb: Geometry.MB, sts: Array, hps: Array, z_h: float, z_e:
 		cf.append(dark)
 	if rfa.size() > 1:
 		mb.add_grid([rfa, rfb], [cf, cf.duplicate()], false, false, Vector3(0, 0.3, z_h))
+
+
+## Schulterlinie und Hüftschwung im halben Profil (nach dem Glas, vor dem Unterboden):
+## - zwei dicht beieinander liegende Punkte knapp unter der Gürtellinie ergeben eine scharfe Lichtkante,
+##   darüber neigt sich die Flanke nach innen (Tumblehome);
+## - an den Rädern wird die Seitenwand breiter (hinten mehr als vorn), die Tür bleibt schmal.
+const HIP_REAR := 0.045
+const HIP_FRONT := 0.022
+const HIP_LEN := 0.45
+
+
+static func hip_at(z: float, player_body: bool = false) -> float:
+	var rear := (HIP_REAR + (0.01 if player_body else 0.0)) * exp(-pow((z - Constants.WHEEL_Z) / HIP_LEN, 2.0))
+	var front := HIP_FRONT * exp(-pow((z + Constants.WHEEL_Z) / HIP_LEN, 2.0))
+	return rear + front
+
+
+static func _shoulder_and_hips(hp: Array, st: Array, y_orig: float, z: float, player_body: bool, is_van: bool) -> void:
+	var wb: float = st[1]
+	var dk: float = st[3]
+	var crease := maxf(y_orig + maxf(dk - y_orig, 0.05) * 0.80, float(hp[6][1]) + 0.02)
+	crease = minf(crease, dk - 0.03)
+	var white := Color.WHITE
+	hp[7] = [wb, crease, hp[7][2]]
+	hp.insert(8, [wb * 0.992, crease + 0.012, white])
+	hp[9] = [wb * 0.93, maxf(float(hp[9][1]), crease + 0.05), hp[9][2]]
+	if is_van:
+		return
+	var f := (wb + hip_at(z, player_body)) / wb
+	for i in range(1, 9):
+		hp[i][0] = float(hp[i][0]) * f
+
+
+## Abgerundetes Ende (Front/Heck) als Viertel-Superellipse: das Profil schrumpft zum Schwerpunkt und rückt dabei
+## nach außen (dir = -1 vorn, +1 hinten). Die Normalen werden ausgerechnet statt aus den Dreiecken gemittelt:
+## so bleibt die Rundung ohne Facetten. Den Abschluss bildet eine flache Stirnfläche (Fächer mit Normale ±z).
+const CAP_ANGLES := [0.0, 22.0, 44.0, 64.0, 80.0]
+const CAP_DEPTH := 0.10
+const CAP_P := 4.0
+
+
+static func _end_cap(mb: Geometry.MB, ring: Array, cols: Array, dir: float) -> void:
+	var n := ring.size()
+	var cy := 0.0
+	for p in ring:
+		cy += (p as Vector3).y
+	cy /= float(n)
+	var z0: float = (ring[0] as Vector3).z
+	var axis := Vector3(0, 0, dir)
+	var centre := Vector3(0, cy, z0)
+	# Seitliche Normale je Profilpunkt aus den Nachbarn (doppelte Punkte überspringen)
+	var lat := []
+	for i in n:
+		var p: Vector3 = ring[i]
+		var a: Vector3 = p
+		var b: Vector3 = p
+		for k in range(1, n):
+			a = ring[(i - k + n) % n]
+			if a.distance_to(p) > 1e-4: break
+		for k in range(1, n):
+			b = ring[(i + k) % n]
+			if b.distance_to(p) > 1e-4: break
+		var t := b - a
+		var nl := Vector3(t.y, -t.x, 0.0).normalized()
+		if nl.dot(Vector3(p.x, p.y - cy, 0.0)) < 0.0:
+			nl = -nl
+		lat.append(nl)
+	var rows := []   # je Ring: [Punkte, Normalen]
+	for ang in CAP_ANGLES:
+		var th := deg_to_rad(float(ang))
+		var sc := pow(cos(th), 2.0 / CAP_P)
+		var dz := pow(sin(th), 2.0 / CAP_P) * CAP_DEPTH
+		var pts := PackedVector3Array()
+		var nrm := PackedVector3Array()
+		for i in n:
+			var p: Vector3 = ring[i]
+			pts.append(Vector3(p.x * sc, cy + (p.y - cy) * sc, z0 + dir * dz))
+			nrm.append(((lat[i] as Vector3) * cos(th) + axis * sin(th)).normalized())
+		rows.append([pts, nrm])
+	var last: PackedVector3Array = (rows[rows.size() - 1] as Array)[0]
+	var face_z := last[0].z
+	var tip := Vector3(0, cy, face_z)
+	for r in range(rows.size() - 1):
+		var p0: PackedVector3Array = rows[r][0]
+		var n0: PackedVector3Array = rows[r][1]
+		var p1: PackedVector3Array = rows[r + 1][0]
+		var n1: PackedVector3Array = rows[r + 1][1]
+		for i in n:
+			var j := (i + 1) % n
+			var ci: Color = cols[i]
+			var cj: Color = cols[j]
+			_cap_tri(mb, [p0[i], p1[i], p1[j]], [n0[i], n1[i], n1[j]], [ci, ci, cj])
+			_cap_tri(mb, [p0[i], p1[j], p0[j]], [n0[i], n1[j], n0[j]], [ci, cj, cj])
+	# flache Stirnfläche: eigene Punkte mit Normale entlang der Achse (harte, saubere Kante)
+	for i in n:
+		var j := (i + 1) % n
+		_cap_tri(mb, [last[i], last[j], tip], [axis, axis, axis], [cols[i], cols[j], cols[i]])
+
+
+## Dreieck mit vorgegebenen Normalen, im Uhrzeigersinn von außen (Godot-Vorderseite).
+static func _cap_tri(mb: Geometry.MB, p: Array, nr: Array, c: Array) -> void:
+	var a: Vector3 = p[0]
+	var b: Vector3 = p[1]
+	var d: Vector3 = p[2]
+	var face := (b - a).cross(d - a)
+	if face.length_squared() < 1e-12:
+		return
+	var avg: Vector3 = (nr[0] as Vector3) + (nr[1] as Vector3) + (nr[2] as Vector3)
+	var order := [0, 1, 2] if face.dot(avg) < 0.0 else [0, 2, 1]
+	for k in order:
+		mb.verts.append(p[k])
+		mb.norms.append(nr[k])
+		mb.cols.append(c[k])
+	var base := mb.verts.size() - 3
+	mb.idx.append_array([base, base + 1, base + 2])
 
 
 static func _shrink_ring(ring: Array, f: float, z: float) -> Array:
@@ -411,7 +511,7 @@ static func _car_meshes(kind: int, player_body: bool = false) -> Array:
 				[-1.32, 0.92, 0.27, 1.03, 1.03, 0, 0], [-1.32, 0.92, 0.27, 1.03, 1.03, 1, 1],
 				[-0.72, 0.92, 0.27, 1.05, 1.92, 1, 1], [-0.72, 0.92, 0.27, 1.05, 1.92, 1, 0],
 				[-0.40, 0.92, 0.27, 1.06, 1.92, 1, 0], [-0.40, 0.92, 0.27, 1.06, 1.06, 0, 0],
-				[1.62, 0.92, 0.27, 1.06, 1.06, 0, 0], [1.74, 0.84, 0.30, 1.00, 1.00, 0, 0]])
+				[1.62, 0.92, 0.27, 1.06, 1.06, 0, 0], [1.74, 0.84, 0.30, 1.00, 1.00, 0, 0]], [], false, true)
 		3:   # Kompaktwagen mit steilem Heck (Fließheck, kurze Haube)
 			_car_loft(body, [
 				[-1.74, 0.72, 0.30, 0.58, 0.58, 0, 0], [-1.56, 0.90, 0.28, 0.80, 0.80, 0, 0],
@@ -729,7 +829,8 @@ static func _build_car_uncached(kind: int, paint: Material, style: int = 0, play
 		for sz in [-1.0, 1.0]:
 			var pivot := Node3D.new()
 			pivot.name = "Wheel%d" % wheels.size()
-			pivot.position = Vector3(sx * WHEEL_X, Constants.WHEEL_R, sz * Constants.WHEEL_Z)
+			var hip := 0.0 if kind == 2 and not player_body else hip_at(sz * Constants.WHEEL_Z, player_body) * 0.75   # Rad folgt dem Kotflügel
+			pivot.position = Vector3(sx * (WHEEL_X + hip), Constants.WHEEL_R, sz * Constants.WHEEL_Z)
 			if player_body:
 				_build_player_wheel(pivot, sx)
 				car.add_child(pivot)
