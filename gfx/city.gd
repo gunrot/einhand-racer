@@ -26,13 +26,11 @@ static func _city_roadside(n: Node3D, road_half: float, seg_len: float, idx: int
 	Geometry.merge_static_children(sw)
 	n.add_child(sw)
 	n.set_meta("sidew", sw)
-	if idx % 16 == 5:   # Zebrastreifen mit Ampeln (abwechselnd Grün und Rot)
+	if idx % 16 == 5:   # Zebrastreifen (ohne Ampel: Ampeln stehen nur an den Kreuzungen und haben dort eine Funktion)
 		var zb := Node3D.new()
 		for i in range(-7, 8):
 			zb.add_child(Geometry.plane(Vector2(0.5, 4.0), line, Vector3(float(i), 0.035, 0.0)))
-		for sx2 in [-1.0, 1.0]:
-			_traffic_light(zb, road_half, sx2, idx % 32 == 5)
-		Geometry.merge_static_children(zb, true)   # auch die runden Ampellampen und Lichthöfe
+		Geometry.merge_static_children(zb, true)
 		n.add_child(zb)
 		n.set_meta("zebra", zb)
 	var xn := _city_crossing(road_half, seg_len, idx)
@@ -50,7 +48,7 @@ static func _city_crossing(road_half: float, seg_len: float, idx: int) -> Node3D
 		n.add_child(Geometry.plane(Vector2(Constants.CITY_X_REACH, seg_len), asph, Vector3(sx * (road_half + Constants.CITY_X_REACH * 0.5), 0.005, 0.0)))
 		for j in 5:   # Mittellinie der Querstraße
 			n.add_child(Geometry.plane(Vector2(3.0, 0.18), line, Vector3(sx * (road_half + 3.0 + 7.0 * float(j)), 0.015, 0.0)))
-		_traffic_light(n, road_half, sx, idx % 2 == 0, -(seg_len * 0.5 + 0.8))
+		_traffic_light(n, road_half, sx, true, -(seg_len * 0.5 + 0.8), true)   # Phase kommt von traffic_lights.gd
 	Geometry.merge_static_children(n, true)   # auch die runden Ampellampen und Lichthöfe
 	return Geometry._feature_finish(n)
 
@@ -77,7 +75,7 @@ static func _parked_car(rng: RandomNumberGenerator) -> Node3D:
 ## Signalkopf wie eine echte Ampel: dunkles Gehäuse mit weißem Kontrastrahmen, drei runde Lampen mit Schirmblenden.
 ## Die leuchtende Lampe hat satte Farbe (mäßige Emission, damit Rot nicht weiß überstrahlt) und einen weichen,
 ## farbigen Lichthof davor; die anderen Lampen sind dunkel getönt.
-static func _traffic_light(n: Node3D, road_half: float, sx: float, green: bool, z0: float = 0.0) -> void:
+static func _traffic_light(n: Node3D, road_half: float, sx: float, green: bool, z0: float = 0.0, dynamic: bool = false) -> void:
 	var metal := Materials.shared("lamp_pole", Color(0.30, 0.32, 0.35), 0.3, 0.5)
 	var housing := Materials.shared("tl_head", Color(0.07, 0.075, 0.08), 0.2, 0.5)
 	var frame := Materials.shared("tl_frame", Color(0.92, 0.92, 0.90), 0.0, 0.6)
@@ -96,7 +94,8 @@ static func _traffic_light(n: Node3D, road_half: float, sx: float, green: bool, 
 	for i in 3:
 		var on: bool = (i == 2 and green) or (i == 0 and not green)
 		var y := 4.04 - 0.32 * float(i)
-		var lamp := Geometry.cylinder(0.105, 0.105, 0.04, _tl_lamp_mat(i, cols[i], on), Vector3(hx, y, z0 + 0.16), 20)
+		var lamp_mat: Material = _tl_dyn_lamp(i, cols[i]) if dynamic else _tl_lamp_mat(i, cols[i], on)
+		var lamp := Geometry.cylinder(0.105, 0.105, 0.04, lamp_mat, Vector3(hx, y, z0 + 0.16), 20)
 		lamp.rotation.x = PI * 0.5
 		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(lamp)
@@ -104,15 +103,76 @@ static func _traffic_light(n: Node3D, road_half: float, sx: float, green: bool, 
 		visor.rotation.x = -0.18
 		visor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(visor)
-		if on:   # weicher Lichthof vor der leuchtenden Lampe
+		if on or dynamic:   # weicher Lichthof um die leuchtende Lampe (Kreuzung: an/aus über set_light_state)
 			var q := QuadMesh.new()
 			q.size = Vector2(0.95, 0.95)
 			var glow := MeshInstance3D.new()
 			glow.mesh = q
-			glow.material_override = _tl_glow_mat(i, cols[i])
+			glow.material_override = _tl_dyn_glow(i, cols[i]) if dynamic else _tl_glow_mat(i, cols[i])
 			glow.position = Vector3(hx, y, z0 + 0.172)   # knapp hinter der Linse: nur der Rand strahlt, die Lampe bleibt satt
 			glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			n.add_child(glow)
+
+
+## Kreuzungsampeln: gemeinsame Materialien je Lampe, umgeschaltet von traffic_lights.gd (immer nur eine Kreuzung
+## ist in Sicht). state: 0 Grün, 1 Gelb, 2 Rot.
+const TL_COLORS := [Color(1.0, 0.06, 0.03), Color(1.0, 0.62, 0.05), Color(0.05, 1.0, 0.35)]
+static var light_state := 0
+
+
+static func _tl_dyn_lamp(i: int, c: Color) -> StandardMaterial3D:
+	var key := "tl_dyn_lamp_%d_%s" % [i, Settings.night]
+	if not _cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.emission_enabled = true
+		m.emission = c
+		m.roughness = 0.2
+		m.set_meta("lamp", i)
+		_cache[key] = m
+		_apply_lamp(m, i, _lamp_on(i, light_state))
+	return _cache[key]
+
+
+static func _tl_dyn_glow(i: int, c: Color) -> StandardMaterial3D:
+	var key := "tl_dyn_glow_%d_%s" % [i, Settings.night]
+	if not _cache.has(key):
+		var m := _tl_glow_mat(i, c).duplicate() as StandardMaterial3D
+		m.set_meta("glow", i)
+		m.set_meta("alpha", m.albedo_color.a)
+		_cache[key] = m
+		_apply_glow(m, _lamp_on(i, light_state))
+	return _cache[key]
+
+
+static func _lamp_on(i: int, state: int) -> bool:
+	return (state == 2 and i == 0) or (state == 1 and i == 1) or (state == 0 and i == 2)
+
+
+static func _apply_lamp(m: StandardMaterial3D, i: int, on: bool) -> void:
+	var c: Color = TL_COLORS[i]
+	m.albedo_color = c.darkened(0.6) if on else c.darkened(0.82)
+	m.emission_energy_multiplier = (0.5 if Settings.night else 1.4) if on else 0.0
+	m.metallic_specular = 0.5 if on else 0.7
+
+
+static func _apply_glow(m: StandardMaterial3D, on: bool) -> void:
+	var c := m.albedo_color
+	c.a = float(m.get_meta("alpha")) if on else 0.0
+	m.albedo_color = c
+
+
+## Alle Kreuzungsampeln auf eine Phase schalten.
+static func set_light_state(state: int) -> void:
+	light_state = state
+	for key in _cache:
+		var k := str(key)
+		if k.begins_with("tl_dyn_lamp_"):
+			var m: StandardMaterial3D = _cache[key]
+			var i: int = m.get_meta("lamp")
+			_apply_lamp(m, i, _lamp_on(i, state))
+		elif k.begins_with("tl_dyn_glow_"):
+			var g: StandardMaterial3D = _cache[key]
+			_apply_glow(g, _lamp_on(int(g.get_meta("glow")), state))
 
 
 static func _tl_lamp_mat(i: int, c: Color, on: bool) -> StandardMaterial3D:

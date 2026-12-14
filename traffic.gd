@@ -126,6 +126,16 @@ func update_speed(e: Enemy, delta: float) -> void:
 		e.speed = host.cur_speed + rel
 		return
 	var target: float = e.want - host.course.grade_at(-e.z) * 40.0   # bergauf langsamer, bergab schneller
+	var floor_speed := 8.0
+	# rote Ampel (Stadt): vor der Haltelinie anhalten
+	var tl = host.get("lights")
+	if tl != null:
+		var line: float = tl.stop_line()
+		if line < INF:
+			var to_line: float = line - (host.distance - e.z) - host.CAR_L * 0.5
+			if to_line > -1.0 and to_line < 55.0:
+				target = minf(target, maxf(to_line, 0.0) * 0.7)
+				floor_speed = 0.0
 	for o in list:
 		var other: Enemy = o
 		if other == e or other.flung or other.obstacle or other.oncoming or (absf(other.x - e.x) > 2.5 and absf(other.lane_x - e.x) > 2.5):   # auch Autos, die gerade in meine Spur wechseln
@@ -134,7 +144,10 @@ func update_speed(e: Enemy, delta: float) -> void:
 			var gap: float = e.z - other.z - host.CAR_L
 			if gap < 16.0:
 				target = minf(target, other.speed * (0.8 if gap < 6.0 else 1.0))
-	target = maxf(target, 8.0)
+				if other.speed < 2.0:   # Stau vor der Ampel: dahinter anhalten statt auffahren
+					target = minf(target, maxf(gap - 2.0, 0.0) * 0.7)
+					floor_speed = 0.0
+	target = maxf(target, floor_speed)
 	var rate := 14.0 if target > e.speed else 30.0
 	e.speed = move_toward(e.speed, target, rate * delta)
 

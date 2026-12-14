@@ -52,6 +52,7 @@ const PointerInput := preload("res://pointer_input.gd")
 const Powerups := preload("res://powerups.gd")
 const Boost := preload("res://boost.gd")
 const TrackEvents := preload("res://track_events.gd")
+const TrafficLights := preload("res://traffic_lights.gd")
 const Ramps := preload("res://ramps.gd")
 const Records := preload("res://records.gd")
 const WeatherFx := preload("res://weather_fx.gd")
@@ -137,6 +138,7 @@ var combo: Combo   # Combo: Kombo-Faktor und -Timer
 var kills := 0
 var level := 1
 var new_record_shown := false
+var lights: RefCounted   # TrafficLights: Ampeln, Querverkehr und Rot-Bonus an den Kreuzungen der Stadt
 var debug: RefCounted   # DebugTools: Test-Tasten, Fotomodus, Objektschau (nur Debug-Build)
 var steer: Steering     # Steering: Lenkung, Schleudern, Fliehkraft
 
@@ -293,6 +295,7 @@ func _ready() -> void:
 	gates = Gates.new(self)
 	spawner = Spawner.new(self)
 	events = TrackEvents.new(self)
+	lights = TrafficLights.new(self)
 	Engine.time_scale = 1.0   # falls ein Neustart in der Zeitlupe passiert
 	_load_cfg()
 	_setup_track()
@@ -721,6 +724,7 @@ func _simulate_step(delta: float) -> void:
 	traffic.update(delta)
 	if game_over:
 		return
+	lights.update(delta)
 	animate_cars(delta)
 	audio.update(delta)
 	jumps.update_ramps(delta)
