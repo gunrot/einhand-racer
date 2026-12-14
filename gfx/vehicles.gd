@@ -1025,7 +1025,13 @@ static func _player_lamps_and_mirror(car: Node3D, side: float, paint: Material, 
 	# Two separate inset clusters instead of a protruding full-width red bar.
 	var tx := side * 0.55
 	_flush_player_lens(car, Vector2(tx, 0.625), Vector2(0.199, 0.067), false, seal, 0.0015)
-	_flush_player_lens(car, Vector2(tx, 0.625), Vector2(0.192, 0.060), false, tail, 0.003)
+	# Rücklicht: dunkelrotes Glas mit zwei leuchtenden Ringen und einem Lichtband darunter (leuchten beim Bremsen auf)
+	var lens := Materials.shared("player_tail_lens", Color("4a0b0e"), 0.1, 0.12, 0.15)
+	_flush_player_lens(car, Vector2(tx, 0.625), Vector2(0.192, 0.060), false, lens, 0.003)
+	for ring in [-0.075, 0.035]:
+		_flush_player_lens(car, Vector2(tx + side * ring, 0.630), Vector2(0.036, 0.036), false, tail, 0.0042, true)
+		_flush_player_lens(car, Vector2(tx + side * ring, 0.630), Vector2(0.020, 0.020), false, lens, 0.0050, true)
+	_flush_player_lens(car, Vector2(tx - side * 0.02, 0.578), Vector2(0.15, 0.008), false, tail, 0.0042)
 	_flush_player_lens(car, Vector2(tx + side * 0.135, 0.612), Vector2(0.027, 0.018), false, amber, 0.0045)
 	_flush_player_lens(car, Vector2(tx - side * 0.125, 0.612), Vector2(0.025, 0.018), false, reverse, 0.0045)
 	# A small triangular mounting pad leads into a short stalk and a flattened shell.

@@ -326,6 +326,61 @@ static func _leaf_mesh(seed_value: int, kind: int, lod: bool = false) -> ArrayMe
 	return m
 
 
+## Grasstreifen neben der Straße: viele senkrechte Karten mit Foto-Grasbüscheln (textures/foliage/grass_strip.png)
+## zwischen x0 und x1 (seitlich), über die Länge `length` (z mittig). Die Karten stehen meist quer zur Fahrtrichtung,
+## damit man sie aus der Verfolgerkamera sieht; Normalen zeigen nach oben, so ist das Gras so hell wie der Boden.
+static func grass_verge_mesh(seed_value: int, x0: float, x1: float, length: float) -> ArrayMesh:
+	var key := "gverge_%d_%s_%s_%s" % [seed_value, x0, x1, length]
+	if _cache.has(key):
+		return _cache[key]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var lo := minf(x0, x1)
+	var hi := maxf(x0, x1)
+	var count := int((hi - lo) * length * 1.5)
+	for k in count:
+		# dichter an der Straße, außen lockerer
+		var t := pow(rng.randf(), 1.4)
+		var near_x := x0 + (x1 - x0) * t
+		var c := Vector3(near_x, 0.0, rng.randf_range(-0.5, 0.5) * length)
+		var h := rng.randf_range(0.5, 0.95) * (1.0 - 0.25 * t)
+		var w := rng.randf_range(0.9, 1.6)
+		var yaw := rng.randf_range(-0.9, 0.9) if rng.randf() < 0.8 else PI * 0.5 + rng.randf_range(-0.4, 0.4)
+		var ax := Vector3(cos(yaw), 0.0, sin(yaw)) * w * 0.5
+		var lean := Vector3(rng.randf_range(-0.08, 0.08), 0.0, rng.randf_range(-0.08, 0.08))
+		var top := Vector3(0, h, 0) + lean
+		var u0 := rng.randf()
+		var du := (w / h) * 0.25
+		var v_bot := rng.randf_range(0.30, 0.38)
+		var v_top := v_bot + rng.randf_range(0.12, 0.2)
+		var base := verts.size()
+		for corner in [[c - ax - Vector3(0, 0.06, 0), Vector2(u0, 1.0), v_bot], [c + ax - Vector3(0, 0.06, 0), Vector2(u0 + du, 1.0), v_bot],
+				[c - ax + top, Vector2(u0, 0.0), v_top], [c + ax + top, Vector2(u0 + du, 0.0), v_top]]:
+			verts.append(corner[0])
+			norms.append(Vector3.UP)
+			var b: float = corner[2]
+			cols.append(Color(b, b, b, 1.0))
+			uvs.append(corner[1])
+		idx.append_array([base, base + 1, base + 2, base + 1, base + 3, base + 2])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	m.surface_set_material(0, Materials._foliage_mat("photo_grass"))
+	_cache[key] = m
+	return m
+
+
 ## Baumstumpf mit Wurzelanlauf und hellem Schnitt oben.
 static func _stump_mesh(seed_value: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()

@@ -7,5 +7,7 @@ Quelle: Poly Haven (https://polyhaven.com), Lizenz CC0 1.0 (Public Domain), kein
   stone     <- old_stone_wall
   asphalt   <- asphalt_02
   leaves    <- shrub_04 (Blattatlas), mehrfach überlagert und in Graustufen umgerechnet; Normalenkarte daraus berechnet
+  grass     <- leafy_grass (halb Graustufen-Detail, halb Farbabweichung vom Mittelwert)
+  soil      <- forest_leaves_02 (ebenso)
 Änderung: auf 512 x 512 Pixel verkleinert; Farbbilder in Graustufen-Detail umgerechnet
 (mittlere Helligkeit 0,75), damit die Spielfarben sie einfärben; *_n = Normalenkarte (OpenGL).

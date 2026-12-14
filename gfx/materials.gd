@@ -2,6 +2,7 @@ extends RefCounted
 ## Gemeinsame Materialien, Texturen und Shader-Materialien mit Ressourcen-Cache.
 
 const Biomes := preload("res://gfx/biomes.gd")
+const Constants := preload("res://gfx/constants.gd")
 const Geometry := preload("res://gfx/geometry.gd")
 const Settings := preload("res://gfx/settings.gd")
 const Shaders := preload("res://gfx/shaders.gd")
@@ -112,6 +113,7 @@ static func _patch_noise() -> ImageTexture:
 
 ## Strecke weiterschieben: die Bodenflecken ziehen mit der Landschaft vorbei.
 static func update_ground(distance: float) -> void:
+	update_paint(distance)
 	if _cache.has("grass_list"):
 		for m in _cache["grass_list"]:
 			(m as ShaderMaterial).set_shader_parameter("course_distance", distance)
@@ -226,6 +228,9 @@ static func _terrain_textures(kind: String) -> Dictionary:
 	for image in [color, height, rough]:
 		image.generate_mipmaps()
 	var maps := {"color": ImageTexture.create_from_image(color), "normal": ImageTexture.create_from_image(height), "roughness": ImageTexture.create_from_image(rough)}
+	if kind == "grass" or kind == "soil":   # Fotoboden (Poly Haven leafy_grass / forest_leaves_02, CC0)
+		maps["color"] = load("res://textures/surfaces/%s.jpg" % kind)
+		maps["normal"] = load("res://textures/surfaces/%s_n.jpg" % kind)
 	_cache[key] = maps
 	return maps
 
@@ -425,8 +430,40 @@ static func _wear_mat(seg_l: float) -> StandardMaterial3D:
 	return m
 
 
+## Farben der vorgetäuschten Lackspiegelung passend zu Umgebung, Tageszeit und Wetter.
+static func _paint_env(m: ShaderMaterial) -> void:
+	var st: Dictionary = Biomes.style(Settings.biome)
+	var fog: Color = st["fog"]
+	var ground: Color = st["ground"]
+	var k := 1.0
+	if Settings.night:
+		k = 0.10
+	elif Settings.rain:
+		k = 0.55
+	elif Settings.tod != Constants.TOD_DAY:
+		k = 0.75
+	var sky := fog.lerp(Color(0.55, 0.70, 0.95), 0.45)
+	m.set_shader_parameter("env_sky", sky * k)
+	m.set_shader_parameter("env_horizon", fog.lightened(0.35) * k)
+	m.set_shader_parameter("env_ground", Color(0.07, 0.07, 0.08) * (0.5 + 0.5 * k))
+	var sil := ground.darkened(0.55)
+	if Settings.biome in [1, 2]:   # Wüste, Schnee: Felsen und dunkle Fichten
+		sil = Color(0.25, 0.22, 0.20)
+	elif Settings.biome in [3, 6, 7]:   # Stadt, Kleinstadt, Küste: Häuserreihen
+		sil = Color(0.32, 0.30, 0.30)
+	m.set_shader_parameter("env_sil", sil * k)
+	m.set_shader_parameter("env_strength", 0.35 if Settings.night else 0.6)
+
+
+## Strecke weiterschieben: die gespiegelte Silhouette auf dem Lack zieht mit.
+static func update_paint(distance: float) -> void:
+	if _cache.has("paint_list"):
+		for m in _cache["paint_list"]:
+			(m as ShaderMaterial).set_shader_parameter("env_scroll", distance)
+
+
 static func _paint_mat(color: Color) -> Material:
-	var key := "paint2_%s" % color.to_html()
+	var key := "paint3_%s_b%d_t%d_%s%s" % [color.to_html(), Settings.biome, Settings.tod, Settings.night, Settings.rain]
 	if _cache.has(key):
 		return _cache[key]
 	# Alle Lackfarben teilen EIN Shader-Objekt (nur der Parameter base_color unterscheidet sich): ein eigenes Shader-Objekt
@@ -446,7 +483,13 @@ static func _paint_mat(color: Color) -> Material:
 	gm.shader = _cache["paint_shader_ghost"]
 	gm.set_shader_parameter("base_color", color)
 	gm.set_shader_parameter("alpha", 0.35)
+	_paint_env(m)
+	_paint_env(gm)
 	m.set_meta("ghost", gm)
+	if not _cache.has("paint_list"):
+		_cache["paint_list"] = []
+	(_cache["paint_list"] as Array).append(m)
+	(_cache["paint_list"] as Array).append(gm)
 	_cache[key] = m
 	return m
 
@@ -632,6 +675,7 @@ const PHOTO_FOLIAGE := {
 	"photo_fir": ["fir_branch", 2.0],
 	"photo_fir_snow": ["fir_branch", 2.0],
 	"photo_fern": ["fern", 2.1],
+	"photo_grass": ["grass_strip", 2.0],
 }
 
 

@@ -10,6 +10,7 @@ const Geometry := preload("res://gfx/geometry.gd")
 const Landscape := preload("res://gfx/landscape.gd")
 const Materials := preload("res://gfx/materials.gd")
 const Settings := preload("res://gfx/settings.gd")
+const Cfg := preload("res://cfg.gd")
 
 static var _cache := {}
 
@@ -31,10 +32,35 @@ static func make_ground_piece(seg_len: float, idx: int) -> Node3D:
 		n.add_child(Geometry.plane(Vector2(wo, seg_len + 0.6), mo, Vector3(-(wc + wo * 0.5), -0.34, 0)))
 		n.add_child(Geometry.plane(Vector2(wo, seg_len + 0.6), mo, Vector3(wc + wo * 0.5, -0.34, 0)))
 		n.set_meta("centre", centre)
+		_add_grass_verge(centre, seg_len, idx, Vector3(0, -0.34, 0))   # liegt auf der Mitte: fällt mit ihr am See weg
 		return n
 	var m := Materials.grass_mat("grass%d_w%d" % [idx % 2, int(w)], tint, Vector2(w / 6.0, (seg_len + 0.6) / 6.0))
 	n.add_child(Geometry.plane(Vector2(w, seg_len + 0.6), m, Vector3(0, -0.34, 0)))
+	if Settings.biome in GRASS_VERGE_BIOMES:
+		_add_grass_verge(n, seg_len, idx, Vector3(0, -0.34, 0))
 	return n
+
+
+## Umgebungen mit Grasstreifen neben der Straße (Wald, Alpen, Dorf, Herbst).
+const GRASS_VERGE_BIOMES := [0, 4, 5, 8]
+const VERGE_ROAD_HALF := 7.5   # halbe Fahrbahnbreite (main.gd ROAD_HALF)
+
+
+## Hohes Gras links und rechts neben dem Schotterrand, als Kind des Bodenstücks (folgt Höhe und Neigung,
+## verschwindet mit dem Boden an Brücken). Vier Varianten je Seite.
+static func _add_grass_verge(parent: Node3D, seg_len: float, idx: int, offset: Vector3) -> void:
+	var dens := clampf(Cfg.f("plant_density"), 0.3, 1.0)
+	for side in [-1.0, 1.0]:
+		var x0: float = side * (VERGE_ROAD_HALF + 3.7)
+		var x1: float = side * (VERGE_ROAD_HALF + 3.7 + 6.5 * dens)
+		var mi := MeshInstance3D.new()
+		mi.mesh = Landscape.grass_verge_mesh(4100 + (idx % 4) * 7 + (1 if side > 0.0 else 0), x0, x1, seg_len + 0.6)
+		mi.position = offset
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 120.0
+		mi.visibility_range_end_margin = 20.0
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		parent.add_child(mi)
 
 
 ## Straßenstück: die vielen einfachen Teile (Fahrbahn, Linien, Schotter, Zaun) werden zu wenigen Meshes verschmolzen.

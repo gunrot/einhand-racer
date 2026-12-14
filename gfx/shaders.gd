@@ -7,6 +7,20 @@ extends RefCounted
 const PAINT_SHADER := """
 shader_type spatial;
 uniform vec3 base_color : source_color = vec3(1.0);
+// Vorgetäuschte Umgebungsspiegelung wie bei Burnout: Himmel oben, heller Horizont, dunkler Boden und eine
+// Silhouette aus Bäumen/Häusern, die mit der gefahrenen Strecke (env_scroll) über den Lack zieht.
+uniform vec3 env_sky : source_color = vec3(0.62, 0.74, 0.90);
+uniform vec3 env_horizon : source_color = vec3(0.92, 0.90, 0.86);
+uniform vec3 env_ground : source_color = vec3(0.09, 0.09, 0.10);
+uniform vec3 env_sil : source_color = vec3(0.16, 0.20, 0.14);
+uniform float env_strength = 0.6;
+uniform float env_scroll = 0.0;
+float hash1(float x) { return fract(sin(x * 127.1) * 43758.5453); }
+float vnoise(float x) {
+	float i = floor(x);
+	float f = fract(x);
+	return mix(hash1(i), hash1(i + 1.0), f * f * (3.0 - 2.0 * f));
+}
 void fragment() {
 	vec3 vc = COLOR.rgb;
 	// Scheiben sind in den Vertexfarben dunkelblau codiert: dort glänzt es wie Glas
@@ -23,7 +37,18 @@ void fragment() {
 	// GHOST_ALPHA
 	// Flachwinkel-Reflexion: Scheiben und Lack bekommen einen hellen Rand
 	float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = vec3(0.30, 0.34, 0.40) * fr * mix(0.05, 0.04, gl);
+	vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
+	float h = r.y;
+	vec3 env = mix(env_ground, env_horizon, smoothstep(-0.10, 0.0, h));
+	env = mix(env, env_sky, smoothstep(0.03, 0.40, h));
+	// Silhouette knapp über dem Horizont: seitlich gespiegelt zieht sie nach hinten weg
+	float along = r.z / max(abs(r.x), 0.25);
+	float top = 0.05 + 0.13 * vnoise(along * 2.0 + env_scroll * 0.22) + 0.05 * vnoise(along * 9.0 + env_scroll * 0.9);
+	float sil = smoothstep(-0.01, 0.01, h) * (1.0 - smoothstep(top - 0.015, top + 0.015, h)) * smoothstep(0.2, 0.6, abs(r.x));
+	env = mix(env, env_sil, sil * 0.85);
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
+	float refl = mix(0.05 + 0.65 * fres, 0.22 + 0.70 * fres, gl);
+	EMISSION = vec3(0.30, 0.34, 0.40) * fr * mix(0.05, 0.04, gl) + env * refl * env_strength;
 }
 """
 
@@ -55,7 +80,7 @@ void fragment() {
 	// Linear equivalents of the StandardMaterial3D road/ground tints.
 	vec3 road_c = texture(asphalt, uv / 2.5).rgb * mix(road_tint, wet_road_tint, wet);
 	vec3 gravel_c = gravel_tint * (0.68 + grit * 0.35) * mix(1.0, 0.73, wet);
-	vec3 grass_c = terrain_tint * texture(terrain_grain, uv / 6.0).rgb * mix(1.0, 0.70, wet);
+	vec3 grass_c = terrain_tint * texture(terrain_grain, uv / (segment_length * 0.5)).rgb * mix(1.0, 0.70, wet);   // nahtlos je Stück
 	ALBEDO = mix(mix(road_c, gravel_c, gravel), grass_c, grass);
 	ROUGHNESS = mix(mix(0.92, 0.98, gravel), mix(0.32, 0.80, gravel), wet);
 }
@@ -304,8 +329,10 @@ void fragment() {
 	vec3 patch = mix(lush, dry, smoothstep(0.40, 0.62, n));
 	patch *= 0.90 + 0.10 * texture(noise, q / 7.0 + 0.7).r;
 	patch = mix(vec3(1.0), patch, clamp(strength, 0.0, 1.0));
-	ALBEDO = tint * texture(albedo_tex, UV).rgb * patch;
-	NORMAL_MAP = texture(normal_tex, UV).rgb;
+	// Fotoboden an der Strecke verankert (alle 3,5 m wiederholt): keine Nähte zwischen den Bodenstücken
+	vec2 tuv = q / 3.5;
+	ALBEDO = tint * texture(albedo_tex, tuv).rgb * patch;
+	NORMAL_MAP = texture(normal_tex, tuv).rgb;
 	NORMAL_MAP_DEPTH = normal_depth;
 	ROUGHNESS = rough * texture(rough_tex, UV).r;
 }
@@ -477,8 +504,8 @@ void fragment() {
 	ALBEDO = mix(base, COLOR.rgb * (0.34 + lum * 0.62), snow);
 	// In kleinen Mipmap-Stufen wird das Alpha weicher: anheben, damit ferne Kronen nicht ausdünnen.
 	vec2 texel = fwidth(UV) * vec2(textureSize(tex, 0));
-	float mip = max(0.0, log2(max(max(texel.x, texel.y), 1.0)));
-	ALPHA = clamp(t.a * (1.0 + mip * 0.3 * photo), 0.0, 1.0);
+	float mip = max(0.0, log2(max(sqrt(texel.x * texel.y), 1.0)));   // Mittel: schräge Karten nicht zu dicht
+	ALPHA = clamp(t.a * (1.0 + mip * 0.22 * photo), 0.0, 1.0);
 	ALPHA_SCISSOR_THRESHOLD = cutoff;
 	ROUGHNESS = 0.9;
 	if (!FRONT_FACING) {
