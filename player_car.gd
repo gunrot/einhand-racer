@@ -73,6 +73,17 @@ func build(parent: Node3D) -> void:
 		cone.position = Vector3(sx * 0.45, 0.45, 2.7)
 		node.add_child(cone)
 		boost_cones.append(cone)
+	if Gfx.night or Gfx.rain:   # Aufheller: nachts und bei Regen bleibt das eigene Auto immer gut erkennbar
+		var fill := OmniLight3D.new()
+		fill.name = "FillLight"
+		fill.light_color = Color(0.85, 0.90, 1.0)
+		fill.light_energy = 1.6 if Gfx.night else 0.7
+		fill.omni_range = 7.5
+		fill.omni_attenuation = 0.8
+		fill.shadow_enabled = false
+		fill.light_specular = 0.6
+		fill.position = Vector3(0.6, 2.6, 2.8)   # hinten oben, wie die Kamera: beleuchtet Heck, Dach und Flanke
+		node.add_child(fill)
 	boost_light = OmniLight3D.new()
 	boost_light.light_color = Color(1.0, 0.62, 0.25)
 	boost_light.omni_range = 7.0
