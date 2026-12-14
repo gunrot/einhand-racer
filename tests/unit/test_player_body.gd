@@ -16,7 +16,7 @@ func test_rear_lip_stays_close_to_deck_and_plate_uses_readable_text() -> void:
 		max_rise = maxf(max_rise, rise)
 		if absf(vertex.x) > 0.62: edge_rise = maxf(edge_rise, rise)
 	assert_gt(max_rise, 0.025)
-	assert_lt(max_rise, 0.035)
+	assert_lt(max_rise, 0.055)   # Abrisskante (Ducktail), aber kein Flügel
 	assert_lt(edge_rise, 0.001)
 	var labels := 0
 	var lights := 0

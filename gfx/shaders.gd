@@ -21,18 +21,25 @@ float vnoise(float x) {
 	float f = fract(x);
 	return mix(hash1(i), hash1(i + 1.0), f * f * (3.0 - 2.0 * f));
 }
+varying float local_y;
+void vertex() {
+	local_y = VERTEX.y;
+}
 void fragment() {
 	vec3 vc = COLOR.rgb;
+	// nach unten gewandte Flächen spiegeln die Straße, nicht den hellen Himmel; unten etwas Bodenschatten
+	float down = smoothstep(0.15, -0.55, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
+	float ao = mix(0.55, 1.0, smoothstep(0.17, 0.33, local_y));
 	// Scheiben sind in den Vertexfarben dunkelblau codiert: dort glänzt es wie Glas
 	float gl = smoothstep(0.025, 0.07, vc.b - vc.r);
 	vec3 paint = base_color * vc;
 	vec3 glass = vec3(0.020, 0.028, 0.034);   // fast schwarzes Glas, lebt von der Spiegelung
-	ALBEDO = mix(paint, glass, gl);
+	ALBEDO = mix(paint, glass, gl) * ao;
 	// Lack: Metallic-Grundierung unter einer glatten Klarlackschicht, Glas fast spiegelglatt
 	METALLIC = mix(0.18, 0.0, gl);
-	SPECULAR = mix(0.50, 0.85, gl);
+	SPECULAR = mix(0.50, 0.85, gl) * mix(1.0, 0.2, down);
 	ROUGHNESS = mix(0.32, 0.04, gl);
-	CLEARCOAT = 1.0 - gl;
+	CLEARCOAT = (1.0 - gl) * (1.0 - down);
 	CLEARCOAT_ROUGHNESS = 0.06;
 	// GHOST_ALPHA
 	// Flachwinkel-Reflexion: Scheiben und Lack bekommen einen hellen Rand
@@ -47,8 +54,8 @@ void fragment() {
 	float sil = smoothstep(-0.01, 0.01, h) * (1.0 - smoothstep(top - 0.015, top + 0.015, h)) * smoothstep(0.2, 0.6, abs(r.x));
 	env = mix(env, env_sil, sil * 0.85);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
-	float refl = mix(0.05 + 0.65 * fres, 0.16 + 0.84 * fr, gl);
-	EMISSION = vec3(0.30, 0.34, 0.40) * fr * mix(0.05, 0.04, gl) + env * refl * env_strength;
+	float refl = mix(0.05 + 0.45 * fres, 0.16 + 0.84 * fr, gl);
+	EMISSION = (vec3(0.30, 0.34, 0.40) * fr * mix(0.05, 0.04, gl) + env * refl * env_strength) * ao * (1.0 - 0.7 * down);
 }
 """
 

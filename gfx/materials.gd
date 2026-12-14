@@ -444,7 +444,7 @@ static func _paint_env(m: ShaderMaterial) -> void:
 		k = 0.75
 	var sky := fog.lerp(Color(0.55, 0.70, 0.95), 0.45)
 	m.set_shader_parameter("env_sky", sky * k)
-	m.set_shader_parameter("env_horizon", fog.lightened(0.35) * k)
+	m.set_shader_parameter("env_horizon", fog.lightened(0.12) * k)
 	m.set_shader_parameter("env_ground", Color(0.07, 0.07, 0.08) * (0.5 + 0.5 * k))
 	var sil := ground.darkened(0.55)
 	if Settings.biome in [1, 2]:   # Wüste, Schnee: Felsen und dunkle Fichten

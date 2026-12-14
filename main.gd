@@ -795,7 +795,7 @@ func animate_cars(delta: float) -> void:
 	if Gfx.rain:
 		Gfx.Vehicles.set_streaks_visible(player, not flight.airborne and not flight.crashing())
 	var tail: StandardMaterial3D = player.get_meta("tail_mat")
-	tail.emission_energy_multiplier = 3.2 if throttle < 0.0 else 1.1
+	tail.emission_energy_multiplier = 5.0 if throttle < 0.0 else 1.6   # Bremslicht deutlich heller (Glow)
 	if tail.has_meta("streak"):
 		(tail.get_meta("streak") as ShaderMaterial).set_shader_parameter("energy", tail.emission_energy_multiplier)
 	for f in flames:
@@ -803,6 +803,7 @@ func animate_cars(delta: float) -> void:
 	boost_vis = move_toward(boost_vis, 1.0 if power.turbo > 0.0 and not game_over else 0.0, 6.0 * delta)
 	boost_flash = maxf(0.0, boost_flash - 2.5 * delta)
 	car_rig.update_boost(boost_vis, boost_flash)
+	car_rig.update_motion(delta, steer.yaw, speed, flight.airborne)
 
 
 func spin_wheels(car: Node3D, dist: float) -> void:

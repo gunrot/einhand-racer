@@ -945,7 +945,7 @@ static func _player_rear_details(car: Node3D, paint: Material) -> void:
 	var spoiler := Geometry.MB.new()
 	var rows := []
 	var colors := []
-	var sections := [[1.53, 0.001], [1.59, 0.020], [1.64, 0.032], [1.67, 0.001]]
+	var sections := [[1.53, 0.001], [1.59, 0.030], [1.645, 0.050], [1.675, 0.001]]   # deutliche Abrisskante (Ducktail)
 	var samples := []
 	for i in range(sections.size() - 1):
 		for j in 6:
@@ -968,6 +968,10 @@ static func _player_rear_details(car: Node3D, paint: Material) -> void:
 	lip.mesh = spoiler.build()
 	lip.material_override = paint
 	car.add_child(lip)
+	# Diffusor: breite schwarze Zone unten am Heck mit vier senkrechten Finnen
+	_flush_player_lens(car, Vector2(0, 0.27), Vector2(0.60, 0.045), false, trim, 0.0022)
+	for fx in [-0.24, -0.08, 0.08, 0.24]:
+		_flush_player_lens(car, Vector2(fx, 0.265), Vector2(0.008, 0.038), false, Materials.shared("player_diffuser_fin", Color("3a3d42"), 0.3, 0.5), 0.012)
 	for x in [-0.46, 0.46]:
 		_flush_player_lens(car, Vector2(x, 0.325), Vector2(0.069, 0.05), false, trim, 0.003)
 		var mouth := maxf(_player_lamp_surface(x - 0.043, 0.34, false), _player_lamp_surface(x + 0.043, 0.34, false)) + 0.018
@@ -1155,6 +1159,9 @@ static func _player_lamps_and_mirror(car: Node3D, side: float, paint: Material, 
 		_flush_player_lens(car, Vector2(tx + side * ring, 0.630), Vector2(0.036, 0.036), false, tail, 0.0042, true)
 		_flush_player_lens(car, Vector2(tx + side * ring, 0.630), Vector2(0.020, 0.020), false, lens, 0.0050, true)
 	_flush_player_lens(car, Vector2(tx - side * 0.02, 0.578), Vector2(0.15, 0.008), false, tail, 0.0042)
+	if side > 0.0:   # Lichtband quer über das Heck zwischen den beiden Leuchten (einmal, in der Mitte)
+		_flush_player_lens(car, Vector2(0, 0.625), Vector2(0.40, 0.024), false, lens, 0.0025)
+		_flush_player_lens(car, Vector2(0, 0.625), Vector2(0.33, 0.0065), false, tail, 0.0035)
 	_flush_player_lens(car, Vector2(tx + side * 0.135, 0.612), Vector2(0.027, 0.018), false, amber, 0.0045)
 	_flush_player_lens(car, Vector2(tx - side * 0.125, 0.612), Vector2(0.025, 0.018), false, reverse, 0.0045)
 	# A small triangular mounting pad leads into a short stalk and a flattened shell.

@@ -55,6 +55,9 @@ func build(parent: Node3D) -> void:
 	_body_visuals.clear()
 	for child in node.get_children():
 		if child is Node3D: _body_visuals.append(child)
+	_make_body_pivot()
+	blob = _make_blob_shadow()
+	node.add_child(blob)
 	parent.add_child(node)
 	if Gfx.night or Gfx.rain or Gfx.sky3d:   # Nacht und Regen: Scheinwerferlicht auf die Straße
 		var hl := _make_headlight()
@@ -253,6 +256,81 @@ func _apply_ghost(n: Node, on: bool) -> void:
 var _smoke: CPUParticles3D
 var _sparks: CPUParticles3D
 var _rest := {}          # Ausgangslage der Karosserieteile (Rotation, Skalierung)
+var body_pivot: Node3D   # Karosserie ohne Räder: wankt in Kurven und nickt beim Bremsen/Gasgeben
+var blob: MeshInstance3D # weicher Schatten unter dem Auto
+var _roll := 0.0
+var _pitch := 0.0
+var _last_speed := -1.0
+const BODY_PIVOT_Y := 0.45     # Drehpunkt der Karosserie (lokal, ungefähr Schwerpunkt)
+const MAX_ROLL := 0.044        # 2,5 Grad
+const MAX_DIVE := 0.026        # 1,5 Grad nach vorn beim Bremsen
+const MAX_SQUAT := 0.017       # 1 Grad nach hinten beim Gasgeben
+
+
+## Karosserieteile (alles außer den Rädern) unter einen eigenen Knoten hängen, der um den Schwerpunkt kippt.
+func _make_body_pivot() -> void:
+	body_pivot = Node3D.new()
+	body_pivot.name = "BodyPivot"
+	body_pivot.position = Vector3(0, BODY_PIVOT_Y, 0)
+	node.add_child(body_pivot)
+	for child in node.get_children():
+		if child == body_pivot or not child is Node3D or str(child.name).begins_with("Wheel") or str(child.name).begins_with("WetStreak"):
+			continue
+		var n3 := child as Node3D
+		var xf := n3.transform
+		n3.owner = null   # Teile stammen aus einer gepackten Vorlage: Besitzer lösen, sonst meckert Godot beim Umhängen
+		node.remove_child(n3)
+		body_pivot.add_child(n3)
+		n3.transform = Transform3D(xf.basis, xf.origin - Vector3(0, BODY_PIVOT_Y, 0))
+
+
+## Weicher Kontaktschatten: dunkler Kern, weicher Rand, etwas größer als der Grundriss.
+static func _make_blob_shadow() -> MeshInstance3D:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var d := Vector2((float(x) - 31.5) / 31.5, (float(y) - 31.5) / 31.5)
+			var r := pow(pow(absf(d.x), 3.0) + pow(absf(d.y), 3.0), 1.0 / 3.0)   # abgerundetes Rechteck
+			img.set_pixel(x, y, Color(0, 0, 0, (1.0 - smoothstep(0.35, 1.0, r)) * 0.85))
+	img.generate_mipmaps()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.albedo_color = Color(0, 0, 0, 0.85)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.render_priority = -1
+	var q := QuadMesh.new()
+	q.size = Vector2(2.2, 4.2)
+	q.orientation = PlaneMesh.FACE_Y
+	var mi := MeshInstance3D.new()
+	mi.name = "BlobShadow"
+	mi.mesh = q
+	mi.material_override = m
+	mi.position = Vector3(0, 0.025, 0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+## Karosserie wankt in Kurven (nach außen) und nickt beim Bremsen nach vorn bzw. beim Gasgeben nach hinten.
+## yaw: Gierwinkel der Lenkung, speed: Fahrtempo (ohne Turbo), airborne: in der Luft keine Federbewegung.
+func update_motion(delta: float, yaw: float, speed: float, airborne: bool) -> void:
+	if body_pivot == null or delta <= 0.0:
+		return
+	var accel := 0.0 if _last_speed < 0.0 else (speed - _last_speed) / delta
+	_last_speed = speed
+	var roll_target := clampf(-yaw * 0.16, -MAX_ROLL, MAX_ROLL)
+	var pitch_target := clampf(accel / 60.0, -1.0, 1.0)
+	pitch_target = pitch_target * (MAX_DIVE if pitch_target < 0.0 else MAX_SQUAT)
+	if airborne:
+		roll_target = 0.0
+		pitch_target = 0.0
+	var k := 1.0 - exp(-8.0 * delta)
+	_roll += (roll_target - _roll) * k
+	_pitch += (pitch_target - _pitch) * k
+	body_pivot.rotation = Vector3(_pitch, 0.0, _roll)
+	if blob != null:
+		blob.visible = not airborne
 var _shown_damage := 0.0
 
 
