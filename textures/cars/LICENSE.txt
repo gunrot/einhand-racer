@@ -1,0 +1,2 @@
+plates.png: Kennzeichen-Atlas für die Verkehrsautos, selbst erstellt (Python/Pillow) mit der Schrift DejaVu Sans
+(freie Lizenz, siehe https://dejavu-fonts.github.io/License.html). Die Kennzeichen sind ausgedacht.

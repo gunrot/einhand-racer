@@ -385,7 +385,7 @@ static func _car_meshes(kind: int, player_body: bool = false) -> Array:
 	var body := Geometry.MB.new()
 	if player_body:
 		_car_loft(body, _player_stations(), [], true)
-		var result := [body.build(), null, null]
+		var result := [Geometry.weld_normals(body.build()), null, null]
 		_cache[key] = result
 		return result
 	match kind:
@@ -434,7 +434,7 @@ static func _car_meshes(kind: int, player_body: bool = false) -> Array:
 				[0.82, 0.93, 0.27, 0.90, 1.40, 1, 1], [1.22, 0.93, 0.27, 0.90, 0.90, 1, 1],
 				[1.22, 0.93, 0.27, 0.90, 0.90, 0, 0], [1.60, 0.93, 0.28, 0.88, 0.88, 0, 0],
 				[1.74, 0.80, 0.32, 0.78, 0.78, 0, 0]], [1.30, 1.66])
-	var res := [body.build(), null, null]
+	var res := [Geometry.weld_normals(body.build()), null, null]
 	if kind == 2:
 		var cargo := Geometry.MB.new()
 		_rbox(cargo, Vector3(0.84, 0.78, 1.11), Vector3(0, 1.40, 0.69), 8.0)
@@ -999,12 +999,27 @@ static func _traffic_lamps(car: Node3D, kind: int, side: float, tail: Material) 
 	var hx := side * 0.55
 	var round_head := kind >= 3
 	var head_size := Vector2(0.105, 0.087) if round_head else Vector2(0.155, 0.048)
+	var reflector := Materials.shared("traffic_lamp_reflector", Color("8a9096"), 0.75, 0.22)
+	var tail_glass := Materials.shared("traffic_tail_glass", Color("520d10"), 0.1, 0.15, 0.12)
 	_flush_player_lens(car, Vector2(hx, 0.56), head_size + Vector2(0.008, 0.008), true, seal, 0.009, round_head, kind)
-	_flush_player_lens(car, Vector2(hx, 0.56), head_size, true, head, 0.012, round_head, kind)
+	if round_head:   # Rundscheinwerfer: Chromreflektor, darin die leuchtende Linse
+		_flush_player_lens(car, Vector2(hx, 0.56), head_size, true, reflector, 0.012, true, kind)
+		_flush_player_lens(car, Vector2(hx, 0.56), head_size * 0.62, true, head, 0.016, true, kind)
+	else:   # Breitband: Chromreflektor mit zwei runden Projektoren
+		_flush_player_lens(car, Vector2(hx, 0.56), head_size, true, reflector, 0.012, false, kind)
+		for off in [-0.07, 0.06]:
+			_flush_player_lens(car, Vector2(hx + side * off, 0.56), Vector2(0.034, 0.034), true, head, 0.016, true, kind)
 	var rear_center := Vector2(side * (0.73 if kind == 2 else 0.55), 1.20 if kind == 2 else 0.67)
 	var rear_half := Vector2(0.045, 0.21) if kind == 2 else Vector2(0.185, 0.059)
 	_flush_player_lens(car, rear_center, rear_half + Vector2(0.007, 0.007), false, seal, 0.005, false, kind)
-	_flush_player_lens(car, rear_center, rear_half, false, tail, 0.008, false, kind)
+	# Rücklicht: dunkelrotes Glas mit zwei leuchtenden Lichtbändern (leuchten beim Bremsen heller)
+	_flush_player_lens(car, rear_center, rear_half, false, tail_glass, 0.008, false, kind)
+	if kind == 2:
+		for off in [-0.09, 0.09]:
+			_flush_player_lens(car, rear_center + Vector2(0, off), Vector2(0.030, 0.045), false, tail, 0.011, false, kind)
+	else:
+		for off in [0.022, -0.020]:
+			_flush_player_lens(car, rear_center + Vector2(side * 0.02, off), Vector2(rear_half.x * 0.78, 0.011), false, tail, 0.011, false, kind)
 	var indicator := rear_center + Vector2(0, -0.13) if kind == 2 else rear_center + Vector2(side * 0.13, -0.012)
 	var reverse_center := rear_center + Vector2(0, 0.13) if kind == 2 else rear_center - Vector2(side * 0.12, 0.012)
 	_flush_player_lens(car, indicator, Vector2(0.027, 0.017), false, amber, 0.011, false, kind)
@@ -1102,6 +1117,35 @@ static func _build_player_wheel(pivot: Node3D, side: float) -> void:
 
 ## Kleinteile: Auspuff, Diffusor, Blinker, Rückfahrlicht, Kennzeichen mit Rahmen und Ziffern, Türgriffe,
 ## Nebelscheinwerfer, Kühlerlamellen, Dachantenne, Schlammlappen und Türgriffe am Transporter.
+## Kennzeichen-Fläche nach hinten (+z) mit einem der vier Schilder aus dem Atlas.
+static func _plate_face(size: Vector2, variant: int, pos: Vector3) -> MeshInstance3D:
+	var key := "plate_face_%d_%s" % [variant, size]
+	if not _cache.has(key):
+		var hx := size.x * 0.5
+		var hy := size.y * 0.5
+		var v0 := float(variant) * 0.25
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-hx, -hy, 0), Vector3(hx, -hy, 0), Vector3(-hx, hy, 0), Vector3(hx, hy, 0)])
+		arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK])
+		arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, v0 + 0.25), Vector2(1, v0 + 0.25), Vector2(0, v0), Vector2(1, v0)])
+		arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 2, 1, 1, 2, 3])   # im Uhrzeigersinn von hinten gesehen
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		_cache[key] = m
+	if not _cache.has("plate_tex_mat"):
+		var pm := StandardMaterial3D.new()
+		pm.albedo_texture = load("res://textures/cars/plates.png")
+		pm.roughness = 0.55
+		pm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_cache["plate_tex_mat"] = pm
+	var mi := MeshInstance3D.new()
+	mi.mesh = _cache[key]
+	mi.material_override = _cache["plate_tex_mat"]
+	mi.position = pos
+	return mi
+
+
 static func _car_details(car: Node3D, kind: int, paint: Material, bump: Material, ry: float, fy: float, player_body: bool = false) -> void:
 	var chrome := Materials.shared("chrome", Color(0.80, 0.82, 0.86), 0.9, 0.22)
 	var black := Materials.shared("plastic", Color(0.07, 0.07, 0.08), 0.0, 0.55)
@@ -1155,10 +1199,8 @@ static func _car_details(car: Node3D, kind: int, paint: Material, bump: Material
 	var pz := 1.84 if kind != 2 else 1.88
 	var py := ry - 0.20 if kind != 2 else 0.62
 	if not player_body: car.add_child(Geometry.box(Vector3(0.45, 0.16, 0.014), plate_dark, Vector3(0, py, pz - 0.006)))
-	for ci in 6:
-		if player_body: continue
-		var cw := 0.035 if ci % 3 != 2 else 0.022
-		car.add_child(Geometry.box(Vector3(cw, 0.06, 0.006), plate_dark, Vector3(-0.15 + 0.06 * float(ci), py, pz + 0.012)))
+	if not player_body:   # Schild mit lesbarer Nummer (textures/cars/plates.png, vier ausgedachte Kennzeichen)
+		car.add_child(_plate_face(Vector2(0.40, 0.10), kind % 4, Vector3(0, py, pz + 0.0105)))
 	# --- Seiten: Türgriffe und Tankklappe
 	var door_z := -0.60
 	match kind:

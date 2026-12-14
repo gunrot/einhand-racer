@@ -203,6 +203,43 @@ class MB:
 		return m
 
 
+## Normalen glätten: Punkte an derselben Stelle (doppelte Ringe an Fenster- und Farbwechseln) bekommen eine gemeinsame
+## Normale, solange ihre Normalen weniger als `max_angle` Grad auseinanderliegen; schärfere Kanten bleiben hart.
+## Beseitigt die senkrechten Schattierungsstreifen an den Stationen der Karosserie.
+static func weld_normals(m: ArrayMesh, max_angle: float = 50.0) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	var limit := cos(deg_to_rad(max_angle))
+	for si in m.get_surface_count():
+		var arr: Array = m.surface_get_arrays(si)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var groups := {}
+		for i in verts.size():
+			var v := verts[i]
+			var key := Vector3i(roundi(v.x * 2000.0), roundi(v.y * 2000.0), roundi(v.z * 2000.0))
+			if groups.has(key):
+				(groups[key] as PackedInt32Array).append(i)
+			else:
+				groups[key] = PackedInt32Array([i])
+		var result := norms.duplicate()
+		for key in groups:
+			var g: PackedInt32Array = groups[key]
+			if g.size() < 2:
+				continue
+			for i in g:
+				var acc := Vector3.ZERO
+				for j in g:
+					if norms[i].dot(norms[j]) >= limit:
+						acc += norms[j]
+				if acc.length_squared() > 1e-8:
+					result[i] = acc.normalized()
+		arr[Mesh.ARRAY_NORMAL] = result
+		arr[Mesh.ARRAY_TANGENT] = null
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		out.surface_set_material(si, m.surface_get_material(si))
+	return out
+
+
 ## Weiche Zwischenwerte aus Stützpunkten [[t, wert], ...].
 static func _interp(keys: Array, t: float) -> float:
 	if t <= (keys[0] as Array)[0]:
