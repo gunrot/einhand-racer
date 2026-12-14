@@ -5,6 +5,7 @@ extends RefCounted
 const Cfg := preload("res://cfg.gd")
 const Gfx := preload("res://gfx.gd")
 const Tracks := preload("res://tracks.gd")
+const Difficulty := preload("res://difficulty.gd")
 
 var host
 var list: Array = []   # {s, kind, node, done}
@@ -22,7 +23,7 @@ func build() -> void:
 		return
 	var cps := Tracks.checkpoints(host.trk, host.trk_len)
 	for i in cps.size():
-		var seconds := Tracks.checkpoint_bonus(float(host.trk["cp_bonus"]), Cfg.f("time_factor"), i + 1)
+		var seconds := Tracks.checkpoint_bonus(float(host.trk["cp_bonus"]), Cfg.f("time_factor") * Difficulty.f("time"), i + 1)
 		var caption := "ZEIT +%ds" % roundi(seconds)
 		var n: Node3D = Gfx.build_gate(false, host.ROAD_HALF, caption)
 		n.visible = false
@@ -67,7 +68,7 @@ func update() -> void:
 
 func _checkpoint() -> void:
 	host.cp_done += 1
-	var b: float = Tracks.checkpoint_bonus(float(host.trk["cp_bonus"]), Cfg.f("time_factor"), host.cp_done)
+	var b: float = Tracks.checkpoint_bonus(float(host.trk["cp_bonus"]), Cfg.f("time_factor") * Difficulty.f("time"), host.cp_done)
 	host.time_left += b
 	host.time_pop = 2.0
 	host.time_pop_val = b

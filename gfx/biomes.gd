@@ -11,6 +11,8 @@ const STYLES := [
 	{"terrain": "grass", "ground": Color(0.36, 0.50, 0.18), "road": Color(0.30, 0.305, 0.31), "gravel": Color(0.50, 0.46, 0.38), "rock": Color(1.10, 1.06, 1.0), "sun": Color(1.0, 0.93, 0.80), "fog": Color(0.70, 0.76, 0.80), "density": 0.0020, "exposure": 0.98, "ambient": 0.88, "saturation": 1.0},
 	# 6 Kleinstadt: Pflaster, warmes Abendlicht in den Gassen
 	{"terrain": "paving", "ground": Color(0.56, 0.52, 0.47), "road": Color(0.29, 0.285, 0.29), "gravel": Color(0.36, 0.34, 0.32), "rock": Color(1.0, 0.97, 0.92), "sun": Color(1.0, 0.92, 0.80), "fog": Color(0.70, 0.73, 0.78), "density": 0.0021, "exposure": 0.98, "ambient": 0.90, "saturation": 1.02},
+	# 7 Küste: trockenes Mittelmeer-Grün, kräftige Sonne, klare Luft
+	{"terrain": "grass", "ground": Color(0.46, 0.47, 0.22), "road": Color(0.31, 0.31, 0.32), "gravel": Color(0.62, 0.56, 0.44), "rock": Color(1.25, 1.12, 0.95), "sun": Color(1.0, 0.94, 0.82), "fog": Color(0.70, 0.80, 0.90), "density": 0.0013, "exposure": 0.97, "ambient": 0.86, "saturation": 1.04},
 ]
 
 

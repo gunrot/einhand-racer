@@ -4,7 +4,7 @@ extends RefCounted
 ## Reine Logik ohne Abhängigkeit zu Szene oder Main.
 
 const STEP := 3
-const MAX_MULT := 6
+const MAX_MULT := 4
 
 var window := 5.0       # so lange bleibt ein Kombo bestehen
 var count := 0          # Ereignisse in der laufenden Kombo

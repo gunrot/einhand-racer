@@ -3,11 +3,11 @@ extends RefCounted
 ## (Einhand-Steuerung: keine freie Taste). Wird sie während eines Boosts wieder voll, verlängert sich die
 ## Kette. Reine Logik ohne Szene; main.gd zündet den Turbo und zeigt die Meldung.
 
-const TRICKLE := 0.025      # je Sekunde bei Höchsttempo (fällt mit dem Tempo auf 0)
-const NEAR_MISS := 0.18     # knapp vorbei
-const LANDING := 0.10       # Sprung gelandet
-const SALTO := 0.25         # je Salto
-const TAKEDOWN := 0.30      # Auto weggerammt, Jäger erledigt, auf ein Auto gesprungen
+const TRICKLE := 0.015      # je Sekunde bei Höchsttempo (fällt mit dem Tempo auf 0)
+const NEAR_MISS := 0.12     # knapp vorbei
+const LANDING := 0.06       # Sprung gelandet
+const SALTO := 0.15         # je Salto
+const TAKEDOWN := 0.15      # Auto weggerammt, Jäger erledigt, auf ein Auto gesprungen
 
 var meter := 0.0   # 0..1
 var chain := 0     # Länge der laufenden Boost-Kette (0 = kein Boost)

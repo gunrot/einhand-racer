@@ -53,7 +53,7 @@ const GAME := [
 	{"k": "ramp_max", "g": "Gegner", "t": "Rampen spätestens alle", "min": 3.0, "max": 40.0, "step": 0.5, "d": 13.0, "u": " s", "h": ""},
 	{"k": "goodie_min", "g": "Gegner", "t": "Goodies frühestens alle", "min": 1.0, "max": 20.0, "step": 0.5, "d": 2.0, "u": " s", "h": ""},
 	{"k": "goodie_max", "g": "Gegner", "t": "Goodies spätestens alle", "min": 2.0, "max": 30.0, "step": 0.5, "d": 4.5, "u": " s", "h": ""},
-	{"k": "max_health", "g": "Gegner", "t": "Leben", "min": 1.0, "max": 10.0, "step": 1.0, "d": 5.0, "u": "", "h": ""},
+	{"k": "max_health", "g": "Gegner", "t": "Robustheit", "min": 1.0, "max": 10.0, "step": 1.0, "d": 5.0, "u": "", "h": "wie viel Schaden das Auto aushält (5 = normal)"},
 	{"k": "invuln_time", "g": "Gegner", "t": "Unverwundbar nach Treffer", "min": 0.5, "max": 5.0, "step": 0.1, "d": 2.2, "u": " s", "h": "so lange kann nichts mehr Leben kosten"},
 	{"k": "turbo_time", "g": "Gegner", "t": "Turbo-Dauer", "min": 1.0, "max": 15.0, "step": 0.5, "d": 4.0, "u": " s", "h": ""},
 	{"k": "shield_time", "g": "Gegner", "t": "Schild-Dauer", "min": 1.0, "max": 30.0, "step": 0.5, "d": 8.0, "u": " s", "h": ""},

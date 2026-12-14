@@ -6,6 +6,7 @@ extends GutTest
 const Traffic := preload("res://traffic.gd")
 const Spawner := preload("res://spawner.gd")
 const Cfg := preload("res://cfg.gd")
+const Difficulty := preload("res://difficulty.gd")
 const Rules := preload("res://traffic_rules.gd")
 
 const DT := 1.0 / 30.0
@@ -147,7 +148,7 @@ func _report(level: int) -> void:
 	if fa:
 		fa.seek_end()
 		fa.store_string(line)
-	assert_true(r["max"] <= Rules.max_cars(level), "Limit eingehalten")
+	assert_true(r["max"] <= Rules.max_cars(level) + int(Difficulty.f("cars")), "Limit eingehalten")
 	assert_eq(r["overlaps"], 0, "Stufe %d: Autos dürfen sich nicht überlappen" % level)
 
 
@@ -156,3 +157,12 @@ func test_level_2() -> void: _report(2)
 func test_level_3() -> void: _report(3)
 func test_level_4() -> void: _report(4)
 func test_level_5() -> void: _report(5)
+
+
+## Schwierigkeit "Schwer" auf der normalen Dichtestufe: mehr Autos, trotzdem keine Überlappungen.
+func test_hard_difficulty_on_default_density() -> void:
+	Difficulty.ensure()
+	var old := Difficulty.level
+	Difficulty.level = 2
+	_report(3)
+	Difficulty.level = old

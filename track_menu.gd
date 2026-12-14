@@ -7,10 +7,12 @@ const UI := preload("res://ui/style.gd")
 const Tracks := preload("res://tracks.gd")
 const Records := preload("res://records.gd")
 const Gfx := preload("res://gfx.gd")
+const Difficulty := preload("res://difficulty.gd")
+const Career := preload("res://career.gd")
 
 ## Umgebung: Landschaft (← →, nur Endlos), Tageszeit (T) und Wetter (G) gelten für jede Strecke.
-const BIOMES := [1, 2, 3, 4, 0, 5, 6]
-const BIOME_NAMES := {0: "Wald", 1: "Wüste", 2: "Schnee", 3: "Stadt", 4: "Alpen", 5: "Dorf", 6: "Kleinstadt"}
+const BIOMES := [1, 2, 3, 4, 0, 5, 6, 7]
+const BIOME_NAMES := {0: "Wald", 1: "Wüste", 2: "Schnee", 3: "Stadt", 4: "Alpen", 5: "Dorf", 6: "Kleinstadt", 7: "Küste"}
 const WEATHER := ["trocken", "Regen"]
 
 signal start_requested(index: int)   # Eintrag 0 = Endlos, 1.. = Strecken
@@ -20,7 +22,8 @@ signal mute_requested
 var bio := 0    # Index in BIOMES
 var tod := 1        # Tageszeit: 0 Morgen, 1 Tag, 2 Abend, 3 Nacht (Gfx.TOD_*)
 var raining := false
-var items: Array = []   # je Eintrag: {name, sub, biome, length, cps, diff, best_time, stars}
+var items: Array = []   # je Eintrag: {name, sub, biome, length, cps, diff, best_time, stars, track, stage, locked}
+var total_stars := 0
 var sel := 0
 var _t := 0.0
 var _rects: Array[Rect2] = []
@@ -32,6 +35,7 @@ var _touch_id := -1
 var _touch_origin := Vector2.ZERO
 var _touch_last := Vector2.ZERO
 var _touch_moved := false
+var _locked_flash := 0.0
 
 
 func _ready() -> void:
@@ -43,14 +47,18 @@ func setup() -> void:
 	items.clear()
 	items.append({"name": "ENDLOS", "sub": "so weit du kommst  ·  Zufallsstrecke", "biome": -1, "length": 0.0,
 		"cps": 0, "diff": 0.5, "best_time": 0.0, "stars": 0, "best_score": 0})
-	for tr in Tracks.LIST:
+	total_stars = Career.total_stars()
+	for entry in Career.order():   # Karriere-Reihenfolge: Stufe 1 (Einsteiger) zuerst
+		var stage: int = entry[0]
+		var tr: Dictionary = Tracks.LIST[entry[1]]
 		var total := 0.0
 		for sec in tr["sections"]:
 			total += float(sec[0])
 		var res := Tracks.load_result(tr["id"])
 		items.append({"name": tr["name"], "sub": tr["sub"], "biome": tr["biome"], "length": total,
 			"cps": Tracks.checkpoints(tr, total).size() + 1, "diff": 0.5 * (float(tr["d0"]) + float(tr["d1"])),
-			"best_time": res["time"], "stars": res["stars"], "best_score": res["score"]})
+			"best_time": res["time"], "stars": res["stars"], "best_score": res["score"],
+			"track": entry[1], "stage": stage, "locked": not Career.unlocked(stage, total_stars)})
 	items[0]["best_score"] = Records.load_best()   # Endlos-Rekord (derselbe Wert wie im Spiel)
 	queue_redraw()
 
@@ -126,14 +134,17 @@ func handle_input(event: InputEvent) -> void:
 				if sel == 0: bio = posmod(bio + 1, BIOMES.size())
 			KEY_T: tod = (tod + 1) % Gfx.TOD_NAMES.size()
 			KEY_G: raining = not raining
-			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: start_requested.emit(sel)
+			KEY_L:
+				Difficulty.set_level(Difficulty.level + 1)
+				setup()   # Sterne, Bestzeiten und Freischaltung gelten je Stufe
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _request_start()
 			KEY_C:
 				cancel_gesture()
 				config_requested.emit()
 			KEY_M: mute_requested.emit()
 			KEY_R:
 				if sel > 0:
-					Tracks.reset_result(Tracks.LIST[sel - 1]["id"])
+					Tracks.reset_result(Tracks.LIST[int(items[sel]["track"])]["id"])
 					setup()
 		_ensure_visible()
 		queue_redraw()
@@ -175,9 +186,12 @@ func _activate_at(point: Vector2) -> void:
 					if sel == 0: bio = posmod(bio + 1, BIOMES.size())
 				"tod": tod = (tod + 1) % Gfx.TOD_NAMES.size()
 				"weather": raining = not raining
+				"diff":
+					Difficulty.set_level(Difficulty.level + 1)
+					setup()
 				"config": config_requested.emit()
 				"mute": mute_requested.emit()
-				"start": start_requested.emit(sel)
+				"start": _request_start()
 			queue_redraw()
 			return
 	if _body.has_point(point):
@@ -185,6 +199,36 @@ func _activate_at(point: Vector2) -> void:
 		if index >= 0:
 			sel = index
 			queue_redraw()
+
+
+## Start der gewählten Fahrt; gesperrte Strecken (Karriere-Stufe noch zu) starten nicht.
+func _request_start() -> void:
+	if sel > 0 and sel < items.size() and bool(items[sel].get("locked", false)):
+		_locked_flash = 1.2
+		queue_redraw()
+		return
+	start_requested.emit(sel)
+
+
+## Menü-Eintrag einer Strecke (Index in Tracks.LIST; -1 = Endlos → Eintrag 0).
+func entry_of_track(track: int) -> int:
+	for i in range(1, items.size()):
+		if int(items[i]["track"]) == track:
+			return i
+	return 0
+
+
+## Index in Tracks.LIST für einen Menü-Eintrag (-1 = Endlos).
+func track_of(entry: int) -> int:
+	if entry <= 0 or entry >= items.size():
+		return -1
+	return int(items[entry]["track"])
+
+
+func _process(delta: float) -> void:
+	if _locked_flash > 0.0:
+		_locked_flash = maxf(_locked_flash - delta, 0.0)
+		queue_redraw()
 
 
 func _ensure_visible() -> void:
@@ -202,10 +246,10 @@ func layout_cards(view: Vector2, k: float) -> void:
 	var header := (44.0 if short else 64.0) * k
 	var gap := 6.0 * k if short else 10.0 * k
 	var chip_y := m + header + 8 * k
-	var chip_w := (view.x - 2 * m - 12 * k) / 3.0
+	var chip_w := (view.x - 2 * m - 18 * k) / 4.0
 	_chips = {"config": Rect2(view.x - m - 104 * k, m, 48 * k, 48 * k), "mute": Rect2(view.x - m - 48 * k, m, 48 * k, 48 * k)}
-	for i in 3:
-		_chips[["biome", "tod", "weather"][i]] = Rect2(m + i * (chip_w + 6 * k), chip_y, chip_w, 48 * k)
+	for i in 4:
+		_chips[["biome", "tod", "weather", "diff"][i]] = Rect2(m + i * (chip_w + 6 * k), chip_y, chip_w, 48 * k)
 	_chips["start"] = Rect2(m, view.y - m - 56 * k, view.x - 2 * m, 56 * k)
 	_body = Rect2(m, chip_y + 60 * k, view.x - 2 * m, maxf(56 * k, view.y - m - 64 * k - (chip_y + 60 * k)))
 	var columns := 1 if compact else 2
@@ -227,16 +271,20 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.025, 0.04, 0.06, 0.90))
 	UI.text(self, "EINHAND RACER", Vector2(m, m + 29 * k), int(24 * k if compact else 36 * k), UI.TEXT, size.x - 2 * m - 116 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
 	if size.y / k >= 650:
-		UI.text(self, "DEINE STRECKE. DEIN TEMPO.", Vector2(m, m + 54 * k), int(12 * k), UI.MUTED)
+		var nxt := Career.open_stage(total_stars) + 1
+		var hint := "STERNE %d" % total_stars
+		if nxt < Career.STAGES.size():
+			hint += "  ·  STUFE %d AB %d STERNEN" % [nxt + 1, int(Career.STAGES[nxt]["need"])]
+		UI.text(self, hint, Vector2(m, m + 54 * k), int(12 * k), UI.ACCENT if _locked_flash > 0.0 else UI.MUTED)
 	for key in ["config", "mute"]:
 		var r: Rect2 = _chips[key]
 		UI.panel(self, r)
 		UI.draw_icon(self, "settings" if key == "config" else "sound", Rect2(r.position + Vector2(12, 12) * k, Vector2(24, 24) * k))
 	var selected_biome := env_biome() if sel == 0 else int(items[sel]["biome"])
-	var texts := [BIOME_NAMES[selected_biome], Gfx.TOD_NAMES[tod], "Regen" if raining else "Trocken"]
-	var symbols := ["route", "moon" if tod == Gfx.TOD_NIGHT else "sun", "rain" if raining else "sun"]
-	for i in 3:
-		var r: Rect2 = _chips[["biome", "tod", "weather"][i]]
+	var texts := [BIOME_NAMES[selected_biome], Gfx.TOD_NAMES[tod], "Regen" if raining else "Trocken", Difficulty.label().capitalize()]
+	var symbols := ["route", "moon" if tod == Gfx.TOD_NIGHT else "sun", "rain" if raining else "sun", "flag"]
+	for i in 4:
+		var r: Rect2 = _chips[["biome", "tod", "weather", "diff"][i]]
 		UI.panel(self, r)
 		UI.draw_icon(self, symbols[i], Rect2(r.position + Vector2(9, 14) * k, Vector2(20, 20) * k), UI.MUTED if i == 0 and sel > 0 else UI.ACCENT)
 		UI.text(self, texts[i], r.position + Vector2(35, 30) * k, int(14 * k), UI.TEXT, r.size.x - 43 * k)
@@ -244,15 +292,22 @@ func _draw() -> void:
 		var r := _rects[i]
 		if not _body.encloses(r):
 			continue
-		UI.panel(self, r, i == sel, Color(0.07, 0.15, 0.17, 0.98) if i == sel else UI.PANEL)
-		UI.draw_icon(self, "route" if i == 0 else "flag", Rect2(r.position + Vector2(12, 14) * k, Vector2(24, 24) * k), UI.TEAL if i == sel else UI.MUTED)
 		var item: Dictionary = items[i]
-		UI.text(self, str(item["name"]), r.position + Vector2(48, 27) * k, int(17 * k if compact else 21 * k), UI.TEXT, r.size.x - 62 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
-		var description := "Freie Fahrt · Umgebung wählbar" if i == 0 else "%s · %s · %.1f km" % [BIOME_NAMES[int(item["biome"])], str(item["sub"]).split("·")[-1].strip_edges(), float(item["length"]) / 1000.0]
-		UI.text(self, description, r.position + Vector2(48, 46) * k, int(12 * k), UI.MUTED, r.size.x - 62 * k)
+		var locked: bool = bool(item.get("locked", false))
+		UI.panel(self, r, i == sel, Color(0.07, 0.15, 0.17, 0.98) if i == sel else UI.PANEL)
+		UI.draw_icon(self, "route" if i == 0 else "flag", Rect2(r.position + Vector2(12, 14) * k, Vector2(24, 24) * k), UI.TEAL if i == sel and not locked else UI.MUTED)
+		UI.text(self, str(item["name"]), r.position + Vector2(48, 27) * k, int(17 * k if compact else 21 * k), UI.MUTED if locked else UI.TEXT, r.size.x - 62 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var description := "Freie Fahrt · Umgebung wählbar" if i == 0 else "Stufe %d · %s · %s · %.1f km" % [int(item["stage"]) + 1, BIOME_NAMES[int(item["biome"])], str(item["sub"]).split("·")[-1].strip_edges(), float(item["length"]) / 1000.0]
+		if locked:   # auch auf niedrigen Karten sichtbar
+			description = "GESPERRT · STUFE %d AB %d STERNEN" % [int(item["stage"]) + 1, int(Career.STAGES[int(item["stage"])]["need"])]
+		UI.text(self, description, r.position + Vector2(48, 46) * k, int(12 * k), (Color(1.0, 0.45, 0.35) if _locked_flash > 0.0 and i == sel else UI.MUTED), r.size.x - 62 * k)
 		if r.size.y >= 85 * k:
 			var best_text := "REKORD %d" % int(item["best_score"]) if i == 0 else "BESTZEIT %s" % (Tracks.format_time(float(item["best_time"])) if float(item["best_time"]) > 0.0 else "—")
-			UI.text(self, best_text, r.position + Vector2(48, 78) * k, int(12 * k), UI.ACCENT, r.size.x - 62 * k)
+			if i > 0 and not locked:
+				best_text += "  ·  %d/3 STERNE" % int(item["stars"])
+			if locked:
+				best_text = "GESPERRT · %d/%d STERNE" % [total_stars, int(Career.STAGES[int(item["stage"])]["need"])]
+			UI.text(self, best_text, r.position + Vector2(48, 78) * k, int(12 * k), (Color(1.0, 0.45, 0.35) if _locked_flash > 0.0 and i == sel else UI.MUTED) if locked else UI.ACCENT, r.size.x - 62 * k)
 	var start: Rect2 = _chips["start"]
 	UI.panel(self, start, true, Color(0.07, 0.23, 0.22, 0.98))
 	UI.draw_icon(self, "play", Rect2(start.position + Vector2(16, 16) * k, Vector2(24, 24) * k), UI.TEAL)

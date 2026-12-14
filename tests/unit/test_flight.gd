@@ -76,7 +76,11 @@ func test_flight_time_is_tracked_and_pays_bonus() -> void:
 	f.launch(8.0)
 	_fly()
 	assert_gt(f.time, 0.3)
-	assert_eq(f.flight_bonus(), int(f.time * 40.0))
+	assert_eq(f.flight_bonus(), int(f.time * 25.0))
+	f.launch(8.0)
+	f.crest = true
+	_fly()
+	assert_eq(f.flight_bonus(), 0, "Kuppen-Hüpfer geben keine Flugpunkte")
 
 
 func test_flip_input_builds_rotation_gradually() -> void:

@@ -40,7 +40,7 @@ func handle_key(ke: InputEventKey) -> bool:
 		KEY_Z:
 			immortal = not immortal   # Testfahrt: Leben und Zeit bleiben; Ergebnisse werden dann nicht gespeichert
 			host.cheated = host.cheated or immortal
-			host.health = host.MAX_HEALTH
+			host.damage = 0.0
 			host.show_msg("UNSTERBLICH AN" if immortal else "UNSTERBLICH AUS")
 		KEY_O:
 			photo_mode = not photo_mode   # Kamera kreist um das Auto

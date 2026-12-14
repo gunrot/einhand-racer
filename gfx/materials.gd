@@ -78,7 +78,7 @@ static func grass_mat(key: String, tint: Color, uv_scale: Vector2) -> ShaderMate
 	m.set_shader_parameter("rough", rough)
 	m.set_shader_parameter("normal_depth", 0.10 if Settings.biome == 2 else 0.20)
 	m.set_shader_parameter("noise", _patch_noise())
-	var strength: float = [1.0, 0.55, 0.30, 0.25, 0.9, 1.0, 0.25][clampi(Settings.biome, 0, 6)]
+	var strength: float = [1.0, 0.55, 0.30, 0.25, 0.9, 1.0, 0.25, 0.8][clampi(Settings.biome, 0, 7)]
 	m.set_shader_parameter("strength", strength * (0.6 if Settings.rain else 1.0))
 	if Settings.biome == 1:   # Wüste: rötliche und helle Sandflächen
 		m.set_shader_parameter("dry", Vector3(1.10, 1.04, 0.95))

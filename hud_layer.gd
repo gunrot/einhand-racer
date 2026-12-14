@@ -165,7 +165,7 @@ func setup(h) -> void:
 	track_menu = TrackMenu.new()
 	layer.add_child(track_menu)
 	track_menu.setup()
-	track_menu.sel = clampi(Tracks.current + 1, 0, track_menu.items.size() - 1)
+	track_menu.sel = track_menu.entry_of_track(Tracks.current)
 	track_menu.set_env(Gfx.biome, Gfx.tod, Gfx.rain)
 	track_menu.visible = host.in_menu
 	arcade_hud.visible = not host.in_menu
@@ -193,7 +193,7 @@ func update(delta: float) -> void:
 		host.new_record_shown = true
 		show_banner("NEUER REKORD!")
 		host.audio.play_sfx("salto", -2.0)
-	var t := "PUNKTE %d    REKORD %d    LEBEN %d/%d    %d km/h    %s" % [host.score, maxi(host.best, host.score), maxi(host.health, 0), host.MAX_HEALTH, int(host.cur_speed * 1.6), pedal]
+	var t := "PUNKTE %d    REKORD %d    ZUSTAND %d%%    %d km/h    %s" % [host.score, maxi(host.best, host.score), roundi(host.condition() * 100.0), int(host.cur_speed * 1.6), pedal]
 	_update_overlays(delta)
 	turbo_fx = move_toward(turbo_fx, 1.0 if host.power.turbo > 0.0 else 0.0, 4.0 * delta)
 	var vm := vignette.material as ShaderMaterial
@@ -207,8 +207,7 @@ func update(delta: float) -> void:
 	arcade_hud.score = host.score
 	arcade_hud.best = host.best
 	arcade_hud.record_flash = host.new_record_shown
-	arcade_hud.health = maxi(host.health, 0)
-	arcade_hud.max_health = host.MAX_HEALTH
+	arcade_hud.condition = host.condition()
 	arcade_hud.kmh = host.cur_speed * 1.6
 	arcade_hud.kmh_max = host.MAX_SPEED * 1.6
 	arcade_hud.pedal = pedal

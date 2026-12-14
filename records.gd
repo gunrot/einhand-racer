@@ -3,6 +3,7 @@ extends RefCounted
 ## (Tracks.SAVE_PATH), darum bleiben beim Speichern alle anderen Abschnitte erhalten.
 
 const Tracks := preload("res://tracks.gd")
+const Difficulty := preload("res://difficulty.gd")
 
 
 ## Rang-Titel zur Punktzahl.
@@ -18,11 +19,18 @@ static func rank_title(pts: int) -> String:
 	return "Legende"
 
 
-## Gespeicherter Endlos-Rekord (0, wenn es noch keinen gibt).
+## Schlüssel des Endlos-Rekords der aktuellen Stufe (alter Rekord ohne Stufe gilt für "Leicht").
+static func _key() -> String:
+	Difficulty.ensure()
+	return "punkte_" + Tracks.LEVEL_KEYS[Difficulty.level]
+
+
+## Gespeicherter Endlos-Rekord der aktuellen Stufe (0, wenn es noch keinen gibt).
 static func load_best(path: String = Tracks.SAVE_PATH) -> int:
 	var cf := ConfigFile.new()
 	if cf.load(path) == OK:
-		return int(cf.get_value("rekord", "punkte", 0))
+		var fallback: int = int(cf.get_value("rekord", "punkte", 0)) if Difficulty.level == 0 else 0
+		return int(cf.get_value("rekord", _key(), fallback))
 	return 0
 
 
@@ -30,5 +38,5 @@ static func load_best(path: String = Tracks.SAVE_PATH) -> int:
 static func save_best(best: int, path: String = Tracks.SAVE_PATH) -> void:
 	var cf := ConfigFile.new()
 	cf.load(path)   # vorhandene Abschnitte behalten; fehlt die Datei, startet sie leer
-	cf.set_value("rekord", "punkte", best)
+	cf.set_value("rekord", _key(), best)
 	cf.save(path)

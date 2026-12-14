@@ -8,6 +8,7 @@ const Tracks := preload("res://tracks.gd")
 const BEND_STEP := 2.5   # Abtastschritt der Kurven-Vorausberechnung
 const BEND_N := 100      # Anzahl Abtastpunkte nach vorn
 const ALPS := 4          # Nummer der Alpen-Umgebung (dort stärkere Kurven und Hügel)
+const COAST := 7         # Küste: Straße immer über dem Meeresspiegel
 const ALPS_RISE_TRACK := 4.5    # Alpenpass: Höhenprofil der Strecke wird so gestreckt (echte Passstraße statt Hügel)
 const ALPS_WAVE := 3.5          # dazu kurze Wellen (m): die Straße geht ständig rauf und runter
 const ALPS_WAVE_K := 0.021
@@ -87,6 +88,8 @@ func hills(s: float) -> float:
 			th = th * ALPS_RISE_TRACK + clampf(s / 150.0, 0.0, 1.0) * ALPS_WAVE * (hill_amp / 12.0) * sin(s * ALPS_WAVE_K)
 		return th
 	var ramp := clampf(s / 150.0, 0.0, 1.0)
+	if biome == COAST:   # Küste: die Straße bleibt über dem Meer (Wellen um eine Grundhöhe statt um null)
+		return ramp * hill_amp * (1.0 + 0.6 * (sin(s * 0.008) + 0.5 * sin(s * 0.019 + 1.0)))
 	return ramp * hill_amp * (1.6 if biome == ALPS else 1.0) * (sin(s * 0.008) + 0.5 * sin(s * 0.019 + 1.0))
 
 

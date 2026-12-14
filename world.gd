@@ -12,6 +12,7 @@ const RoadVisuals := preload("res://gfx/road.gd")
 const Constants := preload("res://gfx/constants.gd")
 const Village := preload("res://gfx/village.gd")
 const Town := preload("res://gfx/town.gd")
+const Coast := preload("res://gfx/coast.gd")
 const FOLIAGE_BATCH_DEPTH := 16.0
 
 var host   # Main-Node (untypisiert: Zustand wird dynamisch gelesen)
@@ -57,6 +58,8 @@ func build_road() -> void:
 		base_col = Color(0.05, 0.08, 0.10) if Gfx.night else Color(0.24, 0.36, 0.14)
 	elif Gfx.biome == Gfx.BIOME_TOWN:
 		base_col = Color(0.07, 0.07, 0.10) if Gfx.night else Color(0.46, 0.43, 0.39)
+	elif Gfx.biome == Gfx.BIOME_COAST:
+		base_col = Color(0.03, 0.06, 0.10) if Gfx.night else Color(0.10, 0.28, 0.40)
 	if Gfx.rain:   # nass: dunkler, wie die BodenstÃ¼cke davor (Gfx.ground_mat), sonst leuchtet der Horizont
 		base_col = Color(base_col.r * 0.70, base_col.g * 0.70, base_col.b * 0.72)
 	if Gfx.tod == Gfx.TOD_EVENING and not Gfx.rain:   # tiefe Sonne fÃ¤rbt den Boden wÃ¤rmer und dunkler
@@ -67,7 +70,7 @@ func build_road() -> void:
 	# Die StraÃŸe besteht aus StÃ¼cken, die einzeln Kurven und HÃ¼geln folgen.
 	for i in SEG_COUNT:
 		var z := 16.0 - i * SEG_LEN
-		var gnode := Gfx.make_ground_piece(SEG_LEN, i)
+		var gnode := Coast.ground_piece(SEG_LEN, ROAD_HALF) if Gfx.biome == Gfx.BIOME_COAST else Gfx.make_ground_piece(SEG_LEN, i)
 		gnode.position = Vector3(0, 0, z)
 		host.add_child(gnode)
 		grass.append(gnode)
@@ -608,6 +611,9 @@ func _build_scenery_items() -> void:
 	if Gfx.biome == Gfx.BIOME_TOWN:
 		_build_town_scenery()
 		return
+	if Gfx.biome == Gfx.BIOME_COAST:
+		_build_coast_scenery()
+		return
 	# Bewuchs in Gruppen statt einzeln: WÃ¤ldchen, Mischgruppen, Felsen mit BÃ¼schen, dazwischen freie Wiese.
 	for side in [-1.0, 1.0]:
 		var sd: float = side
@@ -842,6 +848,8 @@ func scroll(dz: float) -> void:
 		_update_village_signs()
 	elif Gfx.biome == Gfx.BIOME_TOWN:
 		_update_town_gates()
+	elif Gfx.biome == Gfx.BIOME_COAST:
+		_update_sea()
 	Materials.update_ground(host.distance)
 	if Gfx.biome == 4 and not lakes.is_empty():
 		var env: Environment = host.get_world_3d().environment
@@ -951,6 +959,8 @@ func scroll(dz: float) -> void:
 					t.set_meta("xh", true)
 				else:
 					t.remove_meta("xh")
+		if t.has_meta("sea"):   # Küste: Boote und Felsen schwimmen auf dem Meer
+			t.position.y = sea_y() + float(t.get_meta("sea"))
 		if t.has_meta("zone"):   # Dorf/Kleinstadt: Häuser nur im Ort bzw. in der Gasse, Felder/Marktplatz nur dazwischen
 			if int(t.get_meta("zone_cycle", -2147483648)) != scenery_cycle:
 				t.set_meta("zone_cycle", scenery_cycle)
@@ -1183,6 +1193,10 @@ static func zone_shown(zone: String, s: float) -> bool:
 			return market_at(s)
 		"gasse":
 			return not market_at(s)
+		"hafen":
+			return harbor_at(s)
+		"kueste":
+			return not harbor_at(s)
 	return true
 
 
@@ -1285,3 +1299,111 @@ func _update_town_gates() -> void:
 		if show:
 			g2.position = Vector3(host.course.bend_at(d), host.course.rise_at(d) - 0.3, -d)
 			g2.rotation = Vector3(atan(host.course.grade_at(d)), -atan(host.course.slope_at(d)), 0.0)
+
+
+# ---------------------------------------------------------------- Küste
+const HARBOR_FIRST := 500.0      # Küste: erstes Fischerdorf
+const HARBOR_PERIOD := 1200.0    # danach alle 1200 m ...
+const HARBOR_LEN := 260.0        # ... ein Dorf von 260 m Länge, dazwischen Pinien, Zypressen, Oliven und Villen
+
+var sea: MeshInstance3D
+
+
+static func harbor_at(s: float) -> bool:
+	return s >= HARBOR_FIRST and fposmod(s - HARBOR_FIRST, HARBOR_PERIOD) < HARBOR_LEN
+
+
+## Meereshöhe relativ zum Auto (die Welt bewegt sich, das Meer bleibt auf seiner absoluten Höhe).
+func sea_y() -> float:
+	return Coast.SEA_ABS - float(host.course.elevation(host.distance))
+
+
+func _add_sea_item(item: Node3D, kind: String, px: float, pz: float, zone: String, dy: float = 0.0) -> void:
+	_add_item(item, kind, px, pz, zone)
+	item.set_meta("sea", dy)
+	if zone == "":
+		item.remove_meta("zone")
+
+
+## Küste: links Land (Pinien, Zypressenreihen, Olivenhaine, Agaven, Villen; im Fischerdorf bunte Häuserzeilen),
+## rechts hinter Mauer und Klippe das Meer mit Segelbooten, Fischerbooten, Felsen und ab und zu einem Leuchtturm.
+func _build_coast_scenery() -> void:
+	var sd := -1.0
+	# --- Land: Küstenlandschaft
+	var z := -rng.randf_range(0.0, 6.0)
+	while z > -190.0:
+		var roll := rng.randf()
+		var used := 10.0
+		if roll < 0.28:   # Pinienhain
+			for k in rng.randi_range(3, 6):
+				_add_item(Gfx.scenery_item(rng, "upine"), "upine", sd * (ROAD_HALF + rng.randf_range(7.0, 28.0)), z - rng.randf_range(0.0, 16.0), "kueste")
+			used = 18.0
+		elif roll < 0.46:   # Zypressenreihe an einem Weg
+			var cx: float = sd * (ROAD_HALF + rng.randf_range(8.0, 14.0))
+			for k2 in rng.randi_range(5, 8):
+				_add_item(Gfx.scenery_item(rng, "cypress"), "cypress", cx, z - float(k2) * 4.0, "kueste")
+			used = 32.0
+		elif roll < 0.64:   # Olivenhain
+			for k3 in rng.randi_range(6, 10):
+				_add_item(Gfx.scenery_item(rng, "olive"), "olive", sd * (ROAD_HALF + 8.0 + float(k3 % 3) * 6.5 + rng.randf_range(-1.0, 1.0)), z - float(k3 / 3) * 6.5, "kueste")
+			used = 22.0
+		elif roll < 0.80:   # Villa mit Zypressen
+			var v := Gfx.scenery_item(rng, "villa")
+			_face_road(v, sd)
+			var vx: float = sd * (ROAD_HALF + rng.randf_range(11.0, 18.0) + float(v.get_meta("hw")))
+			_add_item(v, "villa", vx, z - float(v.get_meta("hd")) * 0.5, "kueste")
+			for k4 in 2:
+				_add_item(Gfx.scenery_item(rng, "cypress"), "cypress", vx, z + 2.0 - float(k4) * (float(v.get_meta("hd")) + 4.0), "kueste")
+			used = float(v.get_meta("hd")) + 8.0
+		else:   # Agaven und Felsen am Straßenrand
+			for k5 in rng.randi_range(3, 6):
+				var kk := "agave" if rng.randf() < 0.6 else "rock"
+				_add_item(Gfx.scenery_item(rng, kk), kk, sd * (ROAD_HALF + rng.randf_range(4.0, 9.0)), z - rng.randf_range(0.0, 10.0), "kueste")
+			used = 12.0
+		z -= used + rng.randf_range(2.0, 6.0)
+	# --- Land: Fischerdorf (bunte, schmale Häuser dicht an dicht, dahinter eine zweite, höhere Reihe)
+	for row in 2:
+		z = -rng.randf_range(0.0, 4.0)
+		while z > -190.0:
+			var h := Gfx.scenery_item(rng, "fisher")
+			_face_road(h, sd)
+			var hd := float(h.get_meta("hd"))
+			var front := ROAD_HALF + (6.0 if row == 0 else 16.0)
+			if row == 1:
+				h.scale.y = 1.3
+			_add_item(h, "fisher", sd * (front + float(h.get_meta("hw"))), z - hd * 0.5, "hafen")
+			z -= hd + rng.randf_range(0.0, 0.6 if row == 0 else 3.0)
+	# --- Meer: Boote, Felsen, Leuchtturm
+	z = -rng.randf_range(0.0, 20.0)
+	while z > -190.0:
+		var r2 := rng.randf()
+		if r2 < 0.35:
+			_add_sea_item(Gfx.scenery_item(rng, "sailboat"), "sailboat", ROAD_HALF + rng.randf_range(70.0, 170.0), z, "")
+		elif r2 < 0.6:
+			var rk := Gfx.scenery_item(rng, "rock")
+			rk.scale *= rng.randf_range(3.0, 6.0)
+			_add_sea_item(rk, "rock", ROAD_HALF + rng.randf_range(55.0, 140.0), z, "", -1.5)
+		z -= rng.randf_range(14.0, 30.0)
+	z = -rng.randf_range(0.0, 10.0)
+	while z > -190.0:   # Fischerboote vor dem Dorf
+		_add_sea_item(Gfx.scenery_item(rng, "boat"), "boat", ROAD_HALF + rng.randf_range(50.0, 90.0), z, "hafen")
+		z -= rng.randf_range(10.0, 22.0)
+	if rng.randf() < 0.7:
+		var lh := Gfx.scenery_item(rng, "lighthouse")
+		lh.rotation.y = PI
+		_add_item(lh, "lighthouse", ROAD_HALF + 6.8, -rng.randf_range(40.0, 160.0), "kueste")
+
+
+## Meer mitführen: feste absolute Höhe, Wellen laufen mit der gefahrenen Strecke.
+func _update_sea() -> void:
+	if sea == null:
+		sea = Coast.sea()
+		host.add_child(sea)
+	sea.position = Vector3(0.0, sea_y(), -800.0)
+	var m := Coast.sea_mat()
+	var env: Environment = host.get_world_3d().environment
+	if m != null and env != null:
+		m.set_shader_parameter("haze_c", env.fog_light_color)
+		m.set_shader_parameter("wet", 1.0 if Gfx.rain else 0.0)
+		m.set_shader_parameter("course_distance", host.distance)
+		m.set_shader_parameter("fine_detail", Cfg.f("render_scale") >= 0.8)

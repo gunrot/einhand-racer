@@ -14,8 +14,8 @@ const Boost := preload("res://boost.gd")
 const LEAD := 160.0       # so weit vorher wird ein Ereignis angekündigt
 const ROW_GAP := 46.0     # Abstand der Absperrungsreihen in der Baustelle
 const PAD_GAP := 55.0     # Abstand der Boost-Felder
-const PAD_BOOST := 0.30   # so viel füllt ein Boost-Feld
-const ONCOMING_BOOST := 0.11   # je Sekunde auf der Gegenspur
+const PAD_BOOST := 0.20   # so viel füllt ein Boost-Feld
+const ONCOMING_BOOST := 0.05   # je Sekunde auf der Gegenspur
 const ONCOMING_X := -5.0  # linke Spur kommt entgegen
 
 const TITLES := {"jump": "SCHANZE VORAUS!", "works": "BAUSTELLE!", "jam": "STAU – DURCHSCHLÄNGELN!", "pads": "BOOST-FELDER!", "oncoming": "GEGENVERKEHR LINKS!"}

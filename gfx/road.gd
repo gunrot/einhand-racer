@@ -3,6 +3,7 @@ extends RefCounted
 
 const Biomes := preload("res://gfx/biomes.gd")
 const Town := preload("res://gfx/town.gd")
+const Coast := preload("res://gfx/coast.gd")
 const City := preload("res://gfx/city.gd")
 const Constants := preload("res://gfx/constants.gd")
 const Geometry := preload("res://gfx/geometry.gd")
@@ -119,6 +120,9 @@ static func _build_road_piece(seg_len: float, road_half: float, idx: int) -> Nod
 		return n
 	if Settings.biome == 6:   # Kleinstadt: Bordstein und Pflaster-Gehweg
 		Town.roadside(n, road_half, seg_len)
+		return n
+	if Settings.biome == 7:   # Küste: Mauer zur Meerseite, Leitpfosten zur Landseite
+		Coast.roadside(n, road_half, seg_len)
 		return n
 	# Holzzaun: zwei Latten zwischen Pfosten (Wald: dunkles Braun, Wüste: ausgebleichtes Holz)
 	var wood := Materials.shared("fence_wood_%d%s" % [Settings.biome, "n" if Settings.night else ""], (Color(0.46, 0.40, 0.44) if Settings.night else (Color(0.36, 0.22, 0.15) if Settings.biome == 0 else (Color(0.52, 0.40, 0.30) if Settings.biome == 1 else (Color(0.50, 0.53, 0.57) if Settings.biome == 3 else Color(0.40, 0.31, 0.26))))), 0.0, 0.85)

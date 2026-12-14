@@ -14,7 +14,7 @@ var MIN_SPEED := 15.0
 var ACCEL := 30.0           # Beschleunigung mit Gas
 var BRAKE := 60.0           # Verzögerung mit Bremse
 var COAST := 6.0            # Ausrollen ohne Gas
-var MAX_HEALTH := 3
+var TOUGHNESS := 1.0      # Robustheit (Einstellung / 5): teilt jeden Schaden
 const LANES := [-5.0, 0.0, 5.0]   # Spurmitten (ROAD_HALF / 1,5 Abstand)
 
 var TURBO_TIME := 4.0
@@ -65,6 +65,7 @@ const Gates := preload("res://gates.gd")
 const Sky3DLink := preload("res://sky3d_link.gd")
 const Post := preload("res://gfx/post.gd")
 const Spawner := preload("res://spawner.gd")
+const Difficulty := preload("res://difficulty.gd")
 const Results := preload("res://results.gd")
 const Tracks := preload("res://tracks.gd")
 
@@ -96,7 +97,7 @@ var cur_speed := 50.0
 var distance := 0.0
 var bonus := 0
 var score := 0
-var health := 3
+var damage := 0.0        # Schaden am Auto: 0 = heil, 1 = Totalschaden (Ende der Fahrt)
 var game_over := false
 var over_t := 0.0
 var boom_t := -1.0       # >= 0: Auto explodiert gerade (danach Game Over)
@@ -208,7 +209,7 @@ func _load_cfg() -> void:
 	ramps.length = Cfg.f("ramp_len")
 	ramps.height = Cfg.f("ramp_h")
 	ramps.half_w = Cfg.f("ramp_half_w")
-	MAX_HEALTH = Cfg.i("max_health")
+	TOUGHNESS = maxf(Cfg.f("max_health") / 5.0, 0.2)
 	TURBO_TIME = Cfg.f("turbo_time")
 	SHIELD_TIME = Cfg.f("shield_time")
 	combo.window = Cfg.f("combo_time")
@@ -216,7 +217,7 @@ func _load_cfg() -> void:
 	CRASH_TIME = Cfg.f("crash_time")
 	speed = BASE_SPEED
 	cur_speed = BASE_SPEED
-	health = MAX_HEALTH
+	damage = 0.0
 	spawner.hunter_t = Cfg.f("hunter_first")
 	steer.max_yaw = MAX_YAW
 	steer.yaw_rate = YAW_RATE
@@ -266,7 +267,7 @@ func _setup_track() -> void:
 		trk_starts = Tracks.starts_of(trk["sections"])
 		trk_len = trk_starts[trk_starts.size() - 1]
 		Gfx.biome = int(trk["biome"])
-		time_left = float(trk["start_time"]) * Cfg.f("time_factor")
+		time_left = float(trk["start_time"]) * Cfg.f("time_factor") * Difficulty.f("time")
 		combo_y0 = 112.0
 	in_menu = Tracks.menu_pending
 
@@ -460,7 +461,7 @@ func _on_over_choice(id: String) -> void:
 
 # ---------------------------------------------------------------- Eingabe
 func _start_track(i: int) -> void:
-	Tracks.current = i - 1   # Eintrag 0 = Endlos
+	Tracks.current = hud.track_menu.track_of(i)   # Eintrag 0 = Endlos (-1), sonst Strecke in Karriere-Reihenfolge
 	Tracks.menu_pending = false
 	if Tracks.current >= 0:
 		Gfx.biome = int(Tracks.LIST[Tracks.current]["biome"])
@@ -682,7 +683,7 @@ func _simulate_step(delta: float) -> void:
 	update_steering(delta)
 	update_powerups(delta)
 	if DebugTools.immortal:
-		health = MAX_HEALTH   # Testfahrt (Taste Z): Treffer kosten kein Leben
+		damage = 0.0   # Testfahrt (Taste Z): kein Schaden
 	if not trk.is_empty() and not finishing:
 		run_time += delta
 		time_left -= delta
@@ -780,6 +781,7 @@ func update_powerups(delta: float) -> void:
 		Engine.time_scale = TAKEDOWN_SLOW if takedown_until > 0 else 1.0   # Zeitlupe-Powerup ist vorbei
 	car_rig.set_ghost(power.ghost > 0.0)
 	car_rig.show_effects(power.shield > 0.0, power.invuln, debug.photo_mode)
+	car_rig.update_damage(damage if not game_over else 0.0, cur_speed)
 
 
 func animate_cars(delta: float) -> void:
@@ -815,7 +817,7 @@ func spin_wheels(car: Node3D, dist: float) -> void:
 ## Punkte mit Kombo-Faktor: jedes Ereignis innerhalb von COMBO_TIME verlängert den Kombo,
 ## alle 3 Ereignisse steigt der Faktor (bis ×6).
 func award(points: int, label: String = "") -> void:
-	var pts := combo.hit(points, power.double_pts > 0.0)
+	var pts := combo.hit(roundi(float(points) * Difficulty.f("score")), power.double_pts > 0.0)
 	bonus += pts
 	if label != "":
 		show_banner("%s  +%d" % [label, pts])
@@ -828,8 +830,29 @@ const BOOST_TIME := 2.5   # so lange hält ein gezündeter Boost (Turbo); Ketten
 func add_boost(amount: float) -> void:
 	if game_over or in_menu:
 		return
-	if boost.add(amount):
+	if boost.add(amount * Difficulty.f("boost")):
 		_ignite_boost()
+
+
+## Schaden nehmen (Anteil 0..1, vor Schwierigkeit und Robustheit). Bei 100 % ist das Auto Schrott: Ende der Fahrt.
+func hurt(amount: float) -> void:
+	if game_over or in_menu:
+		return
+	damage = minf(damage + amount * Difficulty.f("damage") / TOUGHNESS, 1.0)
+	combo.reset()
+	if damage >= 1.0:
+		show_msg("TOTALSCHADEN!")
+		end_game()
+
+
+## Zustand des Autos für Anzeige und Effekte (1 = heil, 0 = Schrott).
+func condition() -> float:
+	return 1.0 - damage
+
+
+## Schutzzeit nach einem Treffer (Einstellung mal Schwierigkeit).
+func invuln_time() -> float:
+	return Cfg.f("invuln_time") * Difficulty.f("invuln")
 
 
 func _ignite_boost() -> void:
@@ -839,7 +862,7 @@ func _ignite_boost() -> void:
 	camrig.kick(0.12)
 	audio.play_sfx("turbo", -2.0, 1.0 + 0.08 * float(mini(boost.chain - 1, 4)))
 	if boost.chain > 1:
-		award(40 * boost.chain, "BOOST-KETTE ×%d" % boost.chain)
+		award(25 * boost.chain, "BOOST-KETTE ×%d" % boost.chain)
 	else:
 		show_banner("BOOST!")
 
@@ -941,7 +964,7 @@ func track_diff() -> float:
 ## `forced`: auch im Unsterblichkeits-Modus (Testtaste K).
 func end_game(forced := false) -> void:
 	if not forced and DebugTools.immortal:
-		health = MAX_HEALTH   # Testfahrt: kein Leben geht verloren
+		damage = 0.0   # Testfahrt: kein Totalschaden
 		return
 	weather.stop_trail()
 	if boom_t < 0.0:

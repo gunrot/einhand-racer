@@ -285,6 +285,7 @@ static func sky3d_ground() -> Color:
 		4: return Color(0.32, 0.44, 0.22)   # Alpen
 		5: return Color(0.28, 0.38, 0.18)   # Dorf
 		6: return Color(0.44, 0.42, 0.40)   # Kleinstadt
+		7: return Color(0.30, 0.38, 0.30)   # Küste
 	return Color(0.20, 0.28, 0.18)          # Wald
 
 
@@ -323,7 +324,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 		var hz: Vector3 = mtn_mat.get_shader_parameter("haze_c")
 		var warm := Vector3(0.95, 0.50, 0.34) if Settings.tod == Constants.TOD_EVENING else Vector3(0.95, 0.74, 0.66)
 		mtn_mat.set_shader_parameter("haze_c", hz.lerp(warm, 0.6 * Settings.dusk_amount()))
-	if Settings.biome != 3:
+	if Settings.biome not in [3, 7]:   # Stadt: eigene Skyline; Küste: das Meer reicht bis zum Horizont (Berge davor wirken als weißer Dunststreifen)
 		var quad := QuadMesh.new()
 		quad.size = Vector2(3600.0, 1800.0)
 		var xform := Transform3D(Basis(), Vector3(0.0, 150.0, -760.0))
@@ -344,7 +345,7 @@ static func build_backdrop(parent: Node3D, rng: RandomNumberGenerator) -> Array:
 		mtn.transform = xform
 		mtn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mtn)
-	else:
+	elif Settings.biome == 3:
 		City._build_skyline(root)
 
 	if Settings.biome == 1 and not Settings.night and not Settings.rain and not Settings.sky3d:

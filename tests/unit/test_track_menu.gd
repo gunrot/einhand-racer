@@ -2,6 +2,8 @@ extends GutTest
 ## Tests für die Menüsteuerung in track_menu.gd (Tasten und Mausklicks ohne Szene).
 
 const TrackMenu := preload("res://track_menu.gd")
+const Career := preload("res://career.gd")
+const Tracks := preload("res://tracks.gd")
 
 var menu: Control
 var started: Array = []
@@ -149,3 +151,26 @@ func test_time_of_day_and_rain_can_be_chosen_on_fixed_tracks() -> void:
 	assert_eq(menu.env_tod(), 2)
 	assert_true(menu.env_rain())
 	assert_eq(menu.sel, 3)
+
+
+func test_career_orders_tracks_by_stage_and_locks_later_stages() -> void:
+	var last := -1
+	for i in range(1, menu.items.size()):
+		var st := int(menu.items[i]["stage"])
+		assert_gte(st, last, "Stufen aufsteigend")
+		last = st
+		assert_eq(bool(menu.items[i]["locked"]), not Career.unlocked(st, menu.total_stars))
+	assert_eq(menu.track_of(0), -1, "Endlos")
+	assert_eq(Tracks.LIST[menu.track_of(1)]["id"], Career.STAGES[0]["tracks"][0], "erste Karriere-Strecke")
+
+
+func test_locked_track_does_not_start() -> void:
+	var fired := []
+	menu.start_requested.connect(func(i): fired.append(i))
+	for i in range(1, menu.items.size()):
+		if menu.items[i]["locked"]:
+			menu.sel = i
+			menu.handle_input(_key(KEY_ENTER))
+			assert_eq(fired.size(), 0, "gesperrt: kein Start")
+			return
+	pass_test("keine gesperrte Strecke (alle Stufen offen)")

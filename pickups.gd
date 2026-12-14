@@ -24,10 +24,11 @@ func collect(type: int) -> void:
 			host.power.shield = host.SHIELD_TIME   # fängt einen Auffahrunfall ab
 			host.audio.play_sfx("shield", -4.0)
 		GoodieType.REPAIR:
-			host.health = mini(host.health + 1, host.MAX_HEALTH)
+			host.damage = maxf(host.damage - 0.35, 0.0)   # repariert gut ein Drittel des Schadens
+			host.show_banner("REPARIERT!")
 			host.audio.play_sfx("repair", -4.0)
 		GoodieType.STAR:
-			host.award(150, "MÜNZE")
+			host.award(100, "MÜNZE")
 			host.audio.play_sfx("repair", -3.0, 1.7)
 		GoodieType.DOUBLE:
 			host.power.double_pts = Cfg.f("double_time")

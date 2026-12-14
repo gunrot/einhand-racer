@@ -7,6 +7,7 @@ extends RefCounted
 ## Auswahl und Bestzeiten bleiben über Neustarts der Szene erhalten (statische Variablen und Speicherdatei).
 
 const SAVE_PATH := "user://einhand_racer.cfg"
+const Difficulty := preload("res://difficulty.gd")
 const ENDLESS := -1
 const BLEND := 70.0           # halbe Breite der weichen Kurvenübergänge
 
@@ -179,6 +180,54 @@ const LIST := [
 				[4700, 110, 6.0], [5150, 110, 6.0], [5300, 110, 5.0], [6200, 110, 6.0], [6350, 110, 5.5],
 				[7045, 90, 5.0], [7520, 110, 5.5]],
 	},
+	{
+		"id": "riviera", "name": "RIVIERA-CRUISE", "sub": "Küste  ·  leicht", "biome": 7,
+		"start_time": 24.0, "cp_every": 1000.0, "cp_bonus": 15.0, "d0": 0.0, "d1": 0.5,
+		"gold": 65.0, "silver": 76.0,
+		"events": [[650, "pads", 250], [1700, "jump"], [2700, "works", 280], [3900, "pads", 250]],
+		"sections": [
+			[400, 0.0, 0.0, 0.8], [350, 0.7, 4.0, 0.8], [350, -0.9, 8.0, 0.9], [400, 0.0, 10.0, 0.9],
+			[300, 1.0, 12.0, 0.9], [300, -1.0, 10.0, 1.0], [400, 0.0, 8.0, 1.0], [350, 0.8, 6.0, 1.0],
+			[350, -0.8, 8.0, 1.1], [400, 0.0, 12.0, 1.1], [300, 1.2, 14.0, 1.1], [300, -1.2, 10.0, 1.2],
+			[350, 0.5, 6.0, 1.2], [450, 0.0, 4.0, 1.2],
+		],
+		"crests": [[1150, 140, 4.5], [2200, 140, 5.0], [3300, 150, 5.0], [4400, 140, 4.5]],
+	},
+	{
+		"id": "klippe", "name": "KLIPPENSTRASSE", "sub": "Küste  ·  mittel", "biome": 7,
+		"start_time": 22.0, "cp_every": 1000.0, "cp_bonus": 16.0, "d0": 0.3, "d1": 0.9,
+		"gold": 84.0, "silver": 98.0,
+		"events": [[800, "pads", 250], [1500, "oncoming", 400], [2400, "jump"], [3000, "works", 300], [3700, "jam", 350],
+				[4500, "oncoming", 500], [5700, "jump"]],
+		"sections": [
+			[450, 0.0, 0.0, 1.0], [500, 0.9, 10.0, 1.0], [300, 0.0, 18.0, 1.0], [450, -1.2, 26.0, 1.1],
+			[200, 1.8, 30.0, 1.1], [200, -1.8, 34.0, 1.1], [500, 0.6, 36.0, 1.2], [500, -0.9, 24.0, 1.2],
+			[300, 0.0, 14.0, 1.2], [400, 1.3, 8.0, 1.3], [400, -1.3, 12.0, 1.3], [500, 0.4, 22.0, 1.3],
+			[200, -1.8, 28.0, 1.4], [200, 1.8, 30.0, 1.4], [400, -0.8, 20.0, 1.4], [500, 0.9, 8.0, 1.5],
+			[500, 0.0, 2.0, 1.5],
+		],
+		"crests": [[1150, 150, 6.0], [2600, 150, 6.0], [3380, 140, -5.0], [4130, 140, 5.5], [5150, 150, 6.0], [5950, 150, 5.5]],
+	},
+	{
+		"id": "amalfi", "name": "AMALFI-HATZ", "sub": "Küste  ·  schwer", "biome": 7,
+		"start_time": 22.0, "cp_every": 1000.0, "cp_bonus": 16.0, "d0": 0.5, "d1": 1.3,
+		"gold": 104.0, "silver": 118.0,
+		"events": [[500, "oncoming", 450], [1300, "works", 300], [2000, "jam", 400], [2900, "oncoming", 500], [3800, "pads", 250],
+				[4400, "works", 300], [5100, "oncoming", 550], [6000, "jam", 400], [6800, "jump"], [7300, "pads", 250]],
+		"sections": [
+			[300, 0.0, 4.0, 1.2], [180, 2.0, 8.0, 1.3], [180, -2.0, 12.0, 1.3], [220, 1.6, 16.0, 1.3],
+			[180, -2.0, 20.0, 1.4], [300, 0.0, 24.0, 1.4], [180, 2.0, 28.0, 1.4], [180, -2.0, 30.0, 1.5],
+			[220, 1.2, 26.0, 1.5], [180, -1.8, 20.0, 1.5], [180, 1.8, 14.0, 1.6], [300, 0.0, 10.0, 1.6],
+			[200, -2.0, 12.0, 1.6], [200, 2.0, 16.0, 1.7], [180, -1.6, 22.0, 1.7], [180, 1.6, 26.0, 1.7],
+			[300, 0.0, 28.0, 1.8], [180, -2.0, 24.0, 1.8], [180, 2.0, 18.0, 1.8], [220, -1.4, 12.0, 1.8],
+			[180, 1.8, 8.0, 1.9], [300, 0.0, 6.0, 1.9], [180, -2.0, 10.0, 1.9], [180, 2.0, 16.0, 1.9],
+			[220, -1.6, 22.0, 1.9], [180, 1.6, 28.0, 1.9], [300, 0.0, 30.0, 1.9], [180, -2.0, 24.0, 1.9],
+			[180, 2.0, 18.0, 1.9], [220, -1.4, 12.0, 1.9], [180, 1.8, 8.0, 1.9], [300, 0.0, 6.0, 1.9],
+			[200, -1.6, 8.0, 1.9], [200, 1.6, 6.0, 1.9], [300, -0.8, 4.0, 1.9], [460, 0.0, 4.0, 1.9],
+		],
+		"crests": [[1050, 120, 5.0], [1700, 120, -5.0], [2500, 120, 5.5], [3500, 120, 5.5], [4130, 130, 5.5],
+				[4800, 120, 5.0], [5750, 120, 5.5], [6500, 120, 6.0], [7000, 140, 6.0], [7620, 120, 5.0]],
+	},
 ]
 
 
@@ -263,42 +312,61 @@ static func format_time(t: float) -> String:
 
 
 # ---------------------------------------------------------------- Bestzeiten
-static func load_result(id: String) -> Dictionary:
+## Bestzeit, Punkte und Sterne zählen je Schwierigkeitsstufe getrennt ("strecke_<id>_<stufe>").
+## Ältere Ergebnisse ohne Stufe stammen aus der früheren, leichteren Balance und gelten für "Leicht".
+const LEVEL_KEYS := ["leicht", "normal", "schwer"]
+
+
+static func result_section(id: String, level: int = -1) -> String:
+	if level < 0:
+		level = Difficulty.level
+	return "strecke_%s_%s" % [id, LEVEL_KEYS[clampi(level, 0, LEVEL_KEYS.size() - 1)]]
+
+
+static func load_result(id: String, level: int = -1) -> Dictionary:
+	Difficulty.ensure()
+	if level < 0:
+		level = Difficulty.level
 	var cf := ConfigFile.new()
 	var out := {"time": 0.0, "score": 0, "stars": 0}
 	if cf.load(SAVE_PATH) == OK:
-		var sec := "strecke_" + id
+		var sec := result_section(id, level)
+		if not cf.has_section(sec) and level == 0:
+			sec = "strecke_" + id   # alte Ergebnisse (vor den Stufen)
 		out["time"] = float(cf.get_value(sec, "bestzeit", 0.0))
 		out["score"] = int(cf.get_value(sec, "punkte", 0))
 		out["stars"] = int(cf.get_value(sec, "sterne", 0))
 	return out
 
 
-## Speichert Ergebnis; gibt zurück, ob es eine neue Bestzeit ist (nur bei erreichtem Ziel).
+## Speichert Ergebnis (in der aktuellen Stufe); gibt zurück, ob es eine neue Bestzeit ist (nur bei erreichtem Ziel).
 static func save_result(id: String, time: float, score: int, stars: int, finished: bool) -> bool:
+	Difficulty.ensure()
+	var old := load_result(id)
 	var cf := ConfigFile.new()
 	cf.load(SAVE_PATH)
-	var sec := "strecke_" + id
-	var old_time := float(cf.get_value(sec, "bestzeit", 0.0))
-	var old_score := int(cf.get_value(sec, "punkte", 0))
-	var old_stars := int(cf.get_value(sec, "sterne", 0))
+	var sec := result_section(id)
 	var new_time := false
-	if finished and (old_time <= 0.0 or time < old_time):
+	cf.set_value(sec, "bestzeit", float(old["time"]))
+	cf.set_value(sec, "punkte", int(old["score"]))
+	cf.set_value(sec, "sterne", int(old["stars"]))
+	if finished and (float(old["time"]) <= 0.0 or time < float(old["time"])):
 		cf.set_value(sec, "bestzeit", time)
 		new_time = true
-	if score > old_score:
+	if score > int(old["score"]):
 		cf.set_value(sec, "punkte", score)
-	if stars > old_stars:
+	if stars > int(old["stars"]):
 		cf.set_value(sec, "sterne", stars)
 	cf.save(SAVE_PATH)
 	return new_time
 
 
-## Löscht Bestzeit, Punkte und Sterne einer Strecke.
+## Löscht Bestzeit, Punkte und Sterne einer Strecke (in der aktuellen Stufe).
 static func reset_result(id: String) -> void:
+	Difficulty.ensure()
 	var cf := ConfigFile.new()
 	if cf.load(SAVE_PATH) == OK:
-		var sec := "strecke_" + id
-		if cf.has_section(sec):
-			cf.erase_section(sec)
-			cf.save(SAVE_PATH)
+		for sec in [result_section(id)] + (["strecke_" + id] if Difficulty.level == 0 else []):
+			if cf.has_section(sec):
+				cf.erase_section(sec)
+		cf.save(SAVE_PATH)

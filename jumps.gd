@@ -43,6 +43,7 @@ func check_crest() -> void:
 	if -k * host.cur_speed * host.cur_speed > host.GRAVITY * CREST_LIFT:
 		host.flight.launch(minf(road_vy(), CREST_VY_MAX))   # fliegt mit der Steiggeschwindigkeit der Straße weiter (gedeckelt: Hüpfer, kein Raketenstart)
 		host.flight.height = maxf(host.flight.height, 0.05)   # sonst setzt es im selben Bild wieder auf
+		host.flight.crest = true
 		host.audio.play_sfx("launch", -9.0)
 
 
@@ -66,8 +67,9 @@ func update_air(delta: float) -> void:
 	if host.flight.airborne:
 		host.flight.height -= road_vy() * delta   # die Straße unter dem Auto steigt oder fällt weiter
 		if host.flight.step(delta, host.GRAVITY, host.flight.filter_flip(flip_input()), host.FLIP_RATE):
-			host.award(host.flight.flight_bonus())   # Bonus für die Flugzeit
-			host.add_boost(Boost.LANDING)
+			if not host.flight.crest:   # Kuppen-Hüpfer zählen nicht als Sprung
+				host.award(host.flight.flight_bonus())   # Bonus für die Flugzeit
+				host.add_boost(Boost.LANDING)
 			host.audio.play_sfx("land", linear_to_db(clampf(host.flight.time, 0.25, 1.0)) - 2.0)
 			host.camrig.kick(clampf(host.flight.time * 0.18, 0.05, 0.25))   # je länger der Flug, desto härter die Landung
 			land_flip()
@@ -107,9 +109,7 @@ func land_flip() -> void:
 			host.show_msg("ÜBERSCHLAG – Schild hat gehalten")
 		else:
 			host.player_crash(signf(res["offset"]) if res["offset"] != 0.0 else 1.0)
-			host.health -= 1
-			host.power.invuln = maxf(host.power.invuln, Cfg.f("invuln_time"))
+			host.power.invuln = maxf(host.power.invuln, host.invuln_time())
 			host.speed = maxf(host.MIN_SPEED, host.speed * 0.4)
 			host.show_msg("ÜBERSCHLAG!")
-			if host.health <= 0:
-				host.end_game()
+			host.hurt(0.35)   # schief gelandet

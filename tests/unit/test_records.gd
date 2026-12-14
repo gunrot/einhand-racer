@@ -57,4 +57,4 @@ func test_saving_the_record_keeps_other_sections() -> void:
 	assert_eq(check.load(PATH), OK)
 	assert_eq(check.get_value("strecke_staubtal", "bestzeit"), 48.2, "Streckenzeit darf nicht verloren gehen")
 	assert_eq(check.get_value("strecke_staubtal", "sterne"), 3)
-	assert_eq(check.get_value("rekord", "punkte"), 777)
+	assert_eq(Records.load_best(PATH), 777, "Rekord der aktuellen Stufe")

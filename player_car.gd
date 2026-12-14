@@ -80,6 +80,12 @@ func build(parent: Node3D) -> void:
 	node.add_child(boost_light)
 	shield_mesh = _make_shield()
 	node.add_child(shield_mesh)
+	_smoke = _make_damage_smoke()
+	node.add_child(_smoke)
+	_sparks = _make_damage_sparks()
+	node.add_child(_sparks)
+	for part in _body_visuals:
+		_rest[part] = [part.rotation, part.scale]
 
 
 ## Boost-Flamme: Kegel nach hinten (+z), additiv und über 1 hell, damit der Glow greift.
@@ -241,3 +247,98 @@ func _apply_ghost(n: Node, on: bool) -> void:
 				mi.remove_meta("ghost_surf")
 	for c2 in n.get_children():
 		_apply_ghost(c2, on)
+
+
+# ---------------------------------------------------------------- Schaden
+var _smoke: CPUParticles3D
+var _sparks: CPUParticles3D
+var _rest := {}          # Ausgangslage der Karosserieteile (Rotation, Skalierung)
+var _shown_damage := 0.0
+
+
+## Rauch aus der Motorhaube (ab 40 % Schaden, dichter und dunkler je mehr).
+static func _make_damage_smoke() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.amount = maxi(6, roundi(26 * Cfg.f("particle_density")))
+	p.lifetime = 1.1
+	p.local_coords = false
+	p.position = Vector3(0, 1.0, -1.6)
+	p.direction = Vector3(0, 1, 0.4)
+	p.spread = 18.0
+	p.initial_velocity_min = 1.5
+	p.initial_velocity_max = 3.0
+	p.gravity = Vector3(0, 1.2, 0)
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.4
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.5))
+	sc.add_point(Vector2(1, 2.2))
+	p.scale_amount_curve = sc
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.9, 0.9)
+	var m := Weather._dust_material()
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	qm.material = m
+	p.mesh = qm
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+	g.colors = PackedColorArray([Color(0.35, 0.34, 0.33, 0.0), Color(0.30, 0.29, 0.28, 0.55), Color(0.25, 0.25, 0.25, 0.0)])
+	p.color_ramp = g
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+## Funken unter dem Wagen (ab 75 % Schaden): das Blech schleift.
+static func _make_damage_sparks() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.amount = maxi(4, roundi(16 * Cfg.f("particle_density")))
+	p.lifetime = 0.35
+	p.local_coords = false
+	p.position = Vector3(0, 0.25, 1.2)
+	p.direction = Vector3(0, 0.6, 1)
+	p.spread = 35.0
+	p.initial_velocity_min = 4.0
+	p.initial_velocity_max = 8.0
+	p.gravity = Vector3(0, -14.0, 0)
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.0
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.06, 0.25)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_color = Color(1.0, 0.62, 0.22) * 3.0
+	qm.material = m
+	p.mesh = qm
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+## Schaden zeigen: Rauch, Funken und eine verbeulte, schief stehende Karosserie. `dmg` 0..1.
+func update_damage(dmg: float, speed: float) -> void:
+	if _smoke == null:
+		return
+	_smoke.emitting = dmg >= 0.4
+	if _smoke.emitting:
+		var dark := clampf((dmg - 0.4) / 0.5, 0.0, 1.0)   # erst dünn und grau, dann dicht und schwarz
+		var g := _smoke.color_ramp
+		g.set_color(1, Color(lerpf(0.55, 0.10, dark), lerpf(0.54, 0.10, dark), lerpf(0.52, 0.10, dark), lerpf(0.25, 0.7, dark)))
+	_sparks.emitting = dmg >= 0.75 and speed > 20.0
+	_smoke.gravity = Vector3(0.0, 1.2, speed * 0.8)   # Fahrtwind: Rauch zieht nach hinten weg
+	_sparks.gravity = Vector3(0.0, -14.0, speed * 0.6)
+	if absf(dmg - _shown_damage) < 0.001:
+		return
+	_shown_damage = dmg
+	# Dellen: Karosserie sackt ein und steht schief (fest je Teil, damit es nicht wackelt)
+	var i := 0
+	for part in _body_visuals:
+		if not _rest.has(part):
+			continue
+		var rest: Array = _rest[part]
+		var tilt := dmg * 0.045 * (1.0 if i % 2 == 0 else -0.6)
+		part.rotation = (rest[0] as Vector3) + Vector3(dmg * 0.02, 0.0, tilt)
+		part.scale = (rest[1] as Vector3) * Vector3(1.0 + dmg * 0.03, 1.0 - dmg * 0.07, 1.0 - dmg * 0.02)
+		i += 1

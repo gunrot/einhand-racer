@@ -4,6 +4,7 @@ extends RefCounted
 ## `host` ist der Main-Node.
 
 const Gfx := preload("res://gfx.gd")
+const Difficulty := preload("res://difficulty.gd")
 
 enum GoodieType { TURBO, SHIELD, REPAIR, STAR, DOUBLE, BOMB, MAGNET, SLOWMO, SPRING, GHOST, TIME }
 
@@ -46,7 +47,7 @@ func spawn() -> void:
 
 ## Zufällige Goodie-Art. Reparatur gibt es nur, wenn Leben fehlen.
 func pick() -> int:
-	var full: bool = host.health >= host.MAX_HEALTH
+	var full: bool = host.damage < 0.05   # Reparatur nur, wenn das Auto beschädigt ist
 	return choose(rng.randf(), not host.trk.is_empty(), full)
 
 
@@ -58,6 +59,9 @@ static func weights(on_track: bool, health_full: bool) -> Array:
 		[GoodieType.DOUBLE, 9.0], [GoodieType.BOMB, 7.0], [GoodieType.MAGNET, 8.0],
 		[GoodieType.SLOWMO, 9.0], [GoodieType.SPRING, 9.0], [GoodieType.GHOST, 9.0],
 	]
+	for e in table:   # Schwierigkeit: schützende Goodies seltener
+		if e[0] in [GoodieType.TURBO, GoodieType.SHIELD, GoodieType.GHOST, GoodieType.REPAIR]:
+			e[1] = float(e[1]) * Difficulty.f("protect")
 	if on_track:
 		table.append([GoodieType.TIME, 16.0])
 	if health_full:

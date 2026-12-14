@@ -5,6 +5,7 @@ extends RefCounted
 const Cfg := preload("res://cfg.gd")
 const Tracks := preload("res://tracks.gd")
 const Rules := preload("res://traffic_rules.gd")
+const Difficulty := preload("res://difficulty.gd")
 
 var host
 var spawn_enemy_t := 0.5
@@ -30,11 +31,11 @@ func update(delta: float) -> void:
 	var near_end: bool = in_track and host.distance > host.trk_len - 120.0   # kurz vor dem Ziel bleibt die Straße frei
 	spawn_enemy_t -= delta
 	if spawn_enemy_t <= 0.0:
-		var gapf := clampf(1.6 - host.distance / 6000.0, 0.6, 1.6)
+		var gapf := clampf(1.6 - host.distance / 6000.0, 0.6, 1.6)   # Endlos: mit jedem Kilometer dichter (bis 6 km)
 		if in_track:
 			gapf = clampf(1.5 - _diff(), 0.45, 1.6) / maxf(Tracks.traffic_at(host.trk["sections"], host.trk_starts, host.distance + 200.0), 0.3)
 		spawn_enemy_t = host.rng.randf_range(0.5, 1.2) * Cfg.f("enemy_gap") * Rules.gap_factor(Cfg.i("traffic_level")) * gapf \
-			* clampf(40.0 / host.cur_speed, 0.5, 1.2)
+			* clampf(40.0 / host.cur_speed, 0.5, 1.2) / Difficulty.f("traffic")
 		if host.events.jam_ahead():
 			spawn_enemy_t *= 0.3   # Stau: viel dichter
 		if not near_end and not host.events.quiet_ahead():
@@ -49,9 +50,9 @@ func update(delta: float) -> void:
 	hunter_t -= delta
 	if hunter_t <= 0.0:
 		if in_track:
-			hunter_t = _rr("hunter_min", "hunter_max") / (1.0 + 1.5 * _diff())
+			hunter_t = _rr("hunter_min", "hunter_max") / (1.0 + 1.5 * _diff()) / Difficulty.f("hunters")
 		else:
-			hunter_t = _rr("hunter_min", "hunter_max") / (1.0 + 0.2 * float(host.level - 1))
+			hunter_t = _rr("hunter_min", "hunter_max") / (1.0 + 0.2 * float(host.level - 1)) / Difficulty.f("hunters")
 		if not host.flight.airborne and host.distance > (300.0 if not in_track else 700.0) and not near_end:
 			if not in_track or _diff() > 0.2:
 				host.traffic.spawn_hunter()
@@ -62,7 +63,7 @@ func update(delta: float) -> void:
 			host.ramps.spawn(host.LANES[host.rng.randi() % host.LANES.size()], host.SPAWN_Z)
 	spawn_goodie_t -= delta
 	if spawn_goodie_t <= 0.0:
-		spawn_goodie_t = _rr("goodie_min", "goodie_max")
+		spawn_goodie_t = _rr("goodie_min", "goodie_max") * Difficulty.f("goodies")
 		host.goodies.spawn()
 
 

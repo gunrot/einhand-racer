@@ -106,15 +106,15 @@ func _dust_particles(amount: int, life: float, c0: Color, c1: Color, s0: float, 
 
 ## One palette and particle budget per biome; snow replaces rain in freezing weather.
 static func profile(biome: int, wet: bool, night: bool = false) -> Dictionary:
-	var colors := [Color("899787"), Color("c5a16d"), Color("dcebf2"), Color("899ba8"), Color("b2b6a8"), Color("98a089"), Color("a39d92")]
-	var tint: Color = colors[clampi(biome, 0, 6)]
+	var colors := [Color("899787"), Color("c5a16d"), Color("dcebf2"), Color("899ba8"), Color("b2b6a8"), Color("98a089"), Color("a39d92"), Color("b5b49a")]
+	var tint: Color = colors[clampi(biome, 0, 7)]
 	if wet and biome != 2:
 		tint = tint.lerp(Color("b2cbd4"), 0.72)
 	if night:
 		tint = tint * Color(0.48, 0.57, 0.72, 1.0)
 	return {"tint": tint, "snow": biome == 2, "wet": wet and biome != 2,
-		"rain_amount": [780, 520, 0, 1000, 860, 820, 960][clampi(biome, 0, 6)],
-		"wind": [0.12, 0.55, 0.28, 0.08, 0.38, 0.22, 0.10][clampi(biome, 0, 6)]}
+		"rain_amount": [780, 520, 0, 1000, 860, 820, 960, 820][clampi(biome, 0, 7)],
+		"wind": [0.12, 0.55, 0.28, 0.08, 0.38, 0.22, 0.10, 0.45][clampi(biome, 0, 7)]}
 
 func _build_dust() -> void:
 	var style := profile(Gfx.biome, Gfx.rain, Gfx.night)

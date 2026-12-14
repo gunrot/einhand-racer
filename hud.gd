@@ -15,8 +15,7 @@ var combo_fraction := 0.0
 var score := 0
 var best := 0
 var record_flash := false
-var health := 5
-var max_health := 5
+var condition := 1.0   # Zustand des Autos: 1 = heil, 0 = Schrott
 var kmh := 0.0
 var kmh_max := 200.0
 var pedal := ""
@@ -36,7 +35,7 @@ var _safe_max := 1.0
 var _t := 0.0
 var _shown_score := 0.0
 var _hurt := 0.0
-var _last_health := -1
+var _last_condition := -1.0
 
 # Strecken-Modus
 var track := false
@@ -73,9 +72,9 @@ func _process(delta: float) -> void:
 		queue_redraw()
 	# Punkte zählen sichtbar hoch
 	_shown_score = move_toward(_shown_score, float(score), maxf(30.0, absf(float(score) - _shown_score) * 8.0) * delta)
-	if _last_health >= 0 and health < _last_health:
+	if _last_condition >= 0.0 and condition < _last_condition - 0.001:
 		_hurt = 1.0
-	_last_health = health
+	_last_condition = condition
 	_hurt = maxf(0.0, _hurt - delta * 1.6)
 
 
@@ -130,13 +129,15 @@ func _draw() -> void:
 	UI.text(self, str(int(round(_shown_score))), r.position + Vector2(36, 29) * k, int(22 * k), UI.TEAL if record_flash else UI.TEXT, r.size.x - 46 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
 	r = rects["health"]
 	UI.panel(self, r)
-	var hc := UI.DANGER if health <= 1 else UI.TEAL
+	var hc: Color = UI.TEAL if condition > 0.5 else (UI.ACCENT if condition > 0.25 else UI.DANGER)
 	UI.draw_icon(self, "health", Rect2(r.position + Vector2(12, 10) * k, Vector2(22, 22) * k), hc)
-	UI.text(self, "LEBEN", r.position + Vector2(42, 20) * k, int(11 * k), UI.MUTED)
-	UI.text(self, "%d / %d" % [health, max_health], r.position + Vector2(42, 37) * k, int(16 * k), UI.TEXT, r.size.x - 52 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
-	for i in max_health:
-		var w := (r.size.x - 24.0 * k) / float(maxi(max_health, 1))
-		draw_rect(Rect2(r.position + Vector2(12 * k + float(i) * w, 45 * k), Vector2(w - 3 * k, 3 * k)), hc if i < health else UI.EDGE)
+	UI.text(self, "ZUSTAND", r.position + Vector2(42, 20) * k, int(11 * k), UI.MUTED)
+	UI.text(self, "%d %%" % roundi(condition * 100.0), r.position + Vector2(42, 37) * k, int(16 * k), UI.DANGER if condition <= 0.25 else UI.TEXT, r.size.x - 52 * k, HORIZONTAL_ALIGNMENT_LEFT, true)
+	var segs := 10   # Balken in Zehnteln: man sieht, wie viel noch geht
+	for i in segs:
+		var w := (r.size.x - 24.0 * k) / float(segs)
+		var on := float(i) + 0.5 < condition * float(segs)
+		draw_rect(Rect2(r.position + Vector2(12 * k + float(i) * w, 45 * k), Vector2(w - 2 * k, 3 * k)), hc if on else UI.EDGE)
 	# Status pills sit below the centered score, or below the right toolbar on phones.
 	r = rects["actions"] if compact else rects["score"]
 	var by := r.end.y + 8.0 * k

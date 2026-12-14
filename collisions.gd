@@ -4,6 +4,11 @@ extends RefCounted
 
 const Cfg := preload("res://cfg.gd")
 const Traffic := preload("res://traffic.gd")
+const Difficulty := preload("res://difficulty.gd")
+
+const DMG_BARRIER := 0.15   # Absperrung
+const DMG_HUNTER := 0.25    # vom Jäger gerammt
+const DMG_CRASH := 0.45     # frontal (Gegenverkehr): Grundschaden, dazu je nach Aufprall-Tempo
 
 var host
 
@@ -21,20 +26,28 @@ func stomp(e: Traffic.Enemy, dx: float) -> void:
 	host.traffic.fling(e, dir)
 	host.kills += 1
 	host.takedown(e)
-	host.award(250 if e.hunter else 150, "AUF DAS AUTO GESPRUNGEN!")
+	host.award(150 if e.hunter else 100, "AUF DAS AUTO GESPRUNGEN!")
 	host.fx.collision(host.player.position + Vector3(0, 0.2, 0), Vector3.UP, 0.8)
 	host.flight.bounce(1.35, 11.0)
 	host.audio.play_sfx("crash", -4.0, host.rng.randf_range(1.2, 1.4))
 
 
-## Baustellen-Absperrung gerammt: sie fliegt weg, das kostet Tempo, aber kein Leben.
+## Baustellen-Absperrung gerammt: sie fliegt weg, das kostet Tempo, den Kombo und etwas Schaden (auch im Turbo;
+## nur Schild und Geist helfen).
 func hit_obstacle(e: Traffic.Enemy, dx: float) -> void:
 	var dir := signf(dx)
 	if dir == 0.0:
 		dir = 1.0 if host.rng.randf() < 0.5 else -1.0
 	host.traffic.fling(e, dir)
-	if host.power.turbo <= 0.0:
-		host.speed = maxf(host.MIN_SPEED, host.speed * 0.82)
+	if host.power.ghost <= 0.0 and not host.finishing:
+		if host.power.shield > 0.0:
+			host.power.shield = 0.0
+			host.show_banner("SCHILD HÄLT")
+		else:
+			host.hurt(DMG_BARRIER)
+			host.show_banner("ABSPERRUNG!")
+	host.speed = maxf(host.MIN_SPEED, host.speed * 0.7)   # kräftig gebremst, Kombo weg
+	host.combo.reset()
 	host.camrig.kick(0.14)
 	host.fx.collision(host.player.position + Vector3(0, 0.4, -1.6), Vector3(dir * 0.5, 0.7, -0.4), 0.6)
 	host.audio.play_sfx("bump", -4.0, host.rng.randf_range(1.2, 1.5))
@@ -54,12 +67,12 @@ func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
 		host.takedown(e)
 		host.award(25, "GERAMMT")
 		host.audio.play_sfx("bump", -3.0, host.rng.randf_range(0.9, 1.1))
-	elif host.power.turbo > 0.0:
+	elif host.power.turbo > 0.0 and not e.oncoming:   # Turbo rammt nur Autos in Fahrtrichtung weg, frontal kracht es
 		host.kills += 1
 		host.takedown(e)
 		host.award(50, "TURBO-RAMMER")
 		host.audio.play_sfx("crash", -4.0, host.rng.randf_range(1.0, 1.2))
-	elif (host.cur_speed - e.speed) * 1.6 < Cfg.f("bump_kmh"):
+	elif not e.oncoming and (host.cur_speed - e.speed) * 1.6 < Cfg.f("bump_kmh"):
 		# langsames Anschieben (Annäherung unter der Grenze): nur ein Rempler, kein Schaden
 		host.speed = maxf(host.MIN_SPEED, host.speed * 0.9)
 		host.show_banner("RAMPLER")
@@ -70,20 +83,27 @@ func on_enemy_contact(e: Traffic.Enemy, dx: float, is_side: bool) -> void:
 		host.award(10, "SCHILD HÄLT")
 		host.audio.play_sfx("bump", 0.0, 0.8)
 	elif host.power.invuln <= 0.0:
-		host.audio.play_sfx("crash", 0.0, host.rng.randf_range(0.9, 1.05))
-		host.player_crash(-dir)
-		host.health -= 1
-		host.combo.reset()
-		host.power.invuln = Cfg.f("invuln_time")
-		if host.cur_speed >= host.ROLLOVER_SPEED:
-			# harter Aufprall bei hohem Tempo: das Auto überschlägt sich nach vorn
-			host.flight.start_crash(host.CRASH_TIME, -1.3)
-			host.speed = maxf(host.MIN_SPEED, host.speed * 0.4)
-			host.show_msg("ÜBERSCHLAG!")
-		else:
-			host.speed = maxf(host.MIN_SPEED, host.speed * 0.6)
-		if host.health <= 0:
-			host.end_game()
+		var rel: float = (host.cur_speed - e.speed) * 1.6   # Aufprall in km/h (frontal: beide Tempi zusammen)
+		var amount: float = clampf(DMG_CRASH + rel / 500.0, DMG_CRASH, 0.85) if e.oncoming else clampf(0.12 + rel / 300.0, 0.15, 0.55)
+		_crash(-dir, "FRONTAL!" if e.oncoming else "", amount)
+
+
+## Unfall: Schaden je nach Wucht, Kombo weg, kurze Schutzzeit; bei hohem Tempo überschlägt sich das Auto.
+func _crash(side: float, label: String, amount: float) -> void:
+	host.audio.play_sfx("crash", 0.0, host.rng.randf_range(0.9, 1.05))
+	host.player_crash(side)
+	host.power.turbo = 0.0   # ein Unfall beendet den Boost
+	host.power.invuln = host.invuln_time()
+	if host.cur_speed >= host.ROLLOVER_SPEED:
+		# harter Aufprall bei hohem Tempo: das Auto überschlägt sich nach vorn
+		host.flight.start_crash(host.CRASH_TIME, -1.3)
+		host.speed = maxf(host.MIN_SPEED, host.speed * 0.4)
+		host.show_msg("ÜBERSCHLAG!" if label == "" else label)
+	else:
+		host.speed = maxf(host.MIN_SPEED, host.speed * 0.6)
+		if label != "":
+			host.show_msg(label)
+	host.hurt(amount)
 
 
 func hunter_contact(e: Traffic.Enemy, dx: float) -> void:
@@ -109,15 +129,12 @@ func hunter_contact(e: Traffic.Enemy, dx: float) -> void:
 		host.audio.play_sfx("bump", 0.0, 0.8)
 		host.traffic.fling(e, toward)
 	elif host.power.invuln <= 0.0:
-		host.health -= 1
-		host.combo.reset()
-		host.power.invuln = Cfg.f("invuln_time")
+		host.power.invuln = host.invuln_time()
+		host.hurt(DMG_HUNTER)
 		host.steer.hit_kick = -toward * 17.0
 		e.phase = 2
 		host.audio.play_sfx("crash", 0.0, host.rng.randf_range(0.9, 1.0))
 		host.player_crash(-toward)
 		host.show_banner("GERAMMT!")
-		if host.health <= 0:
-			host.end_game()
 	else:
 		e.phase = 2

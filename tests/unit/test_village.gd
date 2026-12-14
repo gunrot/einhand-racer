@@ -6,6 +6,7 @@ const Village := preload("res://gfx/village.gd")
 const World := preload("res://world.gd")
 const Tracks := preload("res://tracks.gd")
 const Town := preload("res://gfx/town.gd")
+const Coast := preload("res://gfx/coast.gd")
 
 var _biome := 0
 
@@ -99,3 +100,32 @@ func test_town_jumps_do_not_fly_into_a_city_gate() -> void:
 			for kk in [k, k + 1]:
 				var gate := World.GATE_FIRST + float(kk) * World.GATE_PERIOD
 				assert_true(gate < s - 30.0 or gate > s + 300.0, "%s: Sprung bei %d fliegt ins Stadttor bei %d" % [tr["id"], int(s), int(gate)])
+
+
+func test_coast_road_always_stays_above_the_sea() -> void:
+	var Course := load("res://course.gd")
+	var c = Course.new()
+	c.biome = Gfx.BIOME_COAST
+	for s in range(0, 20000, 23):
+		assert_gt(c.elevation(float(s)), Coast.SEA_ABS + 6.0, "Endlos: s=%d" % s)
+	var n := 0
+	for tr in Tracks.LIST:
+		if int(tr["biome"]) != Gfx.BIOME_COAST:
+			continue
+		n += 1
+		c.set_track(tr, Tracks.starts_of(tr["sections"]))
+		var total: float = Tracks.starts_of(tr["sections"])[tr["sections"].size()]
+		for s2 in range(0, int(total), 17):
+			assert_gt(c.elevation(float(s2)), Coast.SEA_ABS + 6.0, "%s: s=%d" % [tr["id"], s2])
+	assert_eq(n, 3, "drei Küstenstrecken")
+
+
+func test_coast_items_build() -> void:
+	Gfx.biome = Gfx.BIOME_COAST
+	var rng := RandomNumberGenerator.new()
+	for kind in Coast.KINDS:
+		var it := Gfx.scenery_item(rng, kind)
+		assert_not_null(it, kind)
+		it.free()
+	assert_true(World.zone_shown("hafen", World.HARBOR_FIRST + 5.0))
+	assert_false(World.zone_shown("kueste", World.HARBOR_FIRST + 5.0))

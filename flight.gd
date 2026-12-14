@@ -10,12 +10,14 @@ var flip_ang := 0.0     # Drehung um die Querachse (+ = rückwärts, - = vorwär
 var flip_vel := 0.0
 var crash_t := 0.0      # >0: Auto überschlägt sich gerade (harter Aufprall oder schiefe Landung)
 var crash_start := 0.0  # Startwinkel des Überschlags
+var crest := false      # Flug kommt von einer Kuppe (kleiner Hüpfer: keine Boni)
 var flip_armed := false # Salto-Eingabe zählt erst, nachdem die Taste nach dem Absprung einmal losgelassen war
 
 
 ## Absprung mit der vertikalen Startgeschwindigkeit `vy0`.
 func launch(vy0: float) -> void:
 	airborne = true
+	crest = false
 	vy = vy0
 	time = 0.0
 	flip_ang = 0.0
@@ -66,7 +68,9 @@ func follow_ground(ground_y: float) -> void:
 
 ## Punkte für die Flugzeit.
 func flight_bonus() -> int:
-	return int(time * 40.0)
+	if crest:
+		return 0
+	return int(time * 25.0)
 
 
 ## Bewertet die Landung und setzt die Drehung zurück.

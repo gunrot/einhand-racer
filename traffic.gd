@@ -8,6 +8,7 @@ const Gfx := preload("res://gfx.gd")
 const Cfg := preload("res://cfg.gd")
 const Boost := preload("res://boost.gd")
 const Rules := preload("res://traffic_rules.gd")
+const Difficulty := preload("res://difficulty.gd")
 
 
 class Enemy:
@@ -127,7 +128,7 @@ func update_speed(e: Enemy, delta: float) -> void:
 	var target: float = e.want - host.course.grade_at(-e.z) * 40.0   # bergauf langsamer, bergab schneller
 	for o in list:
 		var other: Enemy = o
-		if other == e or other.flung or other.obstacle or other.oncoming or absf(other.x - e.x) > 2.5:
+		if other == e or other.flung or other.obstacle or other.oncoming or (absf(other.x - e.x) > 2.5 and absf(other.lane_x - e.x) > 2.5):   # auch Autos, die gerade in meine Spur wechseln
 			continue
 		if other.z < e.z:   # liegt weiter vorn
 			var gap: float = e.z - other.z - host.CAR_L
@@ -272,7 +273,7 @@ func spawn_enemy() -> void:
 		if not oc.hunter and not oc.flung:
 			count += 1
 	var jam: bool = host.events.jam_ahead()
-	if count >= Rules.max_cars(Cfg.i("traffic_level")) + (6 if jam else 0):
+	if count >= Rules.max_cars(Cfg.i("traffic_level")) + int(Difficulty.f("cars")) + (6 if jam else 0):
 		return
 	var lane: int = rng.randi() % host.LANES.size()
 	var x: float = host.LANES[lane]
