@@ -13,6 +13,7 @@ const Constants := preload("res://gfx/constants.gd")
 const Village := preload("res://gfx/village.gd")
 const Town := preload("res://gfx/town.gd")
 const Coast := preload("res://gfx/coast.gd")
+const Autumn := preload("res://gfx/autumn.gd")
 const FOLIAGE_BATCH_DEPTH := 16.0
 
 var host   # Main-Node (untypisiert: Zustand wird dynamisch gelesen)
@@ -60,6 +61,8 @@ func build_road() -> void:
 		base_col = Color(0.07, 0.07, 0.10) if Gfx.night else Color(0.46, 0.43, 0.39)
 	elif Gfx.biome == Gfx.BIOME_COAST:
 		base_col = Color(0.03, 0.06, 0.10) if Gfx.night else Color(0.10, 0.28, 0.40)
+	elif Gfx.biome == Gfx.BIOME_AUTUMN:
+		base_col = Color(0.05, 0.07, 0.09) if Gfx.night else Color(0.30, 0.28, 0.14)
 	if Gfx.rain:   # nass: dunkler, wie die BodenstÃ¼cke davor (Gfx.ground_mat), sonst leuchtet der Horizont
 		base_col = Color(base_col.r * 0.70, base_col.g * 0.70, base_col.b * 0.72)
 	if Gfx.tod == Gfx.TOD_EVENING and not Gfx.rain:   # tiefe Sonne fÃ¤rbt den Boden wÃ¤rmer und dunkler
@@ -613,6 +616,9 @@ func _build_scenery_items() -> void:
 		return
 	if Gfx.biome == Gfx.BIOME_COAST:
 		_build_coast_scenery()
+		return
+	if Gfx.biome == Gfx.BIOME_AUTUMN:
+		_build_autumn_scenery()
 		return
 	# Bewuchs in Gruppen statt einzeln: WÃ¤ldchen, Mischgruppen, Felsen mit BÃ¼schen, dazwischen freie Wiese.
 	for side in [-1.0, 1.0]:
@@ -1197,6 +1203,10 @@ static func zone_shown(zone: String, s: float) -> bool:
 			return harbor_at(s)
 		"kueste":
 			return not harbor_at(s)
+		"weinberg":
+			return wine_at(s)
+		"herbstwald":
+			return not wine_at(s)
 	return true
 
 
@@ -1407,3 +1417,78 @@ func _update_sea() -> void:
 		m.set_shader_parameter("wet", 1.0 if Gfx.rain else 0.0)
 		m.set_shader_parameter("course_distance", host.distance)
 		m.set_shader_parameter("fine_detail", Cfg.f("render_scale") >= 0.8)
+
+
+# ---------------------------------------------------------------- Herbstwald und Weinberge
+const WINE_FIRST := 450.0        # Herbst: erster Weinberg
+const WINE_PERIOD := 1100.0      # danach alle 1100 m ...
+const WINE_LEN := 450.0          # ... 450 m Weinberge mit Winzerhäusern, dazwischen bunter Herbstwald
+
+
+static func wine_at(s: float) -> bool:
+	return s >= WINE_FIRST and fposmod(s - WINE_FIRST, WINE_PERIOD) < WINE_LEN
+
+
+## Herbst: zwei Schichten im 196-m-Ring. "herbstwald": dichte Gruppen bunter Laubbäume, dazwischen Fichten und Birken,
+## Laubhaufen, Büsche und Felsen, selten eine Wegkapelle. "weinberg": Rebzeilen-Blöcke, Lesekisten und Fässer,
+## Winzerhäuser in Fachwerk, einzelne Bäume am Weg.
+func _build_autumn_scenery() -> void:
+	for side in [-1.0, 1.0]:
+		var sd: float = side
+		# --- Herbstwald
+		var z := -rng.randf_range(0.0, 6.0)
+		while z > -190.0:
+			var roll := rng.randf()
+			var used := 10.0
+			if roll < 0.62:   # Baumgruppe
+				var cx: float = sd * (ROAD_HALF + rng.randf_range(7.0, 16.0))
+				for k in rng.randi_range(5, 9):
+					var kind := "atree" if rng.randf() < 0.75 else ("pine" if rng.randf() < 0.6 else "birch")
+					var t := Gfx.scenery_item(rng, kind)
+					_add_item(t, kind, cx + sd * rng.randf_range(-3.0, 12.0), z - rng.randf_range(0.0, 16.0), "herbstwald")
+				used = 18.0
+			elif roll < 0.82:   # Laub, Büsche und Felsen am Straßenrand
+				for k2 in rng.randi_range(2, 4):
+					var kk := "leaves" if rng.randf() < 0.6 else ("bush" if rng.randf() < 0.6 else "rock")
+					_add_item(Gfx.scenery_item(rng, kk), kk, sd * (ROAD_HALF + rng.randf_range(4.0, 9.0)), z - rng.randf_range(0.0, 10.0), "herbstwald")
+				used = 12.0
+			elif roll < 0.88:   # Wegkapelle
+				var ch := Gfx.scenery_item(rng, "chapel")
+				_face_road(ch, sd)
+				_add_item(ch, "chapel", sd * (ROAD_HALF + 9.0), z - 3.0, "herbstwald")
+				_add_item(Gfx.scenery_item(rng, "atree"), "atree", sd * (ROAD_HALF + 14.0), z - 8.0, "herbstwald")
+				used = 14.0
+			else:   # einzelner großer Baum
+				var big := Gfx.scenery_item(rng, "atree")
+				big.scale *= 1.35
+				_add_item(big, "atree", sd * (ROAD_HALF + rng.randf_range(7.0, 11.0)), z, "herbstwald")
+				used = 9.0
+			z -= used + rng.randf_range(1.0, 5.0)
+		# --- Weinberg: zwei Reihen Rebzeilen-Blöcke
+		for row in 2:
+			z = -rng.randf_range(0.0, 3.0)
+			while z > -190.0:
+				var v := Gfx.scenery_item(rng, "vines")
+				_add_item(v, "vines", sd * (ROAD_HALF + (14.5 if row == 0 else 34.0)), z - 10.5, "weinberg")
+				z -= 21.0 + rng.randf_range(0.0, 1.5)
+		# Lesekisten, Fässer, Winzerhäuser und Bäume am Weg
+		z = -rng.randf_range(0.0, 10.0)
+		while z > -190.0:
+			var r2 := rng.randf()
+			if r2 < 0.35:
+				_add_item(Gfx.scenery_item(rng, "crates"), "crates", sd * (ROAD_HALF + 4.5), z, "weinberg")
+				z -= 14.0
+			elif r2 < 0.55:
+				var br := Gfx.scenery_item(rng, "barrels")
+				br.rotation.y = PI * 0.5
+				_add_item(br, "barrels", sd * (ROAD_HALF + 4.8), z, "weinberg")
+				z -= 12.0
+			elif r2 < 0.75:   # Winzerhaus oben am Weinberg (hinter den Rebzeilen)
+				var hs := Gfx.scenery_item(rng, "fhouse")
+				_face_road(hs, sd)
+				_add_item(hs, "fhouse", sd * (ROAD_HALF + 44.0 + float(hs.get_meta("hw"))), z - float(hs.get_meta("hd")) * 0.5, "weinberg")
+				z -= 10.0
+			else:
+				_add_item(Gfx.scenery_item(rng, "atree"), "atree", sd * (ROAD_HALF + 4.8), z, "weinberg")
+				z -= 10.0
+	_build_forest_backdrop()

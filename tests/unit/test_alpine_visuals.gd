@@ -35,9 +35,11 @@ func test_asphalt_shares_small_mipmapped_maps_and_wet_material_does_not_mutate_d
 	var dry := Materials.alpine_asphalt(7.5, 8.6)
 	assert_same(dry, Materials.alpine_asphalt(7.5, 8.6))
 	assert_true(dry.normal_enabled)
-	for texture in [dry.albedo_texture, dry.normal_texture, dry.roughness_texture]:
-		assert_eq(texture.get_width(), 128)
+	for texture in [dry.albedo_texture, dry.normal_texture]:   # Fotoasphalt (512er-Texturen)
+		assert_eq(texture.get_width(), 512)
 		assert_true(texture.get_image().has_mipmaps())
+	assert_eq(dry.roughness_texture.get_width(), 128)
+	assert_true(dry.roughness_texture.get_image().has_mipmaps())
 	Gfx.rain = true
 	var wet := Materials.alpine_asphalt(7.5, 8.6)
 	assert_ne(wet, dry)

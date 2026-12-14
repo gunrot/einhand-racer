@@ -46,7 +46,7 @@ static func _m(key: String, c: Color, rough: float = 0.85) -> StandardMaterial3D
 	var k := key + ("r" if Settings.rain else "")
 	if Settings.rain:
 		c = Color(c.r * 0.82, c.g * 0.82, c.b * 0.85)
-	return Materials.shared(k, c, 0.0, rough * (0.7 if Settings.rain else 1.0))
+	return Materials.detailed(k, c, 0.0, rough * (0.7 if Settings.rain else 1.0))
 
 
 ## Fenster: nachts in manchen Häusern warm erleuchtet.

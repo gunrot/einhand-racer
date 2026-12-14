@@ -17,7 +17,8 @@ const Cfg := preload("res://cfg.gd")
 const BIOME_VILLAGE := 5   # Dorf
 const BIOME_TOWN := 6      # Kleinstadt (Altstadt)
 const BIOME_COAST := 7     # Küste / Meer
-const BIOME_COUNT := 8
+const BIOME_AUTUMN := 8    # Herbstwald / Weinberge
+const BIOME_COUNT := 9
 
 
 static var biome: int:

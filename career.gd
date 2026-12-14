@@ -5,9 +5,9 @@ extends RefCounted
 const Tracks := preload("res://tracks.gd")
 
 const STAGES := [
-	{"name": "EINSTEIGER", "need": 0, "tracks": ["dorfrunde", "altstadt", "riviera", "staubtal"]},
-	{"name": "FORTGESCHRITTEN", "need": 6, "tracks": ["kirchturm", "marktplatz", "klippe", "schneepass", "stadtrennen"]},
-	{"name": "PROFI", "need": 16, "tracks": ["landstrasse", "stadttor", "amalfi", "waldrausch", "alpenpass"]},
+	{"name": "EINSTEIGER", "need": 0, "tracks": ["dorfrunde", "altstadt", "riviera", "weinlese", "staubtal"]},
+	{"name": "FORTGESCHRITTEN", "need": 6, "tracks": ["kirchturm", "marktplatz", "klippe", "herbstwald", "schneepass", "stadtrennen"]},
+	{"name": "PROFI", "need": 16, "tracks": ["landstrasse", "stadttor", "amalfi", "rebhang", "waldrausch", "alpenpass"]},
 ]
 
 

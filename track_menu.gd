@@ -11,8 +11,8 @@ const Difficulty := preload("res://difficulty.gd")
 const Career := preload("res://career.gd")
 
 ## Umgebung: Landschaft (← →, nur Endlos), Tageszeit (T) und Wetter (G) gelten für jede Strecke.
-const BIOMES := [1, 2, 3, 4, 0, 5, 6, 7]
-const BIOME_NAMES := {0: "Wald", 1: "Wüste", 2: "Schnee", 3: "Stadt", 4: "Alpen", 5: "Dorf", 6: "Kleinstadt", 7: "Küste"}
+const BIOMES := [1, 2, 3, 4, 0, 5, 6, 7, 8]
+const BIOME_NAMES := {0: "Wald", 1: "Wüste", 2: "Schnee", 3: "Stadt", 4: "Alpen", 5: "Dorf", 6: "Kleinstadt", 7: "Küste", 8: "Herbst"}
 const WEATHER := ["trocken", "Regen"]
 
 signal start_requested(index: int)   # Eintrag 0 = Endlos, 1.. = Strecken

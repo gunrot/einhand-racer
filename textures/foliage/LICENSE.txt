@@ -1,0 +1,9 @@
+Laub-, Nadel- und Grastexturen in diesem Ordner
+
+Erstellt aus Foto-Texturen von Poly Haven (https://polyhaven.com), Lizenz CC0 1.0 (Public Domain),
+keine Namensnennung nötig:
+  island_tree_02 (Blätter), fir_tree_01 (Nadelzweige), shrub_04 (Blätter), fern_02 (Farn)
+
+Änderung: Einzelne Blätter und Zweige aus den Atlanten ausgeschnitten und zu Blattbüscheln und Nadelzweigen
+zusammengesetzt (Herbstvarianten umgefärbt).
+Werkzeug: Skript im Chatverlauf (Python/Pillow).

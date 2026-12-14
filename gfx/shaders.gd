@@ -455,6 +455,9 @@ uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform float cutoff = 0.42;
 uniform float snow = 0.0;
 uniform float wind = 1.0;
+// Fototexturen: Farbton aus der Textur, Helligkeit aus der Vertexfarbe (Selbstverschattung der Krone).
+uniform float photo = 0.0;
+uniform float photo_gain = 2.0;
 // Windschwanken auf der GPU: der Wipfel schwingt stärker als der Fuß, die Blätter flattern zusätzlich.
 // Die Phase hängt nur von x ab (z wandert mit dem Laufband und würde flimmern).
 void vertex() {
@@ -470,8 +473,12 @@ void vertex() {
 void fragment() {
 	vec4 t = texture(tex, UV);
 	vec3 lum = vec3(dot(t.rgb, vec3(0.3, 0.5, 0.2)));
-	ALBEDO = mix(t.rgb * COLOR.rgb, COLOR.rgb * (0.34 + lum * 0.62), snow);
-	ALPHA = t.a;
+	vec3 base = mix(t.rgb * COLOR.rgb, t.rgb * dot(COLOR.rgb, vec3(0.3, 0.5, 0.2)) * photo_gain, photo);
+	ALBEDO = mix(base, COLOR.rgb * (0.34 + lum * 0.62), snow);
+	// In kleinen Mipmap-Stufen wird das Alpha weicher: anheben, damit ferne Kronen nicht ausdünnen.
+	vec2 texel = fwidth(UV) * vec2(textureSize(tex, 0));
+	float mip = max(0.0, log2(max(max(texel.x, texel.y), 1.0)));
+	ALPHA = clamp(t.a * (1.0 + mip * 0.3 * photo), 0.0, 1.0);
 	ALPHA_SCISSOR_THRESHOLD = cutoff;
 	ROUGHNESS = 0.9;
 	if (!FRONT_FACING) {

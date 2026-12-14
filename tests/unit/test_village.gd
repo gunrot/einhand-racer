@@ -7,6 +7,7 @@ const World := preload("res://world.gd")
 const Tracks := preload("res://tracks.gd")
 const Town := preload("res://gfx/town.gd")
 const Coast := preload("res://gfx/coast.gd")
+const Autumn := preload("res://gfx/autumn.gd")
 
 var _biome := 0
 
@@ -129,3 +130,19 @@ func test_coast_items_build() -> void:
 		it.free()
 	assert_true(World.zone_shown("hafen", World.HARBOR_FIRST + 5.0))
 	assert_false(World.zone_shown("kueste", World.HARBOR_FIRST + 5.0))
+
+
+func test_autumn_items_tracks_and_zones() -> void:
+	Gfx.biome = Gfx.BIOME_AUTUMN
+	var rng := RandomNumberGenerator.new()
+	for kind in Autumn.KINDS + ["fhouse"]:
+		var it := Gfx.scenery_item(rng, kind)
+		assert_not_null(it, kind)
+		it.free()
+	assert_true(World.zone_shown("weinberg", World.WINE_FIRST + 5.0))
+	assert_false(World.zone_shown("herbstwald", World.WINE_FIRST + 5.0))
+	var n := 0
+	for tr in Tracks.LIST:
+		if int(tr["biome"]) == Gfx.BIOME_AUTUMN:
+			n += 1
+	assert_eq(n, 3, "drei Herbststrecken")

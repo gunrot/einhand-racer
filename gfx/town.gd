@@ -46,7 +46,7 @@ static func item(rng: RandomNumberGenerator, kind: String) -> Node3D:
 static func _m(key: String, c: Color, rough: float = 0.85, metal: float = 0.0) -> StandardMaterial3D:
 	if Settings.rain:
 		c = Color(c.r * 0.82, c.g * 0.82, c.b * 0.86)
-	return Materials.shared(key + ("r" if Settings.rain else ""), c, metal, rough * (0.65 if Settings.rain else 1.0))
+	return Materials.detailed(key + ("r" if Settings.rain else ""), c, metal, rough * (0.65 if Settings.rain else 1.0))
 
 
 static func _window(lit: bool) -> StandardMaterial3D:

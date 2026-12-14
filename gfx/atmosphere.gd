@@ -68,7 +68,7 @@ static func profile(biome: int, tod: int, wet: bool) -> Dictionary:
 	if night: density = 0.0020
 	if wet: density += 0.0008
 	return {"upper": upper, "horizon": horizon, "fog": fog, "density": density,
-		"coverage": 0.88 if wet else [0.46, 0.23, 0.54, 0.38, 0.42, 0.44, 0.40, 0.22][clampi(biome, 0, 7)],
+		"coverage": 0.88 if wet else [0.46, 0.23, 0.54, 0.38, 0.42, 0.44, 0.40, 0.22, 0.50][clampi(biome, 0, 8)],
 		"cloud_light": 0.32 if wet else (0.25 if night else 0.55),
 		"mountain_light": 0.6 if morning or evening else (0.8 if wet else 1.0),
 		"cirrus": 0.15 if wet else (0.10 if night else 0.26),

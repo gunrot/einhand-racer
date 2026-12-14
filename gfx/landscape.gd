@@ -11,6 +11,7 @@ const Shaders := preload("res://gfx/shaders.gd")
 const Village := preload("res://gfx/village.gd")
 const Town := preload("res://gfx/town.gd")
 const Coast := preload("res://gfx/coast.gd")
+const Autumn := preload("res://gfx/autumn.gd")
 
 static var _cache := {}
 static var _static_foliage_meshes := {}
@@ -48,6 +49,8 @@ static func _static_foliage_mesh(source: Mesh) -> Mesh:
 			static_material.set_shader_parameter("tex", material.get_shader_parameter("tex"))
 			static_material.set_shader_parameter("snow", material.get_shader_parameter("snow"))
 			static_material.set_shader_parameter("cutoff", material.get_shader_parameter("cutoff"))
+			static_material.set_shader_parameter("photo", material.get_shader_parameter("photo"))
+			static_material.set_shader_parameter("photo_gain", material.get_shader_parameter("photo_gain"))
 			_static_foliage_materials[material_key] = static_material
 		copy.surface_set_material(surface, _static_foliage_materials[material_key])
 		changed = true
@@ -127,7 +130,7 @@ static func _pine_mesh(seed_value: int, tall: bool = false, snowy: bool = false,
 	cards.add_card(Vector3(0, h * 0.86 + wl * 0.5, 0), Vector3(0, 0, 0.24), Vector3(0, wl * 0.5, 0), crown, 0.4, wip)
 	var m := mb.build()
 	m.surface_set_material(0, Materials._wood_mat())
-	cards.add_to(m, Materials._foliage_mat("frond_snow" if snowy else "frond"))
+	cards.add_to(m, Materials._foliage_mat("photo_fir_snow" if snowy else "photo_fir"))
 	return m
 
 
@@ -166,7 +169,7 @@ static func _pine_far_mesh(seed_value: int, tall: bool = false, snowy: bool = fa
 	tip.a = 1.0
 	cards.add_card(Vector3(0, h * 0.9, 0), Vector3(0.35, 0, 0), Vector3(0, h * 0.12, 0), crown, 0.4, tip)
 	var m := ArrayMesh.new()
-	cards.add_to(m, Materials._foliage_mat("frond_snow" if snowy else "frond"))
+	cards.add_to(m, Materials._foliage_mat("photo_fir_snow" if snowy else "photo_fir"))
 	return m
 
 
@@ -181,7 +184,7 @@ static func forest_slab_mesh(seed_value: int, density: float = 1.0, snowy: bool 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var pines := _variants("spine_lod", Constants.SNOW_PINE_VARIANTS) if snowy else _variants("pine_lod", Constants.PINE_VARIANTS)
-	var leafs := _variants("leaf_lod", Constants.LEAF_VARIANTS)   # im Schnee nicht benutzt
+	var leafs := _variants("leaf_lod", Constants.LEAF_VARIANTS).slice(0, 9)   # nur grüne (ein Laubmaterial); im Schnee nicht benutzt
 	var fars := _variants("spine_far", Constants.SNOW_PINE_VARIANTS) if snowy else _variants("pine_far", Constants.PINE_VARIANTS)
 	var parts := []
 	for band in 2:
@@ -316,7 +319,10 @@ static func _leaf_mesh(seed_value: int, kind: int, lod: bool = false) -> ArrayMe
 			cards.add_card(p, b.x * half * card_scale, b.y * half * card_scale, crown, 0.5, col)
 	var m := mb.build()
 	m.surface_set_material(0, Materials._wood_mat())
-	cards.add_to(m, Materials._foliage_mat("leaf"))
+	var foliage := "photo_leaf2" if kind == 2 else "photo_leaf"   # Birke heller; im Wald nur ein Laubmaterial (Zeichenaufrufe)
+	if kind == 1:
+		foliage = ["photo_autumn_y", "photo_autumn_o", "photo_autumn_r"][seed_value % 3]
+	cards.add_to(m, Materials._foliage_mat(foliage))
 	return m
 
 
@@ -372,7 +378,7 @@ static func _bush_mesh(seed_value: int) -> ArrayMesh:
 		var v := rng.randf_range(0.8, 1.1) * (0.6 + 0.5 * off.y)
 		cards.add_card(off + Vector3(0, 0.25, 0), b.x * half, b.y * half, crown, 0.5, Color(base.r * v, base.g * v, base.b * v, 1.0))
 	var m := ArrayMesh.new()
-	cards.add_to(m, Materials._foliage_mat("leaf"))
+	cards.add_to(m, Materials._foliage_mat("photo_bush"))
 	return m
 
 
@@ -787,7 +793,7 @@ static func _fern_mesh(seed_value: int) -> ArrayMesh:
 		tint.a = 1.0
 		cards.add_card(dir * 0.08 + fwd * len * 0.5 + Vector3(0, 0.05, 0), side * 0.24, fwd * len * 0.5, crown, 0.3, tint)
 	var m := ArrayMesh.new()
-	cards.add_to(m, Materials._foliage_mat("frond"))
+	cards.add_to(m, Materials._foliage_mat("photo_fern"))
 	return m
 
 
@@ -918,6 +924,10 @@ static func _variants(kind: String, count: int) -> Array:
 				arr.append(_log_mesh(950 + i * 11))
 			"leaf_lod":
 				arr.append(_leaf_mesh(200 + i * 13, 0 if i < 9 else 1, true))
+			"aleaf":
+				arr.append(_leaf_mesh(1700 + i * 13, 1))
+			"aleaf_lod":
+				arr.append(_leaf_mesh(1700 + i * 13, 1, true))
 			"birch_lod":
 				arr.append(_leaf_mesh(300 + i * 11, 2, true))
 			"bush":
@@ -967,6 +977,9 @@ static func _sign_node(rng: RandomNumberGenerator) -> Node3D:
 	elif Settings.biome == 7:
 		l1 = "Willkommen an der"
 		l2 = "Riviera"
+	elif Settings.biome == 8:
+		l1 = "Willkommen im"
+		l2 = "Weinland"
 	if rng.randf() < 0.8:
 		var jk: Array = Constants.SIGN_JOKES[rng.randi() % Constants.SIGN_JOKES.size()]
 		l1 = jk[0]
@@ -1187,6 +1200,11 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		return _sign_node(rng)
 	if Settings.biome == 3:
 		return City._city_item(rng, force)
+	if Settings.biome == 8:   # Herbst: eigene Bäume und Weinberg; Winzerhäuser aus dem Dorf
+		if force in Autumn.KINDS and force != "atree":
+			return Autumn.item(rng, force)
+		if force in ["fhouse", "barn", "church"]:
+			return Village.item(rng, force)
 	if Settings.biome == 7 and force in Coast.KINDS:   # Küste
 		return Coast.item(rng, force)
 	if Settings.biome == 6 and force in Town.KINDS:   # Kleinstadt
@@ -1225,9 +1243,13 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		dmi.rotation.y = rng.randf() * TAU
 		return dmi
 	var r := rng.randf()
+	var leaf_key := "leaf"
 	match force:
 		"pine": r = 0.1
 		"leaf": r = 0.5
+		"atree":   # Herbstbaum: Laubbaum aus Foto-Blattbüscheln in Gelb, Orange und Rot, größer
+			r = 0.5
+			leaf_key = "aleaf"
 		"birch": r = 0.66   # (0.68 lag schon im Felsen-Bereich: erzwungene Birken wurden zu Felsen)
 		"rock": r = 0.77
 		"bush": r = 0.88
@@ -1241,10 +1263,12 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		mesh = v[pick]
 		lod_mesh = _variants("pine_lod", Constants.PINE_VARIANTS)[pick]
 	elif r < 0.64:
-		var v2 := _variants("leaf", Constants.LEAF_VARIANTS)
+		var v2 := _variants(leaf_key, Constants.LEAF_VARIANTS)
 		var pick2 := rng.randi() % v2.size()
 		mesh = v2[pick2]
-		lod_mesh = _variants("leaf_lod", Constants.LEAF_VARIANTS)[pick2]
+		lod_mesh = _variants(leaf_key + "_lod", Constants.LEAF_VARIANTS)[pick2]
+		if leaf_key == "aleaf":
+			s *= rng.randf_range(1.35, 1.75)
 	elif r < 0.68:
 		var v3 := _variants("birch", Constants.BIRCH_VARIANTS)
 		var pick3 := rng.randi() % v3.size()

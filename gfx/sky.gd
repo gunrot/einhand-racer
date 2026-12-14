@@ -286,6 +286,7 @@ static func sky3d_ground() -> Color:
 		5: return Color(0.28, 0.38, 0.18)   # Dorf
 		6: return Color(0.44, 0.42, 0.40)   # Kleinstadt
 		7: return Color(0.30, 0.38, 0.30)   # Küste
+		8: return Color(0.36, 0.32, 0.18)   # Herbst
 	return Color(0.20, 0.28, 0.18)          # Wald
 
 

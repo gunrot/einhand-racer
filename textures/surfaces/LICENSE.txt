@@ -1,0 +1,11 @@
+Oberflächentexturen in diesem Ordner
+
+Quelle: Poly Haven (https://polyhaven.com), Lizenz CC0 1.0 (Public Domain), keine Namensnennung nötig:
+  plaster   <- plastered_wall
+  roof      <- clay_roof_tiles_02
+  planks    <- brown_planks_04
+  stone     <- old_stone_wall
+  asphalt   <- asphalt_02
+  leaves    <- shrub_04 (Blattatlas), mehrfach überlagert und in Graustufen umgerechnet; Normalenkarte daraus berechnet
+Änderung: auf 512 x 512 Pixel verkleinert; Farbbilder in Graustufen-Detail umgerechnet
+(mittlere Helligkeit 0,75), damit die Spielfarben sie einfärben; *_n = Normalenkarte (OpenGL).

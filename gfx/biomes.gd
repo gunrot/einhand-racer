@@ -13,6 +13,8 @@ const STYLES := [
 	{"terrain": "paving", "ground": Color(0.56, 0.52, 0.47), "road": Color(0.29, 0.285, 0.29), "gravel": Color(0.36, 0.34, 0.32), "rock": Color(1.0, 0.97, 0.92), "sun": Color(1.0, 0.92, 0.80), "fog": Color(0.70, 0.73, 0.78), "density": 0.0021, "exposure": 0.98, "ambient": 0.90, "saturation": 1.02},
 	# 7 Küste: trockenes Mittelmeer-Grün, kräftige Sonne, klare Luft
 	{"terrain": "grass", "ground": Color(0.46, 0.47, 0.22), "road": Color(0.31, 0.31, 0.32), "gravel": Color(0.62, 0.56, 0.44), "rock": Color(1.25, 1.12, 0.95), "sun": Color(1.0, 0.94, 0.82), "fog": Color(0.70, 0.80, 0.90), "density": 0.0013, "exposure": 0.97, "ambient": 0.86, "saturation": 1.04},
+	# 8 Herbst: Laub am Boden, tiefe goldene Sonne, leichter Dunst
+	{"terrain": "grass", "ground": Color(0.44, 0.40, 0.18), "road": Color(0.29, 0.285, 0.29), "gravel": Color(0.48, 0.42, 0.33), "rock": Color(1.05, 1.0, 0.92), "sun": Color(1.0, 0.86, 0.66), "fog": Color(0.74, 0.70, 0.62), "density": 0.0024, "exposure": 0.98, "ambient": 0.86, "saturation": 1.06},
 ]
 
 

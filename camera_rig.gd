@@ -35,6 +35,10 @@ const FOCUS_TIME := 0.6
 const ORBIT_TIME := 1.1
 var fov_punch := 0.0   # kurzer Sichtfeld-Stoß beim Zünden des Boosts (Grad), klingt ab
 var blur: ColorRect   # Randunschärfe bei Tempo (Licht-Effekte ab Stufe 1)
+var _aberr := 0.0       # Farbsäume im Turbo (geglättet)
+var _boost_k := 0.0     # Turbo-Licht: Bloom und Belichtung (geglättet)
+var _glow_base := -1.0
+var _exposure_base := -1.0
 
 
 func _init(h) -> void:
@@ -144,27 +148,36 @@ func _update_shake(delta: float) -> void:
 ## Stärke der Randunschärfe nach Tempo: erst ab gut der Hälfte des Tempos, beim Turbo deutlich.
 static func speed_blur(speed: float, min_speed: float, max_speed: float, turbo: bool) -> float:
 	var f := clampf((speed - min_speed) / (max_speed - min_speed), 0.0, 1.0)
-	var a := smoothstep(0.45, 1.0, f) * 0.55
-	return minf(a + (0.35 if turbo else 0.0), 1.0)
+	var a := smoothstep(0.35, 1.0, f) * 0.7
+	return minf(a + (0.45 if turbo else 0.0), 1.0)
 
 
 const BLUR_SHADER := """
 shader_type canvas_item;
 uniform sampler2D screen : hint_screen_texture, filter_linear;
-uniform float amount = 0.0;
+uniform float amount = 0.0;   // radiale Tempo-Unschärfe 0..1
+uniform float aberr = 0.0;    // Farbsäume am Rand (Turbo) 0..1
 void fragment() {
 	vec2 c = vec2(0.5, 0.45);   // Fluchtpunkt etwas über der Bildmitte (Horizont)
 	vec2 d = SCREEN_UV - c;
-	float edge = smoothstep(0.18, 0.62, length(d * vec2(1.2, 1.0)));   // Mitte (Auto, Straße) bleibt scharf
-	if (edge * amount < 0.001) {   // Bildmitte: nichts zu tun
+	float r = length(d * vec2(1.2, 1.0));
+	float edge = smoothstep(0.10 - 0.06 * aberr, 0.58, r);   // Mitte (Auto) bleibt scharf; im Turbo zieht es weiter hinein
+	if (edge * (amount + aberr) < 0.001) {
 		COLOR = vec4(0.0);
 	} else {
-	float k = amount * edge * 0.045;
-	vec3 col = vec3(0.0);
-	for (int i = 0; i < 8; i++) {
-		col += textureLod(screen, SCREEN_UV - d * k * float(i) / 7.0, 0.0).rgb;
-	}
-	COLOR = vec4(col / 8.0, 1.0);
+		float k = amount * edge * 0.085;
+		float ca = aberr * edge * 0.010;
+		vec3 col = vec3(0.0);
+		for (int i = 0; i < 10; i++) {
+			float t = float(i) / 9.0;
+			vec2 uv = SCREEN_UV - d * k * t;
+			col.r += textureLod(screen, uv - d * ca, 0.0).r;
+			col.g += textureLod(screen, uv, 0.0).g;
+			col.b += textureLod(screen, uv + d * ca, 0.0).b;
+		}
+		col /= 10.0;
+		col *= 1.0 + 0.10 * aberr * edge;   // Lichter am Rand blühen im Turbo leicht auf
+		COLOR = vec4(col, 1.0);
 	}
 }
 """
@@ -264,7 +277,11 @@ func update(delta: float) -> void:
 			amt = 0.0
 		var bm := blur.material as ShaderMaterial
 		bm.set_shader_parameter("amount", lerpf(float(bm.get_shader_parameter("amount")), amt, 1.0 - exp(-4.0 * delta)))
-		blur.visible = float(bm.get_shader_parameter("amount")) > 0.002
+		var ab := 0.0 if (cockpit_on or host.in_menu or host.game_over) else (1.0 if host.power.turbo > 0.0 else 0.0)
+		_aberr = lerpf(_aberr, maxf(ab, float(host.boost_flash)), 1.0 - exp(-6.0 * delta))
+		bm.set_shader_parameter("aberr", _aberr)
+		blur.visible = float(bm.get_shader_parameter("amount")) + _aberr > 0.002
+	_update_boost_light(delta)
 	if cockpit_on:
 		cockpit_node.update_view(cam.fov, host.get_viewport().get_visible_rect().size)
 
@@ -328,3 +345,20 @@ func _update_cockpit(dt: float) -> void:
 	cam.rotation.z = _roll
 	var dim: bool = Gfx.night or Gfx.rain or host.world.feature_at(host.distance) == 1
 	cockpit_node.update_state(host.cur_speed * 1.6, host.MAX_SPEED * 1.6, host.steer.yaw / maxf(host.MAX_YAW, 0.01), dim, host.throttle < 0, host.power.turbo > 0)
+
+
+## Turbo: Bloom und Belichtung ziehen kurz an, Lichter blühen auf (wie bei Burnout).
+func _update_boost_light(delta: float) -> void:
+	var env: Environment = host.get_world_3d().environment if host.get_world_3d() != null else null
+	if env == null:
+		return
+	if _glow_base < 0.0:
+		_glow_base = env.glow_intensity
+		_exposure_base = env.tonemap_exposure
+	var want := 0.0 if (host.in_menu or host.game_over) else (1.0 if host.power.turbo > 0.0 else 0.0)
+	want = maxf(want, float(host.boost_flash))
+	_boost_k = lerpf(_boost_k, want, 1.0 - exp(-5.0 * delta))
+	if _boost_k < 0.002 and is_equal_approx(env.glow_intensity, _glow_base):
+		return
+	env.glow_intensity = _glow_base + 0.45 * _boost_k
+	env.tonemap_exposure = _exposure_base * (1.0 + 0.08 * _boost_k)

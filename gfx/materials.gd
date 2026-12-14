@@ -78,9 +78,12 @@ static func grass_mat(key: String, tint: Color, uv_scale: Vector2) -> ShaderMate
 	m.set_shader_parameter("rough", rough)
 	m.set_shader_parameter("normal_depth", 0.10 if Settings.biome == 2 else 0.20)
 	m.set_shader_parameter("noise", _patch_noise())
-	var strength: float = [1.0, 0.55, 0.30, 0.25, 0.9, 1.0, 0.25, 0.8][clampi(Settings.biome, 0, 7)]
+	var strength: float = [1.0, 0.55, 0.30, 0.25, 0.9, 1.0, 0.25, 0.8, 1.0][clampi(Settings.biome, 0, 8)]
 	m.set_shader_parameter("strength", strength * (0.6 if Settings.rain else 1.0))
-	if Settings.biome == 1:   # Wüste: rötliche und helle Sandflächen
+	if Settings.biome == 8:   # Herbst: Flecken aus rotbraunem Laub und gelbem Gras
+		m.set_shader_parameter("dry", Vector3(1.20, 0.95, 0.62))
+		m.set_shader_parameter("lush", Vector3(0.95, 0.62, 0.42))
+	elif Settings.biome == 1:   # Wüste: rötliche und helle Sandflächen
 		m.set_shader_parameter("dry", Vector3(1.10, 1.04, 0.95))
 		m.set_shader_parameter("lush", Vector3(0.90, 0.80, 0.70))
 	elif Settings.biome in [2, 3, 6]:   # Schnee, Stadt: nur hell und dunkel
@@ -133,14 +136,16 @@ static func road_asphalt(half_width: float, length: float, biome: int = -1) -> S
 	var maps := _asphalt_textures()
 	var tint: Color = Biomes.style(bio)["road"]
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = maps["color"]
-	m.albedo_color = tint * 0.72 if Settings.rain else tint
+	# Fotoasphalt (Poly Haven asphalt_02, CC0): graues Detail mit Rissen, Mittel 0,75 statt 0,64 -> Farbe angleichen
+	m.albedo_texture = load("res://textures/surfaces/asphalt.jpg")
+	m.albedo_color = (tint * 0.72 if Settings.rain else tint) * 0.86
+	m.albedo_color.a = 1.0
 	m.normal_enabled = true
-	m.normal_texture = maps["normal"]
-	m.normal_scale = 0.12 if bio == 2 else 0.16
+	m.normal_texture = load("res://textures/surfaces/asphalt_n.jpg")
+	m.normal_scale = 0.35 if bio == 2 else 0.5
 	m.roughness_texture = maps["roughness"]
 	m.roughness = (0.20 if bio in [3, 6] else 0.24) if Settings.rain else 0.96   # nass: glatt genug für Spiegelungen (SSR)
-	m.uv1_scale = Vector3(half_width * 2.0 / 2.5, length / 2.5, 1.0)
+	m.uv1_scale = Vector3(half_width * 2.0 / 4.0, length / 4.0, 1.0)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_cache[key] = m
 	return m
@@ -266,6 +271,52 @@ static func shared(key: String, color: Color, metallic: float = 0.0, rough: floa
 	if not _cache.has(key):
 		_cache[key] = mat(color, metallic, rough, emit)
 	return _cache[key]
+
+
+## Fotostrukturen für Gebäude (Poly Haven, CC0; siehe textures/surfaces/LICENSE.txt).
+## Schlüsselanfang -> [Textur, Wiederholungen je Meter, Stärke der Normalenkarte]. Die Texturen sind graue Details
+## (mittlere Helligkeit 0,75), die Spielfarbe färbt sie ein.
+const SURFACE_KEYS := [
+	["vplaster", "plaster", 0.35, 0.6], ["tfac", "plaster", 0.35, 0.6], ["trath", "plaster", 0.35, 0.6],
+	["tchurch", "plaster", 0.35, 0.6], ["vchurch", "plaster", 0.35, 0.6], ["cvilla_w", "plaster", 0.35, 0.6],
+	["cfish_top", "plaster", 0.35, 0.6], ["cfish_", "plaster", 0.35, 0.6], ["cwall", "plaster", 0.35, 0.6],
+	["tgate", "stone", 0.45, 1.0], ["vroof", "roof", 0.55, 1.0], ["troof", "roof", 0.55, 1.0], ["cterra", "roof", 0.55, 1.0],
+	["vstone", "stone", 0.45, 1.0], ["tstone", "stone", 0.45, 1.0], ["vchimney", "stone", 0.6, 1.0],
+	["vbarn_", "planks", 0.45, 1.0], ["vbarndoor", "planks", 0.6, 1.0], ["vdoor", "planks", 0.8, 1.0],
+	["vbeam", "planks", 0.8, 0.6], ["vfence", "planks", 0.8, 0.8], ["tstallwood", "planks", 0.6, 0.8],
+	["cpergola", "planks", 0.8, 0.8], ["vpost", "planks", 0.8, 0.8],
+	["vleaf2", "leaves", 1.1, 0.9], ["vhedge", "leaves", 1.1, 0.9], ["tleaf", "leaves", 0.9, 0.9],
+]
+
+
+static func _surface_entry(key: String) -> Array:
+	if key.begins_with("cwall_cap"):
+		return []
+	for e in SURFACE_KEYS:
+		if key.begins_with(e[0]):
+			return e
+	return []
+
+
+## Wie shared(), aber Wände, Dächer, Stein und Holz bekommen eine Fotostruktur mit Relief (objektbezogenes Triplanar,
+## damit die Struktur auf den wandernden Häusern nicht schwimmt).
+static func detailed(key: String, color: Color, metallic: float = 0.0, rough: float = 0.7) -> StandardMaterial3D:
+	if _cache.has(key):
+		return _cache[key]
+	var m := mat(color, metallic, rough)
+	var e := _surface_entry(key)
+	if not e.is_empty():
+		m.albedo_texture = load("res://textures/surfaces/%s.jpg" % e[1])
+		m.albedo_color = Color(minf(color.r / 0.75, 1.6), minf(color.g / 0.75, 1.6), minf(color.b / 0.75, 1.6), color.a)
+		m.normal_enabled = true
+		m.normal_texture = load("res://textures/surfaces/%s_n.jpg" % e[1])
+		m.normal_scale = e[3]
+		m.uv1_triplanar = true
+		m.uv1_triplanar_sharpness = 4.0
+		m.uv1_scale = Vector3.ONE * float(e[2])
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_cache[key] = m
+	return m
 
 
 static func _noise_texture() -> ImageTexture:
@@ -570,16 +621,39 @@ static func _frond_tex() -> ImageTexture:
 	return tx
 
 
+## Laub aus Fototexturen (Poly Haven, CC0; siehe textures/foliage/LICENSE.txt): Textur und Helligkeitsfaktor.
+const PHOTO_FOLIAGE := {
+	"photo_leaf": ["leaf_green", 2.0],
+	"photo_leaf2": ["leaf_green2", 2.0],
+	"photo_autumn_y": ["leaf_autumn_yellow", 2.3],
+	"photo_autumn_o": ["leaf_autumn_orange", 2.4],
+	"photo_autumn_r": ["leaf_autumn_red", 2.5],
+	"photo_bush": ["bush", 2.1],
+	"photo_fir": ["fir_branch", 2.0],
+	"photo_fir_snow": ["fir_branch", 2.0],
+	"photo_fern": ["fern", 2.1],
+}
+
+
 static func _foliage_mat(kind: String) -> ShaderMaterial:
 	var key := "foliage_" + kind
 	if _cache.has(key):
 		return _cache[key]
-	var sh := Shader.new()
-	sh.code = Shaders.FOLIAGE_SHADER
+	if not _cache.has("foliage_shader"):
+		var shader := Shader.new()
+		shader.code = Shaders.FOLIAGE_SHADER
+		_cache["foliage_shader"] = shader
 	var m := ShaderMaterial.new()
-	m.shader = sh
-	m.set_shader_parameter("tex", _leaf_tex() if kind == "leaf" else _frond_tex())
-	m.set_shader_parameter("snow", 1.0 if kind == "frond_snow" else 0.0)
+	m.shader = _cache["foliage_shader"]
+	if PHOTO_FOLIAGE.has(kind):
+		var entry: Array = PHOTO_FOLIAGE[kind]
+		m.set_shader_parameter("tex", load("res://textures/foliage/%s.png" % entry[0]))
+		m.set_shader_parameter("photo", 1.0)
+		m.set_shader_parameter("photo_gain", entry[1])
+		m.set_shader_parameter("cutoff", 0.38)
+	else:
+		m.set_shader_parameter("tex", _leaf_tex() if kind == "leaf" else _frond_tex())
+	m.set_shader_parameter("snow", 1.0 if kind.ends_with("_snow") else 0.0)
 	_cache[key] = m
 	return m
 
