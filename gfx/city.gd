@@ -32,7 +32,7 @@ static func _city_roadside(n: Node3D, road_half: float, seg_len: float, idx: int
 			zb.add_child(Geometry.plane(Vector2(0.5, 4.0), line, Vector3(float(i), 0.035, 0.0)))
 		for sx2 in [-1.0, 1.0]:
 			_traffic_light(zb, road_half, sx2, idx % 32 == 5)
-		Geometry.merge_static_children(zb)
+		Geometry.merge_static_children(zb, true)   # auch die runden Ampellampen und Lichthöfe
 		n.add_child(zb)
 		n.set_meta("zebra", zb)
 	var xn := _city_crossing(road_half, seg_len, idx)
@@ -51,6 +51,7 @@ static func _city_crossing(road_half: float, seg_len: float, idx: int) -> Node3D
 		for j in 5:   # Mittellinie der Querstraße
 			n.add_child(Geometry.plane(Vector2(3.0, 0.18), line, Vector3(sx * (road_half + 3.0 + 7.0 * float(j)), 0.015, 0.0)))
 		_traffic_light(n, road_half, sx, idx % 2 == 0, -(seg_len * 0.5 + 0.8))
+	Geometry.merge_static_children(n, true)   # auch die runden Ampellampen und Lichthöfe
 	return Geometry._feature_finish(n)
 
 
@@ -73,25 +74,89 @@ static func _parked_car(rng: RandomNumberGenerator) -> Node3D:
 
 
 ## Ampel am Zebrastreifen: Mast auf dem Gehweg, Ausleger über die Fahrbahn, Signalkopf zum Fahrer.
+## Signalkopf wie eine echte Ampel: dunkles Gehäuse mit weißem Kontrastrahmen, drei runde Lampen mit Schirmblenden.
+## Die leuchtende Lampe hat satte Farbe (mäßige Emission, damit Rot nicht weiß überstrahlt) und einen weichen,
+## farbigen Lichthof davor; die anderen Lampen sind dunkel getönt.
 static func _traffic_light(n: Node3D, road_half: float, sx: float, green: bool, z0: float = 0.0) -> void:
 	var metal := Materials.shared("lamp_pole", Color(0.30, 0.32, 0.35), 0.3, 0.5)
+	var housing := Materials.shared("tl_head", Color(0.07, 0.075, 0.08), 0.2, 0.5)
+	var frame := Materials.shared("tl_frame", Color(0.92, 0.92, 0.90), 0.0, 0.6)
 	var px := sx * (road_half + 2.6)
+	var hx := px - sx * 5.0
 	var parts := [
 		[Vector3(0.14, 4.2, 0.14), Vector3(px, 2.3, z0), metal],
 		[Vector3(5.0, 0.10, 0.10), Vector3(px - sx * 2.5, 4.3, z0), metal],
-		[Vector3(0.38, 1.05, 0.34), Vector3(px - sx * 5.0, 3.7, z0), Materials.shared("tl_head", Color(0.10, 0.10, 0.11), 0.0, 0.6)]]
+		[Vector3(0.52, 1.20, 0.04), Vector3(hx, 3.72, z0 - 0.17), frame],      # weißer Rahmen hinter dem Kopf
+		[Vector3(0.36, 1.04, 0.30), Vector3(hx, 3.72, z0), housing]]
 	for p in parts:
 		var b := Geometry.box(p[0], p[2], p[1])
 		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(b)
-	var cols := [Color(1.0, 0.10, 0.05), Color(1.0, 0.75, 0.10), Color(0.10, 1.0, 0.30)]
+	var cols := [Color(1.0, 0.06, 0.03), Color(1.0, 0.62, 0.05), Color(0.05, 1.0, 0.35)]
 	for i in 3:
 		var on: bool = (i == 2 and green) or (i == 0 and not green)
-		var key := "tl_%d_%s" % [i, "on" if on else "off"]
-		var lm := Materials.shared(key, (cols[i] as Color) if on else (cols[i] as Color).darkened(0.8), 0.0, 0.4, 3.0 if on else 0.0)
-		var lb := Geometry.box(Vector3(0.22, 0.22, 0.06), lm, Vector3(px - sx * 5.0, 4.05 - 0.32 * float(i), z0 + 0.19))
-		lb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		n.add_child(lb)
+		var y := 4.04 - 0.32 * float(i)
+		var lamp := Geometry.cylinder(0.105, 0.105, 0.04, _tl_lamp_mat(i, cols[i], on), Vector3(hx, y, z0 + 0.16), 20)
+		lamp.rotation.x = PI * 0.5
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(lamp)
+		var visor := Geometry.box(Vector3(0.26, 0.02, 0.16), housing, Vector3(hx, y + 0.125, z0 + 0.23))   # Schirmblende
+		visor.rotation.x = -0.18
+		visor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(visor)
+		if on:   # weicher Lichthof vor der leuchtenden Lampe
+			var q := QuadMesh.new()
+			q.size = Vector2(0.95, 0.95)
+			var glow := MeshInstance3D.new()
+			glow.mesh = q
+			glow.material_override = _tl_glow_mat(i, cols[i])
+			glow.position = Vector3(hx, y, z0 + 0.172)   # knapp hinter der Linse: nur der Rand strahlt, die Lampe bleibt satt
+			glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.add_child(glow)
+
+
+static func _tl_lamp_mat(i: int, c: Color, on: bool) -> StandardMaterial3D:
+	var key := "tl2_%d_%s_%s" % [i, "on" if on else "off", Settings.night]
+	if _cache.has(key):
+		return _cache[key]
+	var m := StandardMaterial3D.new()
+	if on:
+		m.albedo_color = c.darkened(0.6)   # das Licht kommt aus der Emission; beleuchtete Albedo würde es aufhellen
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = 0.5 if Settings.night else 1.4   # niedrig: sonst bleicht der Tonemapper Rot zu Hautfarbe aus
+		m.roughness = 0.3
+	else:
+		m.albedo_color = c.darkened(0.82)
+		m.roughness = 0.15   # dunkles Glas glänzt leicht
+		m.metallic_specular = 0.7
+	_cache[key] = m
+	return m
+
+
+static func _tl_glow_mat(i: int, c: Color) -> StandardMaterial3D:
+	var key := "tl2_glow_%d_%s" % [i, Settings.night]
+	if _cache.has(key):
+		return _cache[key]
+	if not _cache.has("tl_glow_tex"):
+		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var d := Vector2(float(x) - 31.5, float(y) - 31.5).length() / 31.5
+				var a := pow(clampf(1.0 - d, 0.0, 1.0), 2.2)
+				img.set_pixel(x, y, Color(1, 1, 1, a))
+		img.generate_mipmaps()
+		_cache["tl_glow_tex"] = ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_texture = _cache["tl_glow_tex"]
+	m.albedo_color = Color(c.r, c.g, c.b, 0.8 if Settings.night else 0.4)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.no_depth_test = false
+	_cache[key] = m
+	return m
 
 
 static func _prop_node(kind: String) -> Node3D:
