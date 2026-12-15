@@ -1,6 +1,9 @@
 extends RefCounted
 ## Physical surface palettes and lighting targets shared by both sky implementations.
 
+## Gesamtbelichtung etwas zurücknehmen (Bild wirkte überbelichtet).
+const EXPOSURE_TRIM := 0.88
+
 const STYLES := [
 	{"terrain": "soil", "ground": Color(0.17, 0.22, 0.10), "road": Color(0.27, 0.285, 0.29), "gravel": Color(0.29, 0.25, 0.18), "rock": Color(0.90, 0.98, 0.90), "sun": Color(1.0, 0.91, 0.76), "fog": Color(0.43, 0.53, 0.47), "density": 0.0026, "exposure": 0.98, "ambient": 0.90, "saturation": 0.94},
 	{"terrain": "sand", "ground": Color(0.78, 0.57, 0.34), "road": Color(0.35, 0.31, 0.27), "gravel": Color(0.65, 0.47, 0.29), "rock": Color(1.32, 1.03, 0.77), "sun": Color(1.0, 0.87, 0.67), "fog": Color(0.84, 0.69, 0.50), "density": 0.0024, "exposure": 0.94, "ambient": 0.78, "saturation": 0.99},
@@ -29,7 +32,7 @@ static func lighting(biome: int, dark: float, low: float, golden: float, rain: b
 	if rain:
 		fog = fog.lerp(Color(0.54, 0.59, 0.65), 0.65)
 	return {
-		"exposure": lerpf(lerpf(p["exposure"], 1.28, low), 1.55 if biome == 2 else 1.85, dark),
+		"exposure": EXPOSURE_TRIM * lerpf(lerpf(p["exposure"], 1.28, low), 1.55 if biome == 2 else 1.85, dark),
 		"ambient": lerpf(lerpf(p["ambient"], 1.45, low), 1.75 if biome == 2 else 1.95, dark),
 		"fog": fog.lerp(night_fog, dark),
 		"density": lerpf(p["density"], 0.0035, dark) + (0.0015 if rain else 0.0),

@@ -1,0 +1,7 @@
+Autos aus dem "Cozy Cars Kit" von Grab3D (https://grab3d.com/models/vehicles/)
+Lizenz: CC0 1.0 Universal (gemeinfrei), keine Namensnennung nötig.
+Herkunft laut Grab3D: per Python-Skript in Blender gebaut ("procedural"); die Skripte wurden mit Hilfe
+eines KI-Programmierassistenten geschrieben, Formen und Texturen wurden nicht von einem KI-Modell erzeugt.
+Modelle: muscle-car, coupe, compact-car, station-wagon, rally-car (GLB, unverändert).
+Die *_mask.png sind eigene, aus den Texturen berechnete Masken (R = Lackfläche, G = Helligkeit,
+B = Rückleuchten 255 / Scheinwerfer 128) zum Umlackieren im Spiel.

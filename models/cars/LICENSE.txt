@@ -1,0 +1,6 @@
+Automodelle in diesem Ordner
+
+Quelle:  Quaternius, Paket "Cars" (https://quaternius.com/packs/cars.html)
+Lizenz:  CC0 1.0 (Public Domain), keine Namensnennung nötig (Dank an Quaternius)
+Dateien: SportsCar.fbx (Spielerauto), SportsCar2.fbx, NormalCar1.fbx, NormalCar2.fbx, SUV.fbx, Taxi.fbx, Cop.fbx
+Änderung: keine an den Dateien; im Spiel werden die Materialien ersetzt (Lack, Glas, Lichter) und die Größe angepasst.

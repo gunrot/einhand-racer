@@ -15,6 +15,7 @@ uniform vec3 env_ground : source_color = vec3(0.09, 0.09, 0.10);
 uniform vec3 env_sil : source_color = vec3(0.16, 0.20, 0.14);
 uniform float env_strength = 0.6;
 uniform float env_scroll = 0.0;
+uniform float glass_amount = 0.0;   // 1 = Scheibe (Modellautos ohne Vertexfarben)
 float hash1(float x) { return fract(sin(x * 127.1) * 43758.5453); }
 float vnoise(float x) {
 	float i = floor(x);
@@ -22,16 +23,18 @@ float vnoise(float x) {
 	return mix(hash1(i), hash1(i + 1.0), f * f * (3.0 - 2.0 * f));
 }
 varying float local_y;
+varying vec3 local_p;
 void vertex() {
 	local_y = VERTEX.y;
+	local_p = VERTEX;
 }
 void fragment() {
 	vec3 vc = COLOR.rgb;
 	// nach unten gewandte Flächen spiegeln die Straße, nicht den hellen Himmel; unten etwas Bodenschatten
-	float down = smoothstep(0.15, -0.55, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
-	float ao = mix(0.55, 1.0, smoothstep(0.17, 0.33, local_y));
+	float down = 0.5 * smoothstep(0.10, -0.75, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
+	float ao = mix(0.72, 1.0, smoothstep(0.12, 0.40, local_y));
 	// Scheiben sind in den Vertexfarben dunkelblau codiert: dort glänzt es wie Glas
-	float gl = smoothstep(0.025, 0.07, vc.b - vc.r);
+	float gl = max(smoothstep(0.025, 0.07, vc.b - vc.r), glass_amount);
 	vec3 paint = base_color * vc;
 	vec3 glass = vec3(0.020, 0.028, 0.034);   // fast schwarzes Glas, lebt von der Spiegelung
 	ALBEDO = mix(paint, glass, gl) * ao;
@@ -46,15 +49,19 @@ void fragment() {
 	float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
 	float h = r.y;
-	vec3 env = mix(env_ground, env_horizon, smoothstep(-0.02, 0.0, h));   // harte Horizontlinie
-	env = mix(env, env_sky, smoothstep(0.03, 0.40, h));
+	vec3 env = mix(env_ground, env_horizon, smoothstep(-0.10, 0.03, h));   // Horizontlinie, leicht weich
+	env = mix(env, env_sky, smoothstep(0.05, 0.60, h));
 	// Silhouette knapp über dem Horizont: seitlich gespiegelt zieht sie nach hinten weg
 	float along = r.z / max(abs(r.x), 0.25);
 	float top = 0.05 + 0.13 * vnoise(along * 2.0 + env_scroll * 0.22) + 0.05 * vnoise(along * 9.0 + env_scroll * 0.9);
 	float sil = smoothstep(-0.01, 0.01, h) * (1.0 - smoothstep(top - 0.015, top + 0.015, h)) * smoothstep(0.2, 0.6, abs(r.x));
 	env = mix(env, env_sil, sil * 0.85);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
-	float refl = mix(0.05 + 0.45 * fres, 0.16 + 0.84 * fr, gl);
+	// Lack: Spiegelung begrenzt, damit die Farbe auch an flach angesehenen Seiten erhalten bleibt
+	float refl = mix(min(0.05 + 0.40 * fres, 0.38), 0.22 + 0.70 * fr, gl);
+	// Glas: diagonaler Glanzstreifen
+	float streak = smoothstep(0.55, 0.95, sin((local_p.x * 1.1 + local_p.y * 2.2 + local_p.z * 0.7) * 2.6)) * gl;
+	env += vec3(0.55) * streak;
 	EMISSION = (vec3(0.30, 0.34, 0.40) * fr * mix(0.05, 0.04, gl) + env * refl * env_strength) * ao * (1.0 - 0.7 * down);
 }
 """

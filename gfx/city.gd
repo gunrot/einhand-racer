@@ -569,26 +569,14 @@ static func _city_tree(rng: RandomNumberGenerator) -> Node3D:
 	var variant := rng.randi() % 4
 	var key := "street_tree_%d" % variant
 	if not _cache.has(key):
-		var mb := Geometry.MB.new()
-		var leaves := Geometry.MB.new()
-		var noise := Geometry._noise(870 + variant)
-		var bark := Color("655445")
-		Geometry._tube(mb, Vector3(0, -0.15, 0), Vector3(0.08, 3.4, 0), 0.18, 0.07, bark, 7)
-		for i in 5:
-			var angle := float(i) * 2.4 + variant
-			var center := Vector3(cos(angle) * 0.65, 3.5 + float(i % 3) * 0.4, sin(angle) * 0.65)
-			Geometry._tube(mb, Vector3(0, 2.0, 0), center, 0.07, 0.025, bark, 5)
-			Geometry._blob(leaves, center, 0.95, 0.85, 0.20, Color("839873"), Color("3f6251"), noise, 5, 8, true)
-		var mesh := mb.build()
-		mesh.surface_set_material(0, Materials._wood_mat())
-		var canopy := leaves.build()
-		canopy.surface_set_material(0, Materials._lp_mat())
-		_cache[key] = Geometry._merge_meshes([[mesh, Transform3D.IDENTITY], [canopy, Transform3D.IDENTITY]])
+		# Gleicher Laubbaum wie im Wald: Stamm mit Ästen und eine Krone aus Foto-Blattkarten (statt glatter Kugeln).
+		# Zur Laufzeit geladen, weil landscape.gd selbst city.gd lädt.
+		_cache[key] = load("res://gfx/landscape.gd")._leaf_mesh(870 + variant * 37, 0)
 	var n := Node3D.new()
 	var tree := MeshInstance3D.new()
 	tree.mesh = _cache[key]
 	n.add_child(tree)
-	n.scale = Vector3.ONE * rng.randf_range(0.9, 1.25)
+	n.scale = Vector3.ONE * rng.randf_range(1.05, 1.35)
 	n.rotation.y = rng.randf() * TAU
 	return n
 

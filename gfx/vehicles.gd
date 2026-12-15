@@ -599,22 +599,516 @@ static func _player_stations() -> Array:
 		[1.28, 0.96, 0.24, 0.85, 0.85, 0, 0], [1.56, 0.94, 0.25, 0.84, 0.84, 0, 0],
 		[1.74, 0.84, 0.27, 0.74, 0.74, 0, 0]]
 
+## ---------------------------------------------------------------- Automodelle (Quaternius "Cars", CC0)
+## Fertig modellierte Low-Poly-Autos statt der selbst gebauten Karosserien (der Transporter bleibt selbst gebaut).
+## Die Modelle werden in das Auto-Koordinatensystem des Spiels umgerechnet (Front bei -z, Länge wie bisher 3,48
+## Einheiten vor CAR_SCALE) und bekommen die Spielmaterialien: Lack (pro Auto umfärbbar), dunkles Glas,
+## leuchtende Scheinwerfer und die Rücklichter, die beim Bremsen aufleuchten.
+const MODEL_DIR := "res://models/cars/%s.fbx"
+const MODEL_LENGTH := 3.48
+const MODEL_PAINT := ["Orange", "DarkOrange", "White", "Blue", "LightBlue"]
+
+
+## Welches Modell für Art/Stil? "" = selbst gebautes Auto.
+static func model_for(kind: int, style: int, player_body: bool, hunter: bool) -> String:
+	if player_body:
+		return "g3d/muscle-car"
+	if hunter:
+		return "Cop"
+	match kind:
+		0:
+			return "Taxi" if style == 1 else "g3d/compact-car"
+		1:
+			return "g3d/coupe"
+		3:
+			return "g3d/station-wagon"
+		4:
+			return "g3d/rally-car"
+	return ""
+
+
+## Mesh in neue Koordinaten umrechnen (Punkte, Normalen) und je Fläche das passende Spielmaterial setzen.
+static func _bake_mesh(src: Mesh, xf: Transform3D, mats: Dictionary) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	var nb := xf.basis.inverse().transposed()
+	for si in src.get_surface_count():
+		var arr: Array = src.surface_get_arrays(si)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		arr[Mesh.ARRAY_VERTEX] = xf * v
+		if arr[Mesh.ARRAY_NORMAL] != null:
+			var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			for i in n.size():
+				n[i] = (nb * n[i]).normalized()
+			arr[Mesh.ARRAY_NORMAL] = n
+		arr[Mesh.ARRAY_TANGENT] = null
+		# Spiegelung (negative Determinante) dreht die Umlaufrichtung: Dreiecke umdrehen
+		if xf.basis.determinant() < 0.0 and arr[Mesh.ARRAY_INDEX] != null:
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			for t in range(0, idx.size(), 3):
+				var tmp := idx[t + 1]
+				idx[t + 1] = idx[t + 2]
+				idx[t + 2] = tmp
+			arr[Mesh.ARRAY_INDEX] = idx
+		if mats.has("_tangents"):   # Modelle mit Normal-Map (grab3d): schon weich, brauchen Tangenten
+			var st := SurfaceTool.new()
+			st.create_from_arrays(arr)
+			st.generate_tangents()
+			arr = st.commit_to_arrays()
+		else:
+			arr = _smooth_surface(arr, SMOOTH_ANGLE)
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var m := src.surface_get_material(si)
+		var key := m.resource_name if m != null else ""
+		var chosen: Material = mats.get(key, mats.get("_default"))
+		if chosen == null and mats.has("_keep"):
+			chosen = m
+		out.surface_set_material(si, chosen)
+	return out
+
+
+## Weiche Schattierung für die kantigen Modelle: Übergänge bis SMOOTH_ANGLE werden weich, steilere Kanten
+## bleiben scharf. Gemittelt wird nach Fläche × Eckwinkel, damit große Flächen (Dach, Haube, Türen) ruhig bleiben.
+## Jede Oberfläche (Material) für sich: Grenzen zu Glas, Leuchten, Zierteilen bleiben immer hart.
+const SMOOTH_ANGLE := 40.0
+
+static func _smooth_surface(arr: Array, angle_deg: float) -> Array:
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+	var tri_count := idx.size() / 3
+	if tri_count == 0:
+		return arr
+	var limit := cos(deg_to_rad(angle_deg))
+	var face_n := PackedVector3Array()
+	face_n.resize(tri_count)
+	var weight := PackedFloat32Array()   # je Ecke: Fläche × Eckwinkel
+	weight.resize(idx.size())
+	var groups := {}   # verschweißte Position -> Ecken
+	for t in tri_count:
+		var p := [v[idx[t * 3]], v[idx[t * 3 + 1]], v[idx[t * 3 + 2]]]
+		var cr: Vector3 = (p[2] - p[0]).cross(p[1] - p[0])   # Godot: Vorderseite im Uhrzeigersinn
+		var area := cr.length()
+		face_n[t] = cr / area if area > 1e-12 else Vector3.UP
+		for c in 3:
+			var e1: Vector3 = p[(c + 1) % 3] - p[c]
+			var e2: Vector3 = p[(c + 2) % 3] - p[c]
+			var ang := e1.angle_to(e2) if e1.length_squared() > 1e-14 and e2.length_squared() > 1e-14 else 0.0
+			weight[t * 3 + c] = area * ang
+			var q: Vector3 = p[c] * 10000.0
+			var key := Vector3i(roundi(q.x), roundi(q.y), roundi(q.z))
+			if not groups.has(key):
+				groups[key] = PackedInt32Array()
+			var g: PackedInt32Array = groups[key]
+			g.append(t * 3 + c)
+			groups[key] = g
+	# je Ecke neue Normale; das Netz wird dafür entindiziert (jede Ecke ein eigener Punkt)
+	var normals := PackedVector3Array()
+	normals.resize(idx.size())
+	for key in groups:
+		var g: PackedInt32Array = groups[key]
+		for corner in g:
+			var fn := face_n[corner / 3]
+			var sum := Vector3.ZERO
+			for other in g:
+				var on := face_n[other / 3]
+				if fn.dot(on) >= limit:
+					sum += on * weight[other]
+			normals[corner] = sum.normalized() if sum.length_squared() > 1e-20 else fn
+	var out: Array = []
+	out.resize(Mesh.ARRAY_MAX)
+	var nv := v.size()
+	for a in Mesh.ARRAY_MAX:
+		if a == Mesh.ARRAY_INDEX or a == Mesh.ARRAY_NORMAL or a == Mesh.ARRAY_TANGENT or arr[a] == null:
+			continue
+		var src_a = arr[a]
+		var per := int(src_a.size() / nv)
+		var dst = src_a.duplicate()
+		dst.resize(idx.size() * per)
+		for i in idx.size():
+			for c in per:
+				dst[i * per + c] = src_a[idx[i] * per + c]
+		out[a] = dst
+	out[Mesh.ARRAY_NORMAL] = normals
+	return out
+
+
+static func _model_materials(paint: Material, tail: Material, keep_body_colors: bool) -> Dictionary:
+	var glass := Materials.glass_mat()
+	var trim := Materials.shared("model_trim", Color(0.10, 0.10, 0.11), 0.2, 0.55)
+	var grey := Materials.shared("model_grey", Color(0.36, 0.37, 0.39), 0.5, 0.45)
+	var head := Materials.shared("model_head", Color("f2f4f0"), 0.1, 0.25, 1.1)
+	var mats := {
+		"Windows": glass, "Black": trim, "Grey": grey, "Headlights": head, "TailLights": tail,
+		"Material.007": Materials.shared("model_light_trim", Color(0.80, 0.81, 0.82), 0.2, 0.45),
+		"WhiteLights": Materials.shared("model_white_light", Color(0.95, 0.95, 0.95), 0.0, 0.3, 1.6),
+		"BlueLights": Materials.shared("model_blue_light", Color(0.25, 0.45, 1.0), 0.0, 0.3, 2.2),
+		"Yellow": Materials.shared("model_taxi", Color("e8c234"), 0.15, 0.35),
+		"_default": paint,
+	}
+	for n in MODEL_PAINT:
+		mats[n] = paint
+	if keep_body_colors:   # Polizeiauto: eigene Farben statt Lack
+		mats["White"] = Materials.shared("model_cop_white", Color(0.86, 0.86, 0.88), 0.2, 0.35)
+		mats["Black"] = Materials.shared("model_cop_black", Color(0.05, 0.05, 0.06), 0.3, 0.3)
+	return mats
+
+
+static func _wheel_materials() -> Dictionary:
+	var rubber := Materials.shared("rubber", Color(0.03, 0.03, 0.035), 0.0, 0.92)
+	var rim := Materials.shared("rim", Color(0.72, 0.75, 0.78), 0.75, 0.30)
+	return {"Black": rubber, "Grey": rim, "_default": rim}
+
+
+## Mesh nach Seiten trennen (Dreiecke links/rechts von x = 0). Liefert je Seite [Mesh, Mittelpunkt];
+## die Punkte jedes Teils sind um seinen Mittelpunkt verschoben, damit es sich um die eigene Achse dreht.
+static func _split_by_side(src: ArrayMesh) -> Array:
+	var result: Array = []
+	for side in [-1.0, 1.0]:
+		var out := ArrayMesh.new()
+		var centre := Vector3.ZERO
+		var count := 0
+		var parts: Array = []
+		for si in src.get_surface_count():
+			var arr: Array = src.surface_get_arrays(si)
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+			var keep := PackedInt32Array()
+			for t in range(0, idx.size(), 3):
+				var cx := (v[idx[t]].x + v[idx[t + 1]].x + v[idx[t + 2]].x) / 3.0
+				if signf(cx) == side:
+					keep.append_array([idx[t], idx[t + 1], idx[t + 2]])
+			for k in keep:
+				centre += v[k]
+				count += 1
+			parts.append([arr, keep, src.surface_get_material(si)])
+		if count == 0:
+			continue
+		centre /= float(count)
+		centre.y = 0.0
+		centre.z = 0.0
+		for part in parts:
+			var arr: Array = (part[0] as Array).duplicate()
+			var keep: PackedInt32Array = part[1]
+			if keep.is_empty():
+				continue
+			# Nur die benutzten Punkte übernehmen (sonst umfasst die Hülle des Rads beide Seiten)
+			var index_map := {}
+			var order := PackedInt32Array()
+			var new_idx := PackedInt32Array()
+			for k in keep:
+				if not index_map.has(k):
+					index_map[k] = order.size()
+					order.append(k)
+				new_idx.append(index_map[k])
+			var nv: int = (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			for a in Mesh.ARRAY_MAX:
+				if a == Mesh.ARRAY_INDEX or arr[a] == null:
+					continue
+				var src_a = arr[a]
+				var per := int(src_a.size() / nv)
+				var dst = src_a.duplicate()
+				dst.resize(order.size() * per)
+				for i in order.size():
+					for c in per:
+						dst[i * per + c] = src_a[order[i] * per + c]
+				arr[a] = dst
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			for i in v.size():
+				v[i] -= centre
+			arr[Mesh.ARRAY_VERTEX] = v
+			arr[Mesh.ARRAY_INDEX] = new_idx
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			out.surface_set_material(out.get_surface_count() - 1, part[2])
+		result.append([out, centre])
+	return result
+
+
+## Modelle von grab3d.com („Cozy Cars Kit“, CC0): glatte Karosserie mit Textur; die Lackflächen stehen in einer
+## eigenen Maske (models/cars/g3d/<name>_mask.png: R = Lack, G = Helligkeit), damit jede Spielfarbe möglich ist.
+const G3D_DIR := "res://models/cars/g3d/%s.glb"
+const G3D_MASK := "res://models/cars/g3d/%s_mask.png"
+
+static func _collect_meshes(n: Node, xf: Transform3D, out: Array) -> void:
+	for c in n.get_children():
+		var cx: Transform3D = xf * (c as Node3D).transform if c is Node3D else xf
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh != null:
+			out.append([c, cx])
+		_collect_meshes(c, cx, out)
+
+
+static func _build_g3d_car(model: String, player_body: bool) -> Node3D:
+	var name := model.trim_prefix("g3d/")
+	var src: Node3D = (load(G3D_DIR % name) as PackedScene).instantiate()
+	var parts: Array = []
+	_collect_meshes(src, Transform3D.IDENTITY, parts)
+	var box := AABB()
+	var first := true
+	var floor_y := INF
+	for p in parts:
+		var b: AABB = (p[1] as Transform3D) * (p[0] as MeshInstance3D).get_aabb()
+		floor_y = minf(floor_y, b.position.y)   # Räder stehen auf der Straße
+		if str((p[0] as Node).name).contains("wheel"):
+			continue
+		box = b if first else box.merge(b)   # Länge nur von der Karosserie
+		first = false
+	var s := MODEL_LENGTH / maxf(box.size.z, 0.01)
+	var m := Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * s), Vector3(0, -floor_y * s, 0))
+	var car := Node3D.new()
+	var body_src: StandardMaterial3D = null
+	for p in parts:
+		var mesh: Mesh = (p[0] as MeshInstance3D).mesh
+		for si in mesh.get_surface_count():
+			var sm := mesh.surface_get_material(si)
+			if sm != null and sm.resource_name.ends_with("_body_pbr"):
+				body_src = sm as StandardMaterial3D
+	var paint := Materials.g3d_paint(name, Color(0.5, 0.5, 0.5), body_src, load(G3D_MASK % name))
+	car.set_meta("paint", paint)
+	car.set_meta("g3d", name)
+	car.set_meta("player_body", player_body)
+	car.set_meta("model", model)
+	var tail_mat := Materials.mat(Color("b5292d"), 0.05, 0.30, 1.1)
+	car.set_meta("tail_mat", tail_mat)
+	var mats := {"_tangents": true, "_keep": true, "_default": null}
+	if body_src != null:
+		mats[body_src.resource_name] = paint
+	mats["%s_window_glass_x" % name] = Materials.glass_mat()
+	# Felgen und Radkappen in einheitlichem Silber statt der Modellfarbe; Reifen bleiben
+	var rim := Materials.shared("rim", Color(0.72, 0.75, 0.78), 0.75, 0.30)
+	for p in parts:
+		var pm: Mesh = (p[0] as MeshInstance3D).mesh
+		for si in pm.get_surface_count():
+			var sm := pm.surface_get_material(si)
+			if sm != null and (sm.resource_name.contains("_rim_x") or sm.resource_name.contains("_hubcap_x")):
+				mats[sm.resource_name] = rim
+	var lamp_img: Image = (load(G3D_MASK % name) as Texture2D).get_image()
+	if lamp_img.is_compressed():
+		lamp_img.decompress()
+	var wheels: Array = []
+	for p in parts:
+		var mi: MeshInstance3D = p[0]
+		var xf: Transform3D = m * (p[1] as Transform3D)
+		if str(mi.name).contains("wheel"):
+			var pivot := Node3D.new()
+			pivot.name = "Wheel%d" % wheels.size()
+			pivot.position = xf.origin
+			var w := MeshInstance3D.new()
+			w.mesh = _bake_mesh(mi.mesh, Transform3D(xf.basis, Vector3.ZERO), mats)
+			pivot.add_child(w)
+			car.add_child(pivot)
+			wheels.append(pivot)
+		else:
+			var body := MeshInstance3D.new()
+			body.mesh = _split_g3d_lamps(_bake_mesh(mi.mesh, xf, mats), paint, lamp_img, tail_mat)
+			car.add_child(body)
+	src.free()
+	car.set_meta("wheels", wheels)
+	car.scale = Vector3.ONE * Constants.CAR_SCALE
+	return car
+
+
+## Rückleuchten der grab3d-Modelle (in der Maske blau markiert, hinten, nach hinten gerichtet) als eigene Fläche
+## mit dem Bremslicht-Material, damit sie beim Bremsen und nachts leuchten.
+static func _split_g3d_lamps(mesh: ArrayMesh, paint: Material, mask: Image, tail: Material) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	var lamp_parts: Array = []
+	var head_parts: Array = []
+	var head_mat := Materials.shared("model_head", Color("f2f4f0"), 0.1, 0.25, 1.1)
+	var w := mask.get_width()
+	var h := mask.get_height()
+	for si in mesh.get_surface_count():
+		var arr: Array = mesh.surface_get_arrays(si)
+		var mat := mesh.surface_get_material(si)
+		if mat != paint:
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			out.surface_set_material(out.get_surface_count() - 1, mat)
+			continue
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+		var keep := PackedInt32Array()
+		var lamp := PackedInt32Array()
+		var head := PackedInt32Array()
+		var loose := PackedInt32Array()   # rote Stellen in der hinteren Hälfte, falls keine klar nach hinten zeigt
+		for t in range(0, idx.size(), 3):
+			var a := v[idx[t]]
+			var b := v[idx[t + 1]]
+			var c := v[idx[t + 2]]
+			var zc := (a.z + b.z + c.z) / 3.0
+			var target := 0   # 0 = Lack, 1 = Rücklicht, 2 = Scheinwerfer (Packed-Arrays werden kopiert, daher Kennzahl)
+			if absf(zc) > MODEL_LENGTH * 0.33:
+				var nz := (c - a).cross(b - a).normalized().z
+				var cu := (uv[idx[t]] + uv[idx[t + 1]] + uv[idx[t + 2]]) / 3.0
+				var px := mask.get_pixel(clampi(int(cu.x * w), 0, w - 1), clampi(int(cu.y * h), 0, h - 1))
+				if zc > 0.0 and nz > 0.3 and px.b > 0.75:   # hinten, nach hinten gerichtet, rot markiert
+					target = 1
+				elif zc > 0.0 and px.b > 0.75:
+					loose.append(t)
+				elif zc < 0.0 and nz < -0.3 and px.b > 0.3 and px.b < 0.7:   # vorn: Scheinwerfer
+					target = 2
+			var tri := PackedInt32Array([idx[t], idx[t + 1], idx[t + 2]])
+			if target == 1:
+				lamp.append_array(tri)
+			elif target == 2:
+				head.append_array(tri)
+			else:
+				keep.append_array(tri)
+		if lamp.is_empty() and not loose.is_empty():
+			var rest := PackedInt32Array()
+			var lset := {}
+			for t in loose:
+				lset[t] = true
+			# Dreiecke aus "loose" vom Lack in die Leuchte verschieben
+			keep = PackedInt32Array()
+			for t in range(0, idx.size(), 3):
+				var tri := PackedInt32Array([idx[t], idx[t + 1], idx[t + 2]])
+				if lset.has(t):
+					lamp.append_array(tri)
+				else:
+					rest.append_array(tri)
+			keep = rest
+			# Scheinwerfer-Dreiecke wieder aus dem Lack nehmen
+			if not head.is_empty():
+				var hset := {}
+				for k in range(0, head.size(), 3):
+					hset["%d_%d_%d" % [head[k], head[k + 1], head[k + 2]]] = true
+				var rest2 := PackedInt32Array()
+				for k in range(0, keep.size(), 3):
+					if not hset.has("%d_%d_%d" % [keep[k], keep[k + 1], keep[k + 2]]):
+						rest2.append_array([keep[k], keep[k + 1], keep[k + 2]])
+				keep = rest2
+		var a1 := arr.duplicate()
+		a1[Mesh.ARRAY_INDEX] = keep
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a1)
+		out.surface_set_material(out.get_surface_count() - 1, mat)
+		if not lamp.is_empty():
+			var a2 := arr.duplicate()
+			a2[Mesh.ARRAY_INDEX] = lamp
+			lamp_parts.append(a2)
+		if not head.is_empty():
+			var a3 := arr.duplicate()
+			a3[Mesh.ARRAY_INDEX] = head
+			head_parts.append(a3)
+	for a2 in lamp_parts:
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a2)
+		out.surface_set_material(out.get_surface_count() - 1, tail)
+	for a3 in head_parts:
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a3)
+		out.surface_set_material(out.get_surface_count() - 1, head_mat)
+	return out
+
+
+## Ein Modellauto zusammensetzen: Karosserie (umgerechnet), drei Radknoten (die Hinterräder sind ein Teil).
+static func _build_model_car(model: String, paint: Material, player_body: bool) -> Node3D:
+	if model.begins_with("g3d/"):
+		return _build_g3d_car(model, player_body)
+	var scene: PackedScene = load(MODEL_DIR % model)
+	var src: Node3D = scene.instantiate()
+	# Länge des Modells bestimmen (alle Teile)
+	var box := AABB()
+	var first := true
+	for c in src.get_children():
+		if c is MeshInstance3D:
+			var b: AABB = (c as MeshInstance3D).transform * (c as MeshInstance3D).get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+	var s := MODEL_LENGTH / maxf(box.size.z, 0.01)
+	# Front liegt im Modell bei +z, im Spiel bei -z: um 180 Grad drehen; Unterkante auf y = 0
+	var m := Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * s), Vector3(0, -box.position.y * s, 0))
+	var car := Node3D.new()
+	car.set_meta("paint", paint)
+	car.set_meta("player_body", player_body)
+	car.set_meta("model", model)
+	var tail_mat := Materials.mat(Color("b5292d"), 0.05, 0.30, 1.1)
+	car.set_meta("tail_mat", tail_mat)
+	var mats := _model_materials(paint, tail_mat, model == "Cop")
+	var wmats := _wheel_materials()
+	var wheels: Array = []
+	for c in src.get_children():
+		var mi := c as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var xf: Transform3D = m * mi.transform
+		if str(mi.name).contains("Wheel"):
+			var baked := _bake_mesh(mi.mesh, Transform3D(xf.basis, Vector3.ZERO), wmats)
+			# Hinterräder sind im Modell ein Teil: in linkes und rechtes Rad trennen (jedes Rad ein eigener Knoten)
+			var parts: Array = _split_by_side(baked) if str(mi.name).contains("BackWheels") else [[baked, Vector3.ZERO]]
+			for part in parts:
+				var pivot := Node3D.new()
+				pivot.name = "Wheel%d" % wheels.size()
+				pivot.position = xf.origin + (part[1] as Vector3)
+				var w := MeshInstance3D.new()
+				w.mesh = part[0]
+				pivot.add_child(w)
+				car.add_child(pivot)
+				wheels.append(pivot)
+		else:
+			var body := MeshInstance3D.new()
+			body.mesh = _bake_mesh(mi.mesh, xf, mats)
+			car.add_child(body)
+			_model_plates(car, body.mesh, mats.get("Grey"), MODEL_PAINT.size() + model.length())
+	src.free()
+	car.set_meta("wheels", wheels)
+	car.scale = Vector3.ONE * Constants.CAR_SCALE
+	return car
+
+
+## Die grauen Kennzeichenflächen der Modelle (vorn und hinten) bekommen ein lesbares Schild.
+## Gesucht werden graue Dreiecke ganz am Wagenende, deren Fläche nach außen zeigt.
+static func _model_plates(car: Node3D, mesh: ArrayMesh, grey: Material, variant: int) -> void:
+	if grey == null:
+		return
+	for end in [1.0, -1.0]:   # +z hinten, -z vorn
+		var box := AABB()
+		var found := false
+		for si in mesh.get_surface_count():
+			if mesh.surface_get_material(si) != grey:
+				continue
+			var arr: Array = mesh.surface_get_arrays(si)
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+			for t in range(0, idx.size(), 3):
+				var a := v[idx[t]]
+				var b := v[idx[t + 1]]
+				var c := v[idx[t + 2]]
+				var nrm := (b - a).cross(c - a)
+				if nrm.length() < 1e-9 or (a.z + b.z + c.z) / 3.0 * end < MODEL_LENGTH * 0.40:
+					continue
+				if absf(nrm.normalized().z) < 0.8:
+					continue
+				for p in [a, b, c]:
+					if not found:
+						box = AABB(p, Vector3.ZERO)
+						found = true
+					else:
+						box = box.expand(p)
+		if not found or box.size.x < 0.15 or box.size.x > 0.7 or box.size.y < 0.04 or box.size.y > 0.25:
+			continue
+		var size := Vector2(box.size.x * 0.94, box.size.y * 0.9)
+		var z := box.end.z + 0.004 if end > 0.0 else box.position.z - 0.004
+		var face := _plate_face(size, variant % 4, Vector3(box.get_center().x, box.get_center().y, z))
+		if end < 0.0:
+			face.rotation.y = PI
+		face.name = "Plate"
+		car.add_child(face)
+
+
 static func build_player_car(color: Color) -> Node3D:
 	return _instantiate_car(1, color, 0, true)
 
 static func build_car(kind: int, color: Color, _stripes: bool = false, style: int = 0) -> Node3D:
-	return _instantiate_car(kind, color, style, false)
+	return _instantiate_car(kind, color, style, false, _stripes and kind == 1)   # _stripes bei Art 1: Jäger
 
-static func _instantiate_car(kind: int, color: Color, style: int, player_body: bool) -> Node3D:
-	var key := "car_tpl_%d_%d_%s_q%d" % [kind, style, player_body, _traffic_detail()]
+static func _instantiate_car(kind: int, color: Color, style: int, player_body: bool, hunter: bool = false) -> Node3D:
+	var model := model_for(kind, style, player_body, hunter)
+	var key := "car_tpl_%d_%d_%s_q%d_%s" % [kind, style, player_body, _traffic_detail(), model]
 	if not _cache.has(key):
-		var template := _build_car_uncached(kind, Materials._paint_mat(Color(0.5, 0.5, 0.5)), style, player_body)
+		var placeholder := Materials._paint_mat(Color(0.5, 0.5, 0.5))
+		var template := _build_model_car(model, placeholder, player_body) if model != "" else _build_car_uncached(kind, placeholder, style, player_body)
 		# Radknoten gehören zur jeweiligen Instanz und werden unten neu verknüpft.
 		template.remove_meta("wheels")
 		_cache[key] = Geometry._pack_template(template)
 	var car := (_cache[key] as PackedScene).instantiate() as Node3D
 	var placeholder: Material = car.get_meta("paint")
-	var paint := Materials._paint_mat(color)
+	var paint := Materials.g3d_paint(car.get_meta("g3d"), color, null, null, placeholder) if car.has_meta("g3d") else Materials._paint_mat(color)
 	var template_tail: Material = car.get_meta("tail_mat")
 	var tail: StandardMaterial3D = template_tail.duplicate()
 	car.set_meta("tail_mat", tail)
@@ -721,6 +1215,7 @@ static func prewarm_cars() -> void:
 		for st in int(ks[1]):
 			build_car(int(ks[0]), Color(0.5, 0.5, 0.5), false, st).free()
 	build_player_car(Color(0.62, 0.07, 0.06)).free()
+	build_car(1, Color("344650"), true).free()   # Jäger (Polizeimodell)
 
 
 static func _build_car_uncached(kind: int, paint: Material, style: int = 0, player_body: bool = false) -> Node3D:
@@ -1451,6 +1946,9 @@ static func set_braking(car: Node3D, braking: bool) -> void:
 
 ## Purposeful graphite/amber pursuit kit; no transparent halos or roadway beams.
 static func decorate_hunter(car: Node3D) -> void:
+	if car.has_meta("model"):   # Polizeimodell bringt Lichtbalken und Lackierung schon mit
+		car.set_meta("hunter", true)
+		return
 	var amber := Materials.shared("hunter_trim", Color("f9b357"), 0.15, 0.65, 0.18)
 	var graphite := Materials.shared("hunter_kit", Color("15232b"), 0.25, 0.75)
 	for side in [-1.0, 1.0]:

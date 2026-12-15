@@ -462,6 +462,75 @@ static func update_paint(distance: float) -> void:
 			(m as ShaderMaterial).set_shader_parameter("env_scroll", distance)
 
 
+## Lack für die grab3d-Modelle: derselbe Lack-Shader, aber Farbe, Normalen und Rauheit aus den Texturen des Modells;
+## nur die Lackflächen (Maske) bekommen die Spielfarbe. Gleiche Farbe + Modell = gleiches Material (Cache).
+static func g3d_paint(model: String, color: Color, body_src: StandardMaterial3D, mask: Texture2D, template: ShaderMaterial = null) -> ShaderMaterial:
+	var key := "g3dpaint_%s_%s_b%d_t%d_%s%s" % [model, color.to_html(), Settings.biome, Settings.tod, Settings.night, Settings.rain]
+	if _cache.has(key):
+		return _cache[key]
+	if not _cache.has("g3d_shader"):
+		var code := Shaders.PAINT_SHADER.replace("uniform float glass_amount = 0.0;", """uniform float glass_amount = 0.0;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D mask_tex : filter_linear_mipmap, repeat_disable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_disable;
+uniform sampler2D orm_tex : filter_linear_mipmap, repeat_disable;""")
+		code = code.replace("	vec3 paint = base_color * vc;", """	vec3 mk = texture(mask_tex, UV).rgb;
+	float pm = mk.r;
+	vec4 orm = texture(orm_tex, UV);
+	NORMAL_MAP = texture(normal_tex, UV).rgb;
+	vec3 paint = mix(texture(albedo_tex, UV).rgb * 0.82, base_color * min(mk.g * 2.0, 1.0) * 0.92, pm);""")
+		code = code.replace("	METALLIC = mix(0.18, 0.0, gl);", "	METALLIC = mix(mix(orm.b, 0.18, pm), 0.0, gl);")
+		code = code.replace("	ROUGHNESS = mix(0.32, 0.04, gl);", "	ROUGHNESS = mix(mix(orm.g, 0.32, pm), 0.04, gl);")
+		code = code.replace("	CLEARCOAT = (1.0 - gl) * (1.0 - down);", "	CLEARCOAT = (1.0 - gl) * (1.0 - down) * pm;")
+		code = code.replace("	float refl = mix(min(0.05 + 0.40 * fres, 0.38), 0.22 + 0.70 * fr, gl);", "	float refl = mix(min(0.05 + 0.40 * fres, 0.38) * mix(0.2, 1.0, pm), 0.22 + 0.70 * fr, gl);")
+		code = code.replace("env * refl * env_strength", "env * refl * env_strength * 0.7")   # Textur trägt schon Licht und Glanz: weniger Zusatzspiegelung
+		var sh := Shader.new()
+		sh.code = code
+		var gsh := Shader.new()
+		gsh.code = code.replace("shader_type spatial;", "shader_type spatial;\nrender_mode blend_mix, depth_draw_opaque;\nuniform float alpha = 1.0;").replace("// GHOST_ALPHA", "ALPHA = alpha;")
+		_cache["g3d_shader"] = sh
+		_cache["g3d_shader_ghost"] = gsh
+	var m := ShaderMaterial.new()
+	m.shader = _cache["g3d_shader"]
+	var gm := ShaderMaterial.new()
+	gm.shader = _cache["g3d_shader_ghost"]
+	gm.set_shader_parameter("alpha", 0.35)
+	for mat in [m, gm]:
+		if template != null:
+			for p in ["albedo_tex", "mask_tex", "normal_tex", "orm_tex"]:
+				mat.set_shader_parameter(p, template.get_shader_parameter(p))
+		else:
+			mat.set_shader_parameter("albedo_tex", body_src.albedo_texture if body_src != null else null)
+			mat.set_shader_parameter("normal_tex", body_src.normal_texture if body_src != null else null)
+			mat.set_shader_parameter("orm_tex", body_src.roughness_texture if body_src != null else null)
+			mat.set_shader_parameter("mask_tex", mask)
+		mat.set_shader_parameter("base_color", color)
+		_paint_env(mat)
+	m.set_meta("ghost", gm)
+	if not _cache.has("paint_list"):
+		_cache["paint_list"] = []
+	(_cache["paint_list"] as Array).append(m)
+	(_cache["paint_list"] as Array).append(gm)
+	_cache[key] = m
+	return m
+
+
+## Scheiben der Modellautos: Lack-Shader im Glasmodus (dunkel, spiegelt Himmel und Horizont, Glanzstreifen).
+static func glass_mat() -> Material:
+	var key := "glass2_b%d_t%d_%s%s" % [Settings.biome, Settings.tod, Settings.night, Settings.rain]
+	if _cache.has(key):
+		return _cache[key]
+	var m := (_paint_mat(Color(0.5, 0.5, 0.5)) as ShaderMaterial).duplicate() as ShaderMaterial
+	m.set_shader_parameter("glass_amount", 1.0)
+	var gm := (m.get_meta("ghost") as ShaderMaterial).duplicate() as ShaderMaterial
+	gm.set_shader_parameter("glass_amount", 1.0)
+	m.set_meta("ghost", gm)
+	(_cache["paint_list"] as Array).append(m)
+	(_cache["paint_list"] as Array).append(gm)
+	_cache[key] = m
+	return m
+
+
 static func _paint_mat(color: Color) -> Material:
 	var key := "paint3_%s_b%d_t%d_%s%s" % [color.to_html(), Settings.biome, Settings.tod, Settings.night, Settings.rain]
 	if _cache.has(key):

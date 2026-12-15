@@ -121,13 +121,15 @@ func test_player_lamps_keep_brightness_bounded_and_brake_material_bound() -> voi
 func test_player_wheels_keep_rolling_radius_and_fit_the_arches() -> void:
 	var player := Vehicles.build_player_car(Color.RED)
 	autofree(player)
+	# Modellauto (Quaternius): runde Räder, die sich um ihre eigene Achse drehen und auf der Straße stehen
 	for wheel in player.get_meta("wheels"):
 		var bounds := Geometry.local_bounds(wheel)
-		assert_almost_eq(bounds.size.y, Constants.WHEEL_R * 2.0, 0.002)
-		assert_almost_eq(bounds.size.z, Constants.WHEEL_R * 2.0, 0.002)
-		assert_lt(bounds.size.x, 0.28, "rounded shoulders and wheel hardware stay inside the arch width")
-		assert_almost_eq(bounds.get_center().y, 0.0, 0.002)
-		assert_almost_eq(bounds.get_center().z, 0.0, 0.002)
+		assert_almost_eq(bounds.size.y, bounds.size.z, 0.01, "rund")
+		assert_between(bounds.size.y * 0.5, 0.18, 0.34, "plausibler Radius")
+		assert_lt(bounds.size.x, 0.30, "Radbreite")
+		assert_almost_eq(bounds.get_center().y, 0.0, 0.01, "Drehpunkt in der Radmitte")
+		assert_almost_eq(bounds.get_center().z, 0.0, 0.01)
+		assert_almost_eq((wheel as Node3D).position.y, bounds.size.y * 0.5, 0.03, "steht auf der Straße")
 
 func test_rear_window_ends_before_the_lower_rear_deck() -> void:
 	var stations := Vehicles._player_stations()
@@ -199,6 +201,9 @@ func test_body_geometry_and_wheel_anchors_stay_bounded() -> void:
 	var wheels: Array = player.get_meta("wheels")
 	assert_eq(wheels.size(), 4)
 	assert_eq(player.scale, Vector3.ONE * Constants.CAR_SCALE)
+	var zs: Array = []
 	for wheel in wheels:
-		assert_almost_eq(absf(wheel.position.z), Constants.WHEEL_Z, 0.0001)
-		assert_almost_eq(wheel.position.y, Constants.WHEEL_R, 0.0001)
+		assert_gt(absf(wheel.position.z), 0.8, "Achsen vorn und hinten")
+		zs.append(snappedf(wheel.position.z, 0.05))
+	assert_eq(zs.count(zs.min()), 2, "zwei Räder je Achse")
+	assert_eq(zs.count(zs.max()), 2)

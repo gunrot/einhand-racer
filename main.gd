@@ -87,10 +87,11 @@ var course: Course   # Course: Kurven und Höhen der Strecke
 var traffic: RefCounted   # Traffic: Gegnerautos und Jäger
 var goodies: RefCounted   # Goodies: Liste, Spawn und Bewegung der Goodies
 var ramps: RefCounted   # Ramps: Sprungrampen
-var enemy_colors: Array[Color] = [
-	Color(0.62, 0.63, 0.66), Color(0.06, 0.06, 0.07), Color(0.85, 0.85, 0.86),
-	Color(0.08, 0.12, 0.25), Color(0.25, 0.26, 0.28), Color(0.35, 0.07, 0.09),
-	Color(0.14, 0.22, 0.16), Color(0.60, 0.52, 0.38),
+var enemy_colors: Array[Color] = [   # kräftige Lackfarben, nur wenig Grau/Silber
+	Color(0.10, 0.22, 0.55), Color(0.55, 0.06, 0.06), Color(0.06, 0.06, 0.07),
+	Color(0.08, 0.38, 0.22), Color(0.85, 0.55, 0.08), Color(0.05, 0.38, 0.45),
+	Color(0.40, 0.42, 0.45), Color(0.80, 0.30, 0.06), Color(0.30, 0.10, 0.32),
+	Color(0.70, 0.70, 0.72),
 ]
 
 var speed := 50.0

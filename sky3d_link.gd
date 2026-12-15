@@ -95,7 +95,7 @@ func update(_delta: float) -> void:
 	sky.ambient_energy = lerpf(lerpf(1.0, 2.1, low), 2.4, d)   # tiefe Sonne: Schattenseiten nicht zu dunkel
 	if Gfx.biome == 4:
 		# Preserve rock detail in sunlight and keep valley fog blue-grey at night.
-		sky.tonemap_exposure = lerpf(lerpf(0.98, 1.30, low), 1.85, d)
+		sky.tonemap_exposure = Biomes.EXPOSURE_TRIM * lerpf(lerpf(0.98, 1.30, low), 1.85, d)
 		sky.ambient_energy = lerpf(lerpf(0.85, 1.40, low), 1.90, d)
 		sky.environment.adjustment_saturation = 0.78 if Gfx.rain else 1.0 - 0.16 * golden
 		sky.environment.fog_light_color = (Color(0.57, 0.63, 0.69) if Gfx.rain else Color(0.69, 0.77, 0.85)).lerp(Color(0.055, 0.085, 0.15), d)

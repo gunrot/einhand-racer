@@ -29,6 +29,9 @@ func test_quality_tiers_reduce_traffic_geometry_without_changing_lights_or_wheel
 		counts[quality] = per_kind
 	Cfg.values["quality"] = previous
 	for kind in 5:
+		if Vehicles.model_for(kind, 0, false, false) != "":   # Modellautos: feste Geometrie, unabhängig von der Stufe
+			assert_eq(counts["Niedrig"][kind], counts["Hoch"][kind])
+			continue
 		assert_lt(counts["Niedrig"][kind], counts["Mittel"][kind])
 		assert_lt(counts["Mittel"][kind], counts["Hoch"][kind])
 		assert_lt(float(counts["Niedrig"][kind]), float(counts["Hoch"][kind]) * 0.8)
@@ -55,8 +58,8 @@ func test_high_mounted_brake_lights_share_the_car_brake_material() -> void:
 			for surface in child.mesh.get_surface_count():
 				if child.get_active_material(surface) != tail: continue
 				for point in child.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
-					if point.y > 0.91 and absf(point.x) < 0.2: high_vertices += 1
-		assert_gt(high_vertices, 0, "centre brake light must use the same material as the rear clusters")
+					if point.z > 1.0: high_vertices += 1   # Modellautos: Rückleuchten am Heck
+		assert_gt(high_vertices, 0, "rear lamps use the shared brake material")
 		Vehicles.set_braking(car, true)
 		assert_almost_eq(tail.emission_energy_multiplier, 3.2, 0.001)
 
@@ -105,15 +108,15 @@ func test_braking_changes_only_the_correct_car_and_its_rendered_lamps() -> void:
 		b.free()
 
 func test_hunter_kit_is_distinct_and_preserves_a_compact_collision_silhouette() -> void:
-	var car := Vehicles.build_car(1, Color("344650"))
+	var car := Vehicles.build_car(1, Color("344650"), true)   # Jäger: Polizeimodell
 	autofree(car)
 	var original := Geometry.local_bounds(car)
 	Vehicles.decorate_hunter(car)
 	var bounds := Geometry.local_bounds(car)
 	assert_true(car.get_meta("hunter"))
+	assert_eq(car.get_meta("model"), "Cop", "deutlich vom normalen Verkehr zu unterscheiden")
 	assert_lt(bounds.size.x, original.size.x + 0.3)
 	assert_lt(bounds.size.z, original.size.z + 0.3)
-	assert_gt(car.get_child_count(), 5)
 
 func test_centered_score_does_not_overlap_health_or_touch_toolbar() -> void:
 	for size in [Vector2(320, 568), Vector2(360, 640), Vector2(1280, 720)]:
