@@ -6,6 +6,7 @@ extends Node
 const Cfg := preload("res://cfg.gd")
 const Gfx := preload("res://gfx.gd")
 const Sfx := preload("res://audio.gd")
+const MusicPlayer := preload("res://music_player.gd")
 
 var host   # Main-Node (untypisiert: Tempo, Gas, Lenkung und Turbo werden dynamisch gelesen)
 var sfx: Dictionary = {}
@@ -17,7 +18,7 @@ var wind_p: AudioStreamPlayer
 var skid_p: AudioStreamPlayer
 var turbo_p: AudioStreamPlayer
 var rain_p: AudioStreamPlayer
-var music_p: AudioStreamPlayer
+var music: Node   # MusicPlayer: Stücke aus audio/music mit Überblendung und Crash-Tiefpass
 var eng_db := 0.0
 var skid_vol := 0.0
 var turbo_vol := 0.0
@@ -93,8 +94,9 @@ func setup(h) -> void:
 	if Gfx.rain:
 		sfx["thunder"] = cached("thunder", Callable(Sfx, "thunder"))
 		rain_p = _loop_player(cached("rain_loop", Callable(Sfx, "rain_loop")), -14.0)
-	music_p = _loop_player(cached("music", Callable(Sfx, "music")), Cfg.f("music_db"))
-	music_p.stream_paused = not Cfg.b("music_on")
+	music = MusicPlayer.new()
+	add_child(music)
+	music.setup(Cfg.f("music_db"), Cfg.b("music_on"), cached("music", Callable(Sfx, "music")))
 
 
 func _loop_player(stream: AudioStream, db: float) -> AudioStreamPlayer:
@@ -115,16 +117,17 @@ func play_sfx(key: String, db: float = 0.0, pitch: float = 1.0) -> void:
 	p.volume_db = db
 	p.pitch_scale = pitch
 	p.play()
+	if music != null and key in ["crash", "explosion"]:   # Musik wie bei Burnout kurz dumpf
+		music.crash(1.0 if key == "explosion" or db >= -1.0 else 0.6)
 
 
 ## Musik an/aus (Taste N); liefert true, wenn sie jetzt pausiert ist.
 func toggle_music() -> bool:
-	music_p.stream_paused = not music_p.stream_paused
-	return music_p.stream_paused
+	return music.toggle()
 
 
 func stop_music() -> void:
-	music_p.stop()
+	music.stop()
 
 
 ## Motor, Wind, Reifenquietschen und Turbo folgen dem Fahrverhalten.
@@ -142,6 +145,7 @@ func update(delta: float) -> void:
 	skid_p.volume_db = linear_to_db(maxf(skid_vol, 0.0001)) - 8.0
 	turbo_vol = move_toward(turbo_vol, 1.0 if host.power.turbo > 0.0 else 0.0, 3.0 * delta)
 	turbo_p.volume_db = linear_to_db(maxf(turbo_vol, 0.0001)) - 14.0
+	music.update(delta, host.power.turbo > 0.0)
 
 
 ## Motor, Wind, Quietschen und Turbo aus (Explosion, Spielende).

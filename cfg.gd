@@ -69,7 +69,7 @@ const GAME := [
 	# ---- Ton
 	{"k": "master_db", "g": "Ton", "t": "Gesamtlautstärke", "min": -40.0, "max": 6.0, "step": 1.0, "d": 0.0, "u": " dB", "h": ""},
 	{"k": "music_on", "g": "Ton", "t": "Musik", "bool": true, "d": 1.0, "h": "(N schaltet sie im Spiel aus)"},
-	{"k": "music_db", "g": "Ton", "t": "Musiklautstärke", "min": -50.0, "max": 0.0, "step": 1.0, "d": -21.0, "u": " dB", "h": ""},
+	{"k": "music_db", "g": "Ton", "t": "Musiklautstärke", "min": -50.0, "max": 0.0, "step": 1.0, "d": -12.0, "u": " dB", "h": "Stücke in audio/music, gemischt"},
 	{"k": "engine_db", "g": "Ton", "t": "Motor", "min": -20.0, "max": 10.0, "step": 1.0, "d": 0.0, "u": " dB", "h": "Zuschlag auf die Motorlautstärke"},
 	{"k": "siren_db", "g": "Ton", "t": "Jäger-Warnton", "min": -40.0, "max": 6.0, "step": 1.0, "d": -7.0, "u": " dB", "h": ""},
 ]
@@ -98,7 +98,7 @@ const QUALITY_BUILTIN := {
 const QUALITY_ORDER := ["Niedrig", "Mittel", "Hoch"]
 const GAME_DEFAULT_NAME := "Standard"
 ## Geänderte Standardwerte: war der gespeicherte Wert noch der alte Standard, gilt der neue.
-const MIGRATE := {"goodie_min": [1.0, 2.0], "goodie_max": [2.5, 4.5], "yaw_rate": [3.5, 5.0], "steer_rise": [7.0, 10.0], "steer_return": [12.0, 14.0], "max_health": [3.0, 5.0]}
+const MIGRATE := {"goodie_min": [1.0, 2.0], "goodie_max": [2.5, 4.5], "yaw_rate": [3.5, 5.0], "steer_rise": [7.0, 10.0], "steer_return": [12.0, 14.0], "max_health": [3.0, 5.0], "music_db": [-21.0, -12.0]}
 
 ## Laufende Werte (Schlüssel -> Zahl) und Presets je Bereich.
 static var values := {"game": {}, "quality": {}}

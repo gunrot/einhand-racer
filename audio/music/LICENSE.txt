@@ -1,0 +1,12 @@
+Musik im Spiel (alle frei nutzbar; Lautstärke auf -16 LUFS angeglichen und als OGG neu kodiert)
+
+umplix_super_wreck_roadway.ogg
+  "Super Wreck Roadway" (Loop-Version) von Umplix
+  https://opengameart.org/content/super-wreck-roadway
+  Lizenz: CC0 (Nennung nicht nötig, aber erwünscht)
+
+ragnarrandom_rock_city_ransom.ogg   ("01 - Rock City Ransom", überarbeitete Fassung)
+ragnarrandom_hammer_of_the_berserker.ogg   ("03 - hammer of the berserker")
+  aus "Rock Music For Games" von Ragnar Random
+  https://ragnarrandom.itch.io/rock-music-for-games
+  Lizenz: CC0 (Nennung nicht nötig, aber erwünscht); laut Autor ohne generative KI erstellt
