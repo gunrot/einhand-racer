@@ -36,7 +36,7 @@ func test_leaf_tree_lod_keeps_the_crown_but_draws_far_fewer_cards() -> void:
 	for kind in [0, 1, 2]:
 		var full: ArrayMesh = Gfx._leaf_mesh(200, kind)
 		var far: ArrayMesh = Gfx._leaf_mesh(200, kind, true)
-		assert_lt(_verts(far), int(_verts(full) * 0.55), "Art %d: deutlich weniger Eckpunkte" % kind)
+		assert_lt(_verts(far), int(_verts(full) * 0.62), "Art %d: deutlich weniger Eckpunkte" % kind)
 		var sf := full.get_aabb().size
 		var sl := far.get_aabb().size
 		assert_almost_eq(sl.y, sf.y, sf.y * 0.15, "Art %d: gleiche Höhe" % kind)
@@ -49,7 +49,7 @@ func test_leaf_and_birch_items_have_a_far_version_too() -> void:
 	for kind in ["leaf", "birch"]:
 		var item := Gfx.scenery_item(rng, kind)
 		autofree(item)
-		assert_eq((item as GeometryInstance3D).visibility_range_end, Gfx.PINE_LOD_DIST, kind)
+		assert_eq((item as GeometryInstance3D).visibility_range_end, Gfx.LEAF_LOD_DIST, kind)
 		assert_eq(item.get_child_count(), 1, kind)
 
 

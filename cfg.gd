@@ -86,13 +86,14 @@ const QUALITY := [
 	{"k": "post", "g": "Bildqualität", "t": "Licht-Effekte", "min": 0.0, "max": 2.0, "step": 1.0, "d": 0.0, "u": "", "h": "0 = aus; ab 1 Kontaktschatten (nur Windows) und Randunschärfe bei hohem Tempo"},
 	{"k": "plant_density", "g": "Landschaft", "t": "Bewuchs-Dichte", "min": 0.15, "max": 1.0, "step": 0.01, "d": 0.55, "u": "", "h": "Bäume, Büsche, Farne"},
 	{"k": "particle_density", "g": "Landschaft", "t": "Partikel-Dichte", "min": 0.1, "max": 1.0, "step": 0.05, "d": 1.0, "u": "", "h": "Staub, Sand, Schnee"},
+	{"k": "lod", "g": "Bildqualität", "t": "Vereinfachung in der Ferne", "min": 1.0, "max": 6.0, "step": 0.5, "d": 2.0, "u": " ×", "h": "größer = entfernte Autos früher vereinfacht (schneller)"},
 ]
 
 ## Eingebaute Qualitäts-Presets (nicht löschbar, Taste Q wechselt zwischen ihnen).
 const QUALITY_BUILTIN := {
-	"Niedrig": {"msaa": 0.0, "render_scale": 0.72, "fsr": 1.0, "shadows": 1.0, "shadow_dist": 45.0, "mtn_steps": 40.0, "mtn_step_k": 1.9, "mtn_sh_steps": 4.0, "post": 0.0, "plant_density": 0.55, "particle_density": 1.0},
-	"Mittel": {"msaa": 2.0, "render_scale": 0.85, "fsr": 1.0, "shadows": 1.0, "shadow_dist": 70.0, "mtn_steps": 58.0, "mtn_step_k": 1.4, "mtn_sh_steps": 8.0, "post": 1.0, "plant_density": 0.78, "particle_density": 1.0},
-	"Hoch": {"msaa": 4.0, "render_scale": 1.0, "fsr": 0.0, "shadows": 1.0, "shadow_dist": 95.0, "mtn_steps": 80.0, "mtn_step_k": 1.0, "mtn_sh_steps": 14.0, "post": 2.0, "plant_density": 1.0, "particle_density": 1.0},
+	"Niedrig": {"msaa": 0.0, "render_scale": 0.72, "fsr": 1.0, "shadows": 1.0, "shadow_dist": 45.0, "mtn_steps": 40.0, "mtn_step_k": 1.9, "mtn_sh_steps": 4.0, "post": 0.0, "plant_density": 0.55, "particle_density": 1.0, "lod": 4.0},
+	"Mittel": {"msaa": 2.0, "render_scale": 0.85, "fsr": 1.0, "shadows": 1.0, "shadow_dist": 70.0, "mtn_steps": 58.0, "mtn_step_k": 1.4, "mtn_sh_steps": 8.0, "post": 1.0, "plant_density": 0.78, "particle_density": 1.0, "lod": 2.0},
+	"Hoch": {"msaa": 4.0, "render_scale": 1.0, "fsr": 0.0, "shadows": 1.0, "shadow_dist": 95.0, "mtn_steps": 80.0, "mtn_step_k": 1.0, "mtn_sh_steps": 14.0, "post": 2.0, "plant_density": 1.0, "particle_density": 1.0, "lod": 1.0},
 }
 const QUALITY_ORDER := ["Niedrig", "Mittel", "Hoch"]
 const GAME_DEFAULT_NAME := "Standard"

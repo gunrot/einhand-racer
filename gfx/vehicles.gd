@@ -905,13 +905,13 @@ static func _build_g3d_car(model: String, player_body: bool) -> Node3D:
 			pivot.name = "Wheel%d" % wheels.size()
 			pivot.position = xf.origin
 			var w := MeshInstance3D.new()
-			w.mesh = _bake_mesh(mi.mesh, Transform3D(xf.basis, Vector3.ZERO), mats)
+			w.mesh = _with_lods(_bake_mesh(mi.mesh, Transform3D(xf.basis, Vector3.ZERO), mats))
 			pivot.add_child(w)
 			car.add_child(pivot)
 			wheels.append(pivot)
 		else:
 			var body := MeshInstance3D.new()
-			body.mesh = _split_g3d_lamps(_bake_mesh(mi.mesh, xf, mats), paint, lamp_img, tail_mat, plates)
+			body.mesh = _with_lods(_split_g3d_lamps(_bake_mesh(mi.mesh, xf, mats), paint, lamp_img, tail_mat, plates))
 			car.add_child(body)
 	src.free()
 	# Kennzeichen: die weißen Schildflächen der Modelle bekommen ein lesbares Schild
@@ -925,6 +925,16 @@ static func _build_g3d_car(model: String, player_body: bool) -> Node3D:
 	car.set_meta("wheels", wheels)
 	car.scale = Vector3.ONE * Constants.CAR_SCALE
 	return car
+
+
+## Vereinfachte Detailstufen (LOD) erzeugen: Godot zeigt entfernte Autos automatisch mit weniger Dreiecken
+## (wichtig fürs iPhone; die grab3d-Modelle haben 15 000 – 35 000 Dreiecke). Stufe über Cfg "lod".
+static func _with_lods(mesh: ArrayMesh) -> ArrayMesh:
+	var im := ImporterMesh.new()
+	for si in mesh.get_surface_count():
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(si), [], {}, mesh.surface_get_material(si))
+	im.generate_lods(25.0, 60.0, [])
+	return im.get_mesh()
 
 
 ## Rückleuchten der grab3d-Modelle (in der Maske blau markiert, hinten, nach hinten gerichtet) als eigene Fläche

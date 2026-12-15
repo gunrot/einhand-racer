@@ -244,6 +244,7 @@ func _apply_quality() -> void:
 	var vp := get_viewport()
 	var m := Cfg.i("msaa")
 	vp.msaa_3d = Viewport.MSAA_4X if m >= 4 else (Viewport.MSAA_2X if m >= 2 else Viewport.MSAA_DISABLED)
+	vp.mesh_lod_threshold = Cfg.f("lod")   # Detailstufen (LOD) der Modellautos: größer = früher vereinfacht
 	var sc := Cfg.f("render_scale")
 	vp.scaling_3d_scale = sc
 	if sc < 0.999 and Cfg.b("fsr") and RenderingServer.get_current_rendering_method() == "forward_plus":

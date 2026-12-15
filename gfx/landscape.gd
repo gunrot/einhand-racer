@@ -305,7 +305,7 @@ static func _leaf_mesh(seed_value: int, kind: int, lod: bool = false) -> ArrayMe
 		if rad > 0.55 * spread:
 			Geometry._tube(mb, Vector3(0, height - 0.3, 0), cpos * 0.8 + Vector3(0, -0.2, 0), 0.12 if kind != 2 else 0.07, 0.05, trunk_top, 5)
 		var bsize := rng.randf_range(0.7, 1.1) * (1.0 if kind != 2 else 0.85)
-		var card_scale := 1.6 if lod else 1.0
+		var card_scale := 1.3 if lod else 1.0   # Fernversion: jede zweite Karte, etwas größer (sieht fast gleich aus)
 		for k in 26:
 			var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.8, 1.0), rng.randf_range(-1, 1)).limit_length(1.0) * bsize
 			var b := Geometry._rand_basis(rng)
@@ -314,7 +314,7 @@ static func _leaf_mesh(seed_value: int, kind: int, lod: bool = false) -> ArrayMe
 			var up_amt := clampf((p.y - height) / 1.8 + 0.4, 0.0, 1.0)
 			var v := rng.randf_range(0.85, 1.12) * (0.62 + 0.5 * up_amt)
 			var col := Color(base.r * v, base.g * v, base.b * v, 1.0)
-			if lod and k % 3 != 0:
+			if lod and k % 2 != 0:
 				continue
 			cards.add_card(p, b.x * half * card_scale, b.y * half * card_scale, crown, 0.5, col)
 	var m := mb.build()
@@ -1347,12 +1347,14 @@ static func scenery_item(rng: RandomNumberGenerator, force: String = "") -> Node
 		mi.scale = Vector3.ONE * s
 		mi.rotation.y = rng.randf() * TAU
 		if lod_mesh != null:   # Bäume: nah die volle Version, weiter weg die grobe
-			mi.visibility_range_end = Constants.PINE_LOD_DIST
+			# Laubbäume wechseln später als Nadelbäume: der Wechsel fiel bei Laub (Herbstfarben) stärker auf
+			var lod_dist := Constants.PINE_LOD_DIST if r < 0.36 else Constants.LEAF_LOD_DIST
+			mi.visibility_range_end = lod_dist
 			mi.visibility_range_end_margin = Constants.LOD_FADE
 			mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			var far := MeshInstance3D.new()
 			far.mesh = _static_foliage_mesh(lod_mesh)
-			far.visibility_range_begin = Constants.PINE_LOD_DIST
+			far.visibility_range_begin = lod_dist
 			far.visibility_range_begin_margin = Constants.LOD_FADE
 			# am fernen Ende des Rings blendet die grobe Version aus, statt beim Umsetzen aufzupoppen
 			far.visibility_range_end = Constants.RING_FADE_END

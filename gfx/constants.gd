@@ -172,6 +172,7 @@ const C_METAL := Color(0, 0, 0, 0)
 ## Entfernung (m), ab der Kiefern durch ihre grobe Fernversion ersetzt werden, und Sichtgrenze fürs Kleinzeug
 ## (Farne, Blumen, Pilze, Büsche): dahinter ist es auf dem Bild nur ein paar Pixel groß.
 const PINE_LOD_DIST := 70.0
+const LEAF_LOD_DIST := 95.0   # Laubbäume (Wechsel fiel stärker auf)
 
 
 const SNOW_PINE_VARIANTS := 6   # Zahl der verschneiten Fichten (Nah-, LOD- und Fernversion)

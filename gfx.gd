@@ -752,6 +752,7 @@ static func _alpine_item(rng: RandomNumberGenerator, force: String) -> Node3D:
 
 
 const PINE_LOD_DIST = Constants.PINE_LOD_DIST
+const LEAF_LOD_DIST = Constants.LEAF_LOD_DIST
 
 
 const SNOW_PINE_VARIANTS = Constants.SNOW_PINE_VARIANTS
