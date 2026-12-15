@@ -614,12 +614,14 @@ static func model_for(kind: int, style: int, player_body: bool, hunter: bool) ->
 	if player_body:
 		return "g3d/muscle-car"
 	if hunter:
-		return "Cop"
+		return "g3d/police-car"
 	match kind:
 		0:
-			return "Taxi" if style == 1 else "g3d/compact-car"
+			return "g3d/taxi" if style == 1 else "g3d/compact-car"
 		1:
 			return "g3d/coupe"
+		2:
+			return "g3d/delivery-van"
 		3:
 			return "g3d/station-wagon"
 		4:
@@ -826,6 +828,7 @@ static func _split_by_side(src: ArrayMesh) -> Array:
 ## eigenen Maske (models/cars/g3d/<name>_mask.png: R = Lack, G = Helligkeit), damit jede Spielfarbe möglich ist.
 const G3D_DIR := "res://models/cars/g3d/%s.glb"
 const G3D_MASK := "res://models/cars/g3d/%s_mask.png"
+const G3D_KEEP_COLORS := ["taxi", "police-car"]
 
 static func _collect_meshes(n: Node, xf: Transform3D, out: Array) -> void:
 	for c in n.get_children():
@@ -861,6 +864,10 @@ static func _build_g3d_car(model: String, player_body: bool) -> Node3D:
 			if sm != null and sm.resource_name.ends_with("_body_pbr"):
 				body_src = sm as StandardMaterial3D
 	var paint := Materials.g3d_paint(name, Color(0.5, 0.5, 0.5), body_src, load(G3D_MASK % name))
+	if name in G3D_KEEP_COLORS:   # Taxi und Polizei behalten ihre Lackierung
+		paint.set_shader_parameter("recolor", 0.0)
+		(paint.get_meta("ghost") as ShaderMaterial).set_shader_parameter("recolor", 0.0)
+		car.set_meta("keep_paint", true)
 	car.set_meta("paint", paint)
 	car.set_meta("g3d", name)
 	car.set_meta("player_body", player_body)
@@ -877,12 +884,19 @@ static func _build_g3d_car(model: String, player_body: bool) -> Node3D:
 		var pm: Mesh = (p[0] as MeshInstance3D).mesh
 		for si in pm.get_surface_count():
 			var sm := pm.surface_get_material(si)
-			if sm != null and (sm.resource_name.contains("_rim_x") or sm.resource_name.contains("_hubcap_x")):
+			if sm == null:
+				continue
+			if sm.resource_name.contains("_rim") or sm.resource_name.contains("_hubcap"):
 				mats[sm.resource_name] = rim
+			elif sm.resource_name.contains("_paint_"):   # einfarbige Lackteile (z. B. Schiebetür): normaler Lack
+				if not car.has_meta("paint_flat"):
+					car.set_meta("paint_flat", Materials._paint_mat(Color(0.51, 0.5, 0.5)))
+				mats[sm.resource_name] = car.get_meta("paint_flat")
 	var lamp_img: Image = (load(G3D_MASK % name) as Texture2D).get_image()
 	if lamp_img.is_compressed():
 		lamp_img.decompress()
 	var wheels: Array = []
+	var plates: Array = []
 	for p in parts:
 		var mi: MeshInstance3D = p[0]
 		var xf: Transform3D = m * (p[1] as Transform3D)
@@ -897,9 +911,17 @@ static func _build_g3d_car(model: String, player_body: bool) -> Node3D:
 			wheels.append(pivot)
 		else:
 			var body := MeshInstance3D.new()
-			body.mesh = _split_g3d_lamps(_bake_mesh(mi.mesh, xf, mats), paint, lamp_img, tail_mat)
+			body.mesh = _split_g3d_lamps(_bake_mesh(mi.mesh, xf, mats), paint, lamp_img, tail_mat, plates)
 			car.add_child(body)
 	src.free()
+	# Kennzeichen: die weißen Schildflächen der Modelle bekommen ein lesbares Schild
+	var variant := name.length() % 4
+	for pl in plates:
+		var face := _plate_face(pl[1], variant, pl[0])
+		if pl[2] < 0.0:
+			face.rotation.y = PI
+		face.name = "Plate"
+		car.add_child(face)
 	car.set_meta("wheels", wheels)
 	car.scale = Vector3.ONE * Constants.CAR_SCALE
 	return car
@@ -907,8 +929,9 @@ static func _build_g3d_car(model: String, player_body: bool) -> Node3D:
 
 ## Rückleuchten der grab3d-Modelle (in der Maske blau markiert, hinten, nach hinten gerichtet) als eigene Fläche
 ## mit dem Bremslicht-Material, damit sie beim Bremsen und nachts leuchten.
-static func _split_g3d_lamps(mesh: ArrayMesh, paint: Material, mask: Image, tail: Material) -> ArrayMesh:
+static func _split_g3d_lamps(mesh: ArrayMesh, paint: Material, mask: Image, tail: Material, plates: Array = []) -> ArrayMesh:
 	var out := ArrayMesh.new()
+	var plate_tris := [[], []]   # hinten, vorn: Dreiecke (je drei Punkte) der weißen Schildflächen
 	var lamp_parts: Array = []
 	var head_parts: Array = []
 	var head_mat := Materials.shared("model_head", Color("f2f4f0"), 0.1, 0.25, 1.1)
@@ -938,6 +961,8 @@ static func _split_g3d_lamps(mesh: ArrayMesh, paint: Material, mask: Image, tail
 				var nz := (c - a).cross(b - a).normalized().z
 				var cu := (uv[idx[t]] + uv[idx[t + 1]] + uv[idx[t + 2]]) / 3.0
 				var px := mask.get_pixel(clampi(int(cu.x * w), 0, w - 1), clampi(int(cu.y * h), 0, h - 1))
+				if absf(nz) > 0.5 and px.b > 0.15 and px.b < 0.35 and signf(nz) == signf(zc):   # weiße Fläche am Ende
+					(plate_tris[0 if zc > 0.0 else 1] as Array).append([a, b, c])
 				if zc > 0.0 and nz > 0.3 and px.b > 0.75:   # hinten, nach hinten gerichtet, rot markiert
 					target = 1
 				elif zc > 0.0 and px.b > 0.75:
@@ -993,7 +1018,54 @@ static func _split_g3d_lamps(mesh: ArrayMesh, paint: Material, mask: Image, tail
 	for a3 in head_parts:
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a3)
 		out.surface_set_material(out.get_surface_count() - 1, head_mat)
+	for e in 2:
+		var bx := _plate_cluster(plate_tris[e])
+		if bx.size != Vector3.ZERO:
+			var z := bx.end.z + 0.006 if e == 0 else bx.position.z - 0.006
+			plates.append([Vector3(bx.get_center().x, bx.get_center().y, z), Vector2(bx.size.x * 0.96, bx.size.y * 0.92), 1.0 if e == 0 else -1.0])
 	return out
+
+
+## Zusammenhängende weiße Flächen finden (gemeinsame Punkte) und die nehmen, die wie ein Kennzeichen aussieht:
+## mittig, flach und in Schildgröße. Weiße Stoßstangen (Taxi, Polizei) fallen so heraus.
+static func _plate_cluster(tris: Array) -> AABB:
+	var n := tris.size()
+	if n == 0:
+		return AABB()
+	var parent := PackedInt32Array()
+	parent.resize(n)
+	for i in n:
+		parent[i] = i
+	var owner_of := {}
+	for i in n:
+		for q in tris[i]:
+			var k := Vector3i(roundi(q.x * 2000.0), roundi(q.y * 2000.0), roundi(q.z * 2000.0))
+			if owner_of.has(k):
+				var ra: int = owner_of[k]
+				while parent[ra] != ra:
+					ra = parent[ra]
+				var rb := i
+				while parent[rb] != rb:
+					rb = parent[rb]
+				parent[rb] = ra
+			else:
+				owner_of[k] = i
+	var boxes := {}
+	for i in n:
+		var r := i
+		while parent[r] != r:
+			r = parent[r]
+		for q in tris[i]:
+			boxes[r] = AABB(q, Vector3.ZERO) if not boxes.has(r) else (boxes[r] as AABB).expand(q)
+	var best := AABB()
+	var best_area := 0.0
+	for r in boxes:
+		var bx: AABB = boxes[r]
+		if bx.size.x > 0.15 and bx.size.x < 0.75 and bx.size.y > 0.04 and bx.size.y < 0.26 and absf(bx.get_center().x) < 0.25:
+			if bx.size.x * bx.size.y > best_area:
+				best_area = bx.size.x * bx.size.y
+				best = bx
+	return best
 
 
 ## Ein Modellauto zusammensetzen: Karosserie (umgerechnet), drei Radknoten (die Hinterräder sind ein Teil).
@@ -1108,7 +1180,12 @@ static func _instantiate_car(kind: int, color: Color, style: int, player_body: b
 		_cache[key] = Geometry._pack_template(template)
 	var car := (_cache[key] as PackedScene).instantiate() as Node3D
 	var placeholder: Material = car.get_meta("paint")
-	var paint := Materials.g3d_paint(car.get_meta("g3d"), color, null, null, placeholder) if car.has_meta("g3d") else Materials._paint_mat(color)
+	var paint: Material = Materials._paint_mat(color)
+	if car.has_meta("keep_paint"):
+		paint = placeholder
+	elif car.has_meta("g3d"):
+		paint = Materials.g3d_paint(car.get_meta("g3d"), color, null, null, placeholder)
+	var flat: Material = car.get_meta("paint_flat") if car.has_meta("paint_flat") else null
 	var template_tail: Material = car.get_meta("tail_mat")
 	var tail: StandardMaterial3D = template_tail.duplicate()
 	car.set_meta("tail_mat", tail)
@@ -1121,6 +1198,8 @@ static func _instantiate_car(kind: int, color: Color, style: int, player_body: b
 			for k in mi.mesh.get_surface_count():
 				if mi.mesh.surface_get_material(k) == placeholder:
 					mi.set_surface_override_material(k, paint)
+				elif flat != null and mi.mesh.surface_get_material(k) == flat:
+					mi.set_surface_override_material(k, Materials._paint_mat(color))
 				elif mi.mesh.surface_get_material(k) == template_tail:
 					mi.set_surface_override_material(k, tail)
 	car.set_meta("wheels", wheels)

@@ -114,7 +114,7 @@ func test_hunter_kit_is_distinct_and_preserves_a_compact_collision_silhouette() 
 	Vehicles.decorate_hunter(car)
 	var bounds := Geometry.local_bounds(car)
 	assert_true(car.get_meta("hunter"))
-	assert_eq(car.get_meta("model"), "Cop", "deutlich vom normalen Verkehr zu unterscheiden")
+	assert_eq(car.get_meta("model"), "g3d/police-car", "deutlich vom normalen Verkehr zu unterscheiden")
 	assert_lt(bounds.size.x, original.size.x + 0.3)
 	assert_lt(bounds.size.z, original.size.z + 0.3)
 

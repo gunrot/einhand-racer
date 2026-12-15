@@ -106,7 +106,7 @@ func test_car_keeps_its_extent_and_paint() -> void:
 			box = mi.get_aabb() if first else box.merge(mi.get_aabb())
 			first = false
 	assert_gt(box.size.z, 3.4, "Autolänge bleibt")
-	assert_gt(box.size.x, 1.4, "Autobreite bleibt")
+	assert_gt(box.size.x, 1.25, "Autobreite bleibt (Modellautos sind etwas schmaler)")
 	car.free()
 
 

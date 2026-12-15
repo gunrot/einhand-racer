@@ -473,9 +473,10 @@ static func g3d_paint(model: String, color: Color, body_src: StandardMaterial3D,
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D mask_tex : filter_linear_mipmap, repeat_disable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_disable;
-uniform sampler2D orm_tex : filter_linear_mipmap, repeat_disable;""")
+uniform sampler2D orm_tex : filter_linear_mipmap, repeat_disable;
+uniform float recolor = 1.0;""")
 		code = code.replace("	vec3 paint = base_color * vc;", """	vec3 mk = texture(mask_tex, UV).rgb;
-	float pm = mk.r;
+	float pm = mk.r * recolor;
 	vec4 orm = texture(orm_tex, UV);
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
 	vec3 paint = mix(texture(albedo_tex, UV).rgb * 0.82, base_color * min(mk.g * 2.0, 1.0) * 0.92, pm);""")
