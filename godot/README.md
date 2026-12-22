@@ -1,29 +1,33 @@
 # Einhand-Racer (Godot 4)
 
-Dasselbe Spiel wie `web3d/`, umgesetzt mit Godot 4.7: gleiche Autos, Strecken, Texturen, Musik und Fahrregeln.
-Öffnen: in Godot *Import* wählen, `godot/project.godot` angeben, F5. Es werden keine Addons gebraucht.
+A port of `web3d/` to Godot 4.7 with the same cars, tracks, textures, music and driving rules. The game texts are
+in German. Traffic lights, cockpit, overview camera, settings and selectable weather exist only in `web3d/` so far.
 
-Steuerung: ← → lenken, ↑ Turbo, ↓ bremsen (mit Lenken: Drift), in der Luft ↑ ↓ Salto. Esc Pause, M Musik, F11 Vollbild.
-Maus oder Finger: gedrückt halten und ziehen. Gas gibt das Auto selbst.
+To open it, choose *Import* in Godot, select `godot/project.godot` and press F5. No add-ons needed.
 
-| Datei | Inhalt |
+Controls: ← → steer, ↑ turbo, ↓ brake (with steering: drift), ↑ ↓ flip in the air. Esc pause, M music, F11 full screen.
+Mouse or finger: hold and drag. The car accelerates on its own.
+
+| File | Contents |
 |---|---|
-| `main.gd` | Start, Eingabe, Bildschirme, Qualitätsregelung |
-| `game.gd` | Fahren, Verkehr, Gegner, Rampen, Salti, Leben, Zeittore, Kamera |
-| `track.gd` | Streckendaten laden, Punkt und Höhe an jeder Stelle |
-| `world.gd` | Strecke aufbauen: Netze, Materialien, Himmel, Sonne, Wasser, Wetter |
-| `car.gd` | Autos aus Netz, Lack-Shader und Rädern |
-| `fx.gd`, `blur.gd` | Rauch, Funken, Reifenspuren, Bewegungsunschärfe |
-| `hud.gd`, `sound.gd` | Menü, Anzeige, Ton |
-| `shaders/` | Gelände, Straße, Laub, Lack, Himmel, Wasser, Fassaden |
-| `data/` | Strecken und Autos, aus der three.js-Fassung exportiert (`tools/datenexport/`) |
+| `main.gd` | Start-up, input, screens, quality control |
+| `game.gd` | Driving, traffic, rivals, ramps, flips, lives, time gates, camera |
+| `track.gd` | Loads track data, position and height at any point |
+| `world.gd` | Builds the track: meshes, materials, sky, sun, water, weather |
+| `car.gd` | Cars from mesh, paint shader and wheels |
+| `fx.gd`, `blur.gd` | Smoke, sparks, skid marks, motion blur |
+| `hud.gd`, `sound.gd` | Menu, display, sound |
+| `shaders/` | Terrain, road, foliage, paint, sky, water, facades |
+| `data/` | Tracks and cars, exported from the three.js version (`tools/datenexport/`) |
 
-## Strecken ändern
-Verlauf, Licht, Bewuchs und Bebauung stehen in `web3d/js/themes.js`. Danach neu exportieren:
+## Changing tracks
+
+Layout, light, plants and buildings are defined in `web3d/js/themes.js`. Export again afterwards:
 
     pip install playwright zstandard && playwright install chromium
     python godot/tools/datenexport/export.py
 
-## Testen
-`godot --headless --path godot -- sim costa,wald race,jagd` lässt den Autopiloten fahren und gibt Kennzahlen aus.
-`godot --path godot -- shot costa race 0.12 1.5` speichert Bilder nach `/tmp` (Linux).
+## Testing
+
+`godot --headless --path godot -- sim costa,wald race,jagd` lets the autopilot drive and prints statistics.
+`godot --path godot -- shot costa race 0.12 1.5` saves pictures to `/tmp` (Linux).

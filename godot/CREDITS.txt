@@ -1,3 +1,4 @@
-Musik (CC0): umplix – Super Wreck Roadway; RagnarRandom – Rock City Ransom, Hammer of the Berserker
-Texturen (CC0): Poly Haven, ambientCG
-Schrift: Barlow Condensed, SIL Open Font License (font/OFL.txt)
+Music (CC0): Umplix, "Super Wreck Roadway"; Ragnar Random, "Rock City Ransom" and "Hammer of the Berserker"
+Textures (CC0): Poly Haven, ambientCG
+Font: Barlow Condensed, SIL Open Font License (font/OFL.txt)
+Links and details: ../web3d/CREDITS.txt

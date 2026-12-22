@@ -1,7 +1,7 @@
 {
   "name": "Einhand-Racer",
   "short_name": "Einhand-Racer",
-  "description": "3D-Arcade-Rennspiel, spielbar mit einer Hand",
+  "description": "3D arcade racer you can play with one hand. 3D-Arcade-Rennspiel, spielbar mit einer Hand",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

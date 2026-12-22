@@ -2,7 +2,7 @@
 // Lokale Achsen wie beim Auto: +z vorn, +y oben, +x links. Der Fahrer sitzt links.
 import { THREE, merge, M, clamp, damp, lerp } from './util.js';
 import { W } from './light.js';
-import { TH } from './themes.js';
+import { TH } from './themes.js'; import { tr } from './i18n.js';
 
 const EX = .36, V = (x, y, z) => new THREE.Vector3(x, y, z);
 // Innen fällt kein direktes Sonnenlicht ein, nur ein Rest als Aufhellung; dafür mehr Umgebungslicht
@@ -73,7 +73,7 @@ export class Cockpit {
     const a = at(this.rpm), c = Math.cos(a), s = Math.sin(a); x.strokeStyle = '#ff5a36'; x.lineWidth = 9; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx + c * 92, cy + s * 92); x.lineTo(cx + c * 154, cy + s * 154); x.stroke();
     x.fillStyle = '#fbf6ea'; x.font = F(108); x.fillText(kmh, cx - 4, cy + 2); x.fillStyle = '#a9a69d'; x.font = F(28, 500); x.fillText('km/h', cx, cy + 66); x.fillStyle = '#e9b872'; x.font = F(48); x.fillText(gear, cx, cy + 118);
     // links Turbo, rechts Zustand: senkrechte Balken
-    const col = (X, v, name, on, fill) => { for (let i = 0; i < 12; i++) { x.fillStyle = i / 12 < v - .01 ? fill : '#24262a'; const w = 78 - i * 1.5; x.fillRect(X - w / 2, 300 - i * 18, w, 12); } x.fillStyle = on; x.font = F(29, 600); x.fillText(name, X, 338); };
+    const col = (X, v, name, on, fill) => { for (let i = 0; i < 12; i++) { x.fillStyle = i / 12 < v - .01 ? fill : '#24262a'; const w = 78 - i * 1.5; x.fillRect(X - w / 2, 300 - i * 18, w, 12); } x.fillStyle = on; x.font = F(29, 600); x.fillText(tr(name), X, 338, 150); };
     col(92, p.boost, 'TURBO', p.boosting ? '#fff1cf' : '#a9a69d', p.boosting ? '#fff1cf' : '#e9b872'); const z = 1 - p.dmg; col(676, z, 'ZUSTAND', z < .4 ? '#ff7a62' : '#a9a69d', z < .4 ? '#ff5a36' : '#cfd3d8');
     this.tex.needsUpdate = true; this.scr.material.color.setScalar(lit);
   }

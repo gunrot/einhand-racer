@@ -1,40 +1,50 @@
-# Einhand-Racer (Web-Fassung)
+# Einhand-Racer (web version)
 
-Neuaufbau des Spiels mit three.js, läuft im Browser auf PC und Handy. Das Godot-Projekt im
-übergeordneten Ordner bleibt davon unberührt (`.gdignore` hält Godot aus diesem Ordner heraus).
+The game, built with three.js. No build step, no dependencies to install.
+`.gdignore` keeps Godot out of this folder.
 
-Starten (Module laden nicht direkt per Doppelklick, daher ein kleiner Server):
+Start (modules do not load by double-click, hence the small server):
 
     cd web3d
     python -m http.server 8000
 
-Dann http://localhost:8000 öffnen.
+Then open http://localhost:8000.
 
-| Datei | Inhalt |
+| File | Contents |
 |---|---|
-| `js/themes.js` | Alle Strecken: Verlauf, Licht, Farben, Bewuchs, Bebauung (neue Strecke = neuer Eintrag), dazu Tageszeit, Wetter und Winter |
-| `js/track.js` | Streckenverlauf, Geländehöhe, Rampen, Zeittore und Ampelkreuzungen |
-| `js/light.js` | Himmel, Dunst, gebackene Schatten |
-| `js/world.js` | Gelände, Straße, Wasser, Bewuchs, Bauwerke |
-| `js/car.js` | Karosserien, Lack, Räder |
-| `js/cockpit.js` | Cockpit: Innenraum, Instrumente, Rückspiegel |
-| `js/game.js` | Fahren, Verkehr, Gegner, Rampen, Leben, Ampeln mit Querverkehr, Kamera |
-| `js/post.js` | Leuchten, Bewegungsunschärfe, Farbstimmung |
-| `js/fx.js`, `js/audio.js` | Effekte und Ton |
-| `js/main.js`, `index.html` | Menü, Einstellungen, Anzeige, Bedienung |
-| `js/diag.js` | Diagnoseanzeige (F3): Bildrate, Ruckler |
+| `js/themes.js` | All tracks: layout, light, colours, plants, buildings (new track = new entry), plus time of day, weather and winter |
+| `js/track.js` | Road layout, terrain height, ramps, time gates and crossings |
+| `js/light.js` | Sky, haze, baked shadows |
+| `js/world.js` | Terrain, road, water, plants, structures |
+| `js/car.js` | Car bodies, paint, wheels |
+| `js/cockpit.js` | Cockpit: interior, instruments, rear-view mirror |
+| `js/game.js` | Driving, traffic, rivals, ramps, lives, traffic lights, cameras |
+| `js/post.js` | Glow, motion blur, colour grading |
+| `js/fx.js`, `js/audio.js` | Effects and sound |
+| `js/main.js`, `index.html` | Menu, settings, display, controls |
+| `js/i18n.js` | English texts |
+| `js/diag.js` | Diagnostics overlay (F3): frame rate, stutters |
 
-## Als App installieren
+Code comments are in German.
 
-`.github/workflows/pages.yml` stellt diesen Ordner nach jedem Push auf GitHub Pages bereit
-(einmalig unter Settings > Pages als Source "GitHub Actions" wählen). Danach die Adresse öffnen:
+## Languages
 
-- iPhone: Safari, Teilen, Zum Home-Bildschirm
-- Android und PC: Chrome oder Edge, App installieren
+The German texts in the code are the keys, `js/i18n.js` holds the English versions. For a new text, write
+`tr('…')` in the code and add a line to `js/i18n.js`. The game follows the browser language; players can
+change it in the settings.
 
-`bereitstellen.sh` stellt die Seite zusammen und trägt alle Dateien in `sw.js` ein. Dadurch läuft das
-Spiel nach dem ersten Laden auch ohne Internet, neue Fassungen gelten ab dem übernächsten Start.
+## Install as an app
 
-## Quellen und Lizenzen
+GitHub Pages can host this folder. The workflow `.github/workflows/pages.yml` publishes it after every push
+to `main` (once: Settings > Pages > Source "GitHub Actions"). Then open the address:
 
-Musik und Texturen sind CC0, three.js steht unter MIT, die Schrift unter SIL OFL. Einzelheiten in `CREDITS.txt`.
+- iPhone: Safari, Share, Add to Home Screen
+- Android and PC: Chrome or Edge, Install app
+
+`bereitstellen.sh <folder> <version>` assembles the site and lists all files in `sw.js`, so the game also runs
+offline after the first visit. A new version downloads on the next start and is active on the one after that.
+
+## Sources and licenses
+
+The code is under the [MIT License](../LICENSE). Music and textures are CC0, three.js is MIT, the font is
+SIL OFL. Details in `CREDITS.txt`.
