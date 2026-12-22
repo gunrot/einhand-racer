@@ -12,7 +12,8 @@ Dann http://localhost:8000 öffnen.
 
 | Datei | Inhalt |
 |---|---|
-| `js/track.js` | Streckenverlauf und Geländehöhe |
+| `js/themes.js` | Alle Strecken: Verlauf, Licht, Farben, Bewuchs, Bebauung (neue Strecke = neuer Eintrag) |
+| `js/track.js` | Streckenverlauf, Geländehöhe, Rampen und Zeittore |
 | `js/light.js` | Himmel, Dunst, gebackene Schatten |
 | `js/world.js` | Gelände, Straße, Wasser, Bewuchs, Bauwerke |
 | `js/car.js` | Karosserien, Lack, Räder |
