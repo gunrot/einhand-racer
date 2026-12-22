@@ -829,6 +829,9 @@ static func _split_by_side(src: ArrayMesh) -> Array:
 const G3D_DIR := "res://models/cars/g3d/%s.glb"
 const G3D_MASK := "res://models/cars/g3d/%s_mask.png"
 const G3D_KEEP_COLORS := ["taxi", "police-car"]
+## Bauteile, die aus einem Modell entfernt werden (Bereich in Modellkoordinaten, Front bei +z):
+## beim Muscle Car die Hutze auf der Motorhaube.
+const G3D_REMOVE := {"muscle-car": [AABB(Vector3(-0.3, 0.86, 0.85), Vector3(0.6, 0.2, 0.75))]}
 
 static func _collect_meshes(n: Node, xf: Transform3D, out: Array) -> void:
 	for c in n.get_children():
@@ -911,7 +914,13 @@ static func _build_g3d_car(model: String, player_body: bool) -> Node3D:
 			wheels.append(pivot)
 		else:
 			var body := MeshInstance3D.new()
-			body.mesh = _with_lods(_split_g3d_lamps(_bake_mesh(mi.mesh, xf, mats), paint, lamp_img, tail_mat, plates))
+			var src_mesh: Mesh = mi.mesh
+			if G3D_REMOVE.has(name):
+				src_mesh = _remove_components(src_mesh, G3D_REMOVE[name])
+			var baked := _bake_mesh(src_mesh, xf, mats)
+			if name == "police-car" and body_src != null and body_src.albedo_texture != null:
+				baked = _split_sirens(baked, paint, body_src.albedo_texture, car)
+			body.mesh = _with_lods(_split_g3d_lamps(baked, paint, lamp_img, tail_mat, plates))
 			car.add_child(body)
 	src.free()
 	# Kennzeichen: die weißen Schildflächen der Modelle bekommen ein lesbares Schild
@@ -925,6 +934,124 @@ static func _build_g3d_car(model: String, player_body: bool) -> Node3D:
 	car.set_meta("wheels", wheels)
 	car.scale = Vector3.ONE * Constants.CAR_SCALE
 	return car
+
+
+## Zusammenhängende Bauteile entfernen, deren Mitte in einem der Bereiche liegt und die breiter als 0,3 sind
+## (schmale Zierstreifen bleiben).
+static func _remove_components(mesh: Mesh, regions: Array) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for si in mesh.get_surface_count():
+		var arr: Array = mesh.surface_get_arrays(si)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+		var n := idx.size() / 3
+		var parent := PackedInt32Array()
+		parent.resize(n)
+		for i in n:
+			parent[i] = i
+		var owner_of := {}
+		for t in n:
+			for k in 3:
+				var q := v[idx[t * 3 + k]]
+				var key := Vector3i(roundi(q.x * 1000.0), roundi(q.y * 1000.0), roundi(q.z * 1000.0))
+				if owner_of.has(key):
+					var ra: int = owner_of[key]
+					while parent[ra] != ra:
+						ra = parent[ra]
+					var rb := t
+					while parent[rb] != rb:
+						rb = parent[rb]
+					parent[rb] = ra
+				else:
+					owner_of[key] = t
+		var roots := PackedInt32Array()
+		roots.resize(n)
+		var boxes := {}
+		for t in n:
+			var r := t
+			while parent[r] != r:
+				r = parent[r]
+			roots[t] = r
+			for k in 3:
+				var q := v[idx[t * 3 + k]]
+				boxes[r] = AABB(q, Vector3.ZERO) if not boxes.has(r) else (boxes[r] as AABB).expand(q)
+		var drop := {}
+		for r in boxes:
+			var b: AABB = boxes[r]
+			for reg in regions:
+				if (reg as AABB).has_point(b.get_center()) and b.size.x > 0.3:
+					drop[r] = true
+		var keep := PackedInt32Array()
+		for t in n:
+			if not drop.has(roots[t]):
+				keep.append_array([idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]])
+		var a := arr.duplicate()
+		a[Mesh.ARRAY_INDEX] = keep
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		out.surface_set_material(si, mesh.surface_get_material(si))
+	return out
+
+
+## Blaulichtbalken des Polizeiautos: die roten und blauen Flächen ganz oben auf dem Dach als eigene, leuchtende
+## Flächen herauslösen (car-Meta "siren_mats" = [rot, blau]), damit der Jäger sie blinken lassen kann.
+static func _split_sirens(mesh: ArrayMesh, paint: Material, albedo: Texture2D, car: Node3D) -> ArrayMesh:
+	var img := albedo.get_image()
+	if img == null:
+		return mesh
+	if img.is_compressed():
+		img.decompress()
+	var w := img.get_width()
+	var h := img.get_height()
+	var top := mesh.get_aabb().end.y
+	var red := Materials.mat(Color(0.75, 0.08, 0.06), 0.0, 0.3, 0.6)
+	var blue := Materials.mat(Color(0.10, 0.22, 0.80), 0.0, 0.3, 0.6)
+	red.set_meta("on", Color(1.0, 0.12, 0.08))
+	red.set_meta("off", Color(0.30, 0.04, 0.03))
+	blue.set_meta("on", Color(0.20, 0.45, 1.0))
+	blue.set_meta("off", Color(0.04, 0.07, 0.25))
+	var out := ArrayMesh.new()
+	var extra: Array = []
+	for si in mesh.get_surface_count():
+		var arr: Array = mesh.surface_get_arrays(si)
+		var mat := mesh.surface_get_material(si)
+		if mat != paint:
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			out.surface_set_material(out.get_surface_count() - 1, mat)
+			continue
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+		var keep := PackedInt32Array()
+		var r_idx := PackedInt32Array()
+		var b_idx := PackedInt32Array()
+		for t in range(0, idx.size(), 3):
+			var tri := PackedInt32Array([idx[t], idx[t + 1], idx[t + 2]])
+			var cy := (v[idx[t]].y + v[idx[t + 1]].y + v[idx[t + 2]].y) / 3.0
+			if cy > top - 0.25:
+				var cu := (uv[idx[t]] + uv[idx[t + 1]] + uv[idx[t + 2]]) / 3.0
+				var c := img.get_pixel(clampi(int(cu.x * w), 0, w - 1), clampi(int(cu.y * h), 0, h - 1))
+				if c.r > c.g + 0.2 and c.r > c.b + 0.2:
+					r_idx.append_array(tri)
+					continue
+				if c.b > c.r + 0.2 and c.b > c.g + 0.05:
+					b_idx.append_array(tri)
+					continue
+			keep.append_array(tri)
+		var a1 := arr.duplicate()
+		a1[Mesh.ARRAY_INDEX] = keep
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a1)
+		out.surface_set_material(out.get_surface_count() - 1, mat)
+		for pair in [[r_idx, red], [b_idx, blue]]:
+			if not (pair[0] as PackedInt32Array).is_empty():
+				var a2 := arr.duplicate()
+				a2[Mesh.ARRAY_INDEX] = pair[0]
+				extra.append([a2, pair[1]])
+	for e in extra:
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, e[0])
+		out.surface_set_material(out.get_surface_count() - 1, e[1])
+	if not extra.is_empty():
+		car.set_meta("siren_mats", [red, blue])
+	return out
 
 
 ## Vereinfachte Detailstufen (LOD) erzeugen: Godot zeigt entfernte Autos automatisch mit weniger Dreiecken

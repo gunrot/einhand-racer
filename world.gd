@@ -1353,9 +1353,11 @@ func _build_coast_scenery() -> void:
 			for k2 in rng.randi_range(5, 8):
 				_add_item(Gfx.scenery_item(rng, "cypress"), "cypress", cx, z - float(k2) * 4.0, "kueste")
 			used = 32.0
-		elif roll < 0.64:   # Olivenhain
+		elif roll < 0.64:   # Olivenhain hinter einer Trockenmauer
 			for k3 in rng.randi_range(6, 10):
 				_add_item(Gfx.scenery_item(rng, "olive"), "olive", sd * (ROAD_HALF + 8.0 + float(k3 % 3) * 6.5 + rng.randf_range(-1.0, 1.0)), z - float(k3 / 3) * 6.5, "kueste")
+			var wall := Gfx.scenery_item(rng, "drywall")
+			_add_item(wall, "drywall", sd * (ROAD_HALF + 5.2), z - float(wall.get_meta("hd")) * 0.5, "kueste")
 			used = 22.0
 		elif roll < 0.80:   # Villa mit Zypressen
 			var v := Gfx.scenery_item(rng, "villa")

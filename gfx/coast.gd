@@ -10,7 +10,7 @@ const Settings := preload("res://gfx/settings.gd")
 const Shaders := preload("res://gfx/shaders.gd")
 const Biomes := preload("res://gfx/biomes.gd")
 
-const KINDS := ["upine", "cypress", "olive", "agave", "villa", "fisher", "lighthouse", "boat", "sailboat"]
+const KINDS := ["upine", "cypress", "olive", "agave", "villa", "fisher", "lighthouse", "boat", "sailboat", "drywall"]
 const SEA_ABS := -14.0           # Meeresspiegel (absolute Streckenhöhe): tiefer als jede Küstenstrecke
 const CLIFF_OUT := 9.5           # so weit hinter dem Fahrbahnrand beginnt die Klippe (Meerseite, +x)
 const CLIFF_W := 80.0            # Breite der Klippe ...
@@ -40,6 +40,8 @@ static func item(rng: RandomNumberGenerator, kind: String) -> Node3D:
 			return boat(rng, false)
 		"sailboat":
 			return boat(rng, true)
+		"drywall":
+			return dry_wall(rng, rng.randf_range(14.0, 24.0))
 	return umbrella_pine(rng)
 
 
@@ -67,10 +69,12 @@ static func _window(lit: bool) -> StandardMaterial3D:
 static func ground_piece(seg_len: float, road_half: float) -> Node3D:
 	var n := Node3D.new()
 	var l := seg_len + 0.6
-	var tint: Color = Biomes.style(Settings.biome)["ground"]
+	var tint := Color(0.60, 0.54, 0.31)   # trockenes, gelbliches Mittelmeergras statt sattem Rasen
 	var edge := road_half + CLIFF_OUT
 	var land_w := 420.0 + edge
 	var gm := Materials.grass_mat("coast_land", tint, Vector2(land_w / 6.0, l / 6.0))
+	gm.set_shader_parameter("dry", Vector3(1.28, 1.05, 0.66))   # viel ausgedörrte, sandige Stellen
+	gm.set_shader_parameter("lush", Vector3(0.80, 0.86, 0.62))
 	n.add_child(Geometry.plane(Vector2(land_w, l), gm, Vector3(edge - land_w * 0.5, -0.34, 0)))
 	var slope := sqrt(CLIFF_W * CLIFF_W + CLIFF_DROP * CLIFF_DROP)
 	var cliff := Geometry.plane(Vector2(slope, l), cliff_mat(), Vector3(edge + CLIFF_W * 0.5, -0.34 - CLIFF_DROP * 0.5, 0))
@@ -206,71 +210,245 @@ static func agave(rng: RandomNumberGenerator) -> Node3D:
 
 
 # ---------------------------------------------------------------- Häuser
-## Weiße Villa: Kubus, flaches Walmdach aus Terrakotta, blaue Läden, Bogenfenster, Terrasse mit Pergola.
-static func villa(rng: RandomNumberGenerator) -> Node3D:
-	var n := Node3D.new()
-	var w := rng.randf_range(9.0, 12.0)
-	var d := rng.randf_range(7.0, 9.0)
-	var h := rng.randf_range(5.5, 7.0)
-	var white := _m("cvilla_w", Color("f4f0e6"), 0.9)
-	var terra := _m("cterra", Color("b8583a"), 0.8)
-	var blue := _m("cshut_%d" % (rng.randi() % 2), [Color("2f6fa8"), Color("3b8f8a")][rng.randi() % 2], 0.8)
-	var wood := _m("cpergola", Color("8a6a4a"), 0.9)
-	n.add_child(Geometry.box(Vector3(w, h + 1.5, d), white, Vector3(0, h * 0.5 - 0.75, 0)))
-	var roof := Geometry.cylinder(0.0, maxf(w, d) * 0.72, 2.2, terra, Vector3(0, h + 1.1, 0), 4)
+## Box an einer Fassade: `yaw` dreht die Fassade (0 = Vorderseite +z), `local` ist die Lage auf ihr
+## (x quer, y Höhe, z nach außen ab Fassadenebene `face`).
+static func _fbox(n: Node3D, size: Vector3, m: Material, face: float, yaw: float, local: Vector3) -> void:
+	var b := Geometry.box(size, m, Basis(Vector3.UP, yaw) * Vector3(local.x, local.y, face + local.z))
+	b.rotation.y = yaw
+	n.add_child(b)
+
+
+## Fenster mit Steinrahmen, Sims, Glas und Klappläden; `arch` setzt einen Bogenstein oben drauf.
+static func _cwindow(n: Node3D, face: float, yaw: float, x: float, y: float, w: float, h: float, lit: bool,
+		frame: Material, shutter: Material, arch: bool = false) -> void:
+	_fbox(n, Vector3(w + 0.3, h + 0.3, 0.08), frame, face, yaw, Vector3(x, y, 0.02))
+	_fbox(n, Vector3(w, h, 0.1), _window(lit), face, yaw, Vector3(x, y, 0.04))
+	_fbox(n, Vector3(w + 0.5, 0.12, 0.3), frame, face, yaw, Vector3(x, y - h * 0.5 - 0.16, 0.12))   # Sims
+	if arch:
+		_fbox(n, Vector3(w + 0.3, 0.35, 0.14), frame, face, yaw, Vector3(x, y + h * 0.5 + 0.22, 0.05))
+	for sx in [-1.0, 1.0]:   # Läden, leicht schräg aufgeklappt
+		_fbox(n, Vector3(w * 0.5, h, 0.06), shutter, face, yaw, Vector3(x + sx * (w * 0.75 + 0.12), y, 0.1))
+		for k in 3:   # Lamellen-Andeutung
+			_fbox(n, Vector3(w * 0.42, 0.04, 0.05), frame if k == 1 else shutter, face, yaw, Vector3(x + sx * (w * 0.75 + 0.12), y - h * 0.3 + h * 0.3 * float(k), 0.14))
+
+
+## Balkon: Platte, schmiedeeisernes Geländer und Fenstertür dahinter.
+static func _balcony(n: Node3D, face: float, yaw: float, x: float, y: float, w: float, lit: bool, slab: Material, iron: Material,
+		frame: Material) -> void:
+	_fbox(n, Vector3(w + 0.4, 2.2, 0.08), frame, face, yaw, Vector3(x, y + 1.15, 0.02))
+	_fbox(n, Vector3(w * 0.7, 2.0, 0.1), _window(lit), face, yaw, Vector3(x, y + 1.1, 0.05))
+	_fbox(n, Vector3(w + 0.6, 0.16, 1.1), slab, face, yaw, Vector3(x, y - 0.05, 0.55))
+	_fbox(n, Vector3(w + 0.6, 0.06, 0.06), iron, face, yaw, Vector3(x, y + 1.0, 1.07))
+	var bars := int((w + 0.6) / 0.16)
+	for k in bars + 1:
+		_fbox(n, Vector3(0.03, 0.95, 0.03), iron, face, yaw, Vector3(x - (w + 0.6) * 0.5 + float(k) * (w + 0.6) / float(bars), y + 0.5, 1.07))
+	for sx in [-1.0, 1.0]:
+		_fbox(n, Vector3(0.06, 0.95, 1.0), iron, face, yaw, Vector3(x + sx * (w * 0.5 + 0.3), y + 0.5, 0.57))
+
+
+## Walmdach mit Traufbrett: flach geneigt (mediterran), Ziegel in Terrakotta.
+static func _hip_roof(n: Node3D, w: float, d: float, h: float, rise: float, terra: Material, fascia: Material, pos: Vector3 = Vector3.ZERO) -> void:
+	n.add_child(Geometry.box(Vector3(w + 1.1, 0.22, d + 1.1), fascia, pos + Vector3(0, h + 0.11, 0)))
+	var roof := Geometry.cylinder(0.0, maxf(w, d) * 0.78, rise, terra, pos + Vector3(0, h + 0.22 + rise * 0.5, 0), 4)
 	roof.rotation_degrees = Vector3(0, 45, 0)
-	roof.scale = Vector3(w / maxf(w, d), 1.0, d / maxf(w, d))
+	roof.scale = Vector3((w + 0.9) / maxf(w, d), 1.0, (d + 0.9) / maxf(w, d))
 	n.add_child(roof)
-	var fz := d * 0.5 + 0.03
-	var lit := Settings.night and rng.randf() < 0.7
-	for row in 2:
-		for c in 3:
-			var wx := -w * 0.32 + w * 0.32 * float(c)
-			var wy := 1.6 + row * 2.8
-			n.add_child(Geometry.box(Vector3(1.0, 1.4, 0.1), _window(lit and rng.randf() < 0.6), Vector3(wx, wy, fz)))
-			for sx in [-1.0, 1.0]:
-				n.add_child(Geometry.box(Vector3(0.45, 1.45, 0.08), blue, Vector3(wx + sx * 0.75, wy, fz + 0.04)))
-	# Terrasse mit Pergola vor dem Haus
-	n.add_child(Geometry.box(Vector3(w * 0.8, 0.3, 3.0), white, Vector3(0, 0.0, fz + 1.5)))
-	for px in [-w * 0.38, 0.0, w * 0.38]:
-		n.add_child(Geometry.box(Vector3(0.18, 2.6, 0.18), wood, Vector3(px, 1.3, fz + 2.8)))
-	for k in 6:
-		n.add_child(Geometry.box(Vector3(w * 0.8, 0.1, 0.12), wood, Vector3(0, 2.65, fz + 0.4 + 0.45 * float(k))))
+
+
+## Bodenfläche knapp über dem Gelände (Häuser stehen auf y = 0, das Gelände liegt 0,34 tiefer).
+static func _pad(n: Node3D, size: Vector2, m: Material, center: Vector3) -> void:
+	n.add_child(Geometry.plane(size, m, Vector3(center.x, -0.30 + center.y, center.z)))
+
+
+static func _paving() -> StandardMaterial3D:
+	return _m("tstone_cpave", Color("d8ccb4"), 0.95)
+
+
+static func _gravel() -> StandardMaterial3D:
+	return Materials.ground_mat("cgravel", Color(0.74, 0.66, 0.52), Vector2(2.0, 4.0), 0.98)
+
+
+## Trockenmauer aus Bruchstein (für Felder und Haine), `length` entlang z.
+static func dry_wall(rng: RandomNumberGenerator, length: float) -> Node3D:
+	var n := Node3D.new()
+	var stone := _m("vstone_dry", Color("b9a888"), 0.95)
+	var z := -length * 0.5
+	while z < length * 0.5:
+		var seg := rng.randf_range(1.2, 2.4)
+		var hh := rng.randf_range(0.7, 1.0)
+		var b := Geometry.box(Vector3(0.7, hh, minf(seg, length * 0.5 - z)), stone, Vector3(rng.randf_range(-0.05, 0.05), hh * 0.5 - 0.3, z + seg * 0.5))
+		b.rotation.y = rng.randf_range(-0.03, 0.03)
+		n.add_child(b)
+		z += seg
 	Geometry.merge_static_children(n, true)
-	n.set_meta("hw", d * 0.5 + 3.0)
-	n.set_meta("hd", w)
+	n.set_meta("hw", 0.4)
+	n.set_meta("hd", length)
 	return n
 
 
-## Fischerhaus: schmaler bunter Turm mit flachem Dach oder Ziegeldach, kleine Fenster mit grünen Läden.
+## Bougainvillea: magentafarbene Blütenpolster an Wand oder Pergola.
+static func _bougain(n: Node3D, rng: RandomNumberGenerator, pos: Vector3, spread: Vector3) -> void:
+	var pink := _m("cbougain_%d" % (rng.randi() % 2), [Color("c2266f"), Color("d9478a")][rng.randi() % 2], 0.9)
+	var leaf := _m("vleaf2_coast", Color("3f6a34"), 0.9)
+	for k in 7:
+		var off := Vector3(rng.randf_range(-1, 1) * spread.x, rng.randf_range(-1, 1) * spread.y, rng.randf_range(-1, 1) * spread.z)
+		n.add_child(Geometry.sphere(rng.randf_range(0.45, 0.8), pink if k % 3 != 2 else leaf, pos + off, 0.7, 8, 5))
+
+
+## Terrakotta-Topf mit Pflanze.
+static func _pot(n: Node3D, rng: RandomNumberGenerator, pos: Vector3) -> void:
+	var terra := _m("cpot", Color("b8653f"), 0.9)
+	var leaf := _m("vleaf2_coast", Color("3f6a34"), 0.9)
+	n.add_child(Geometry.cylinder(0.32, 0.24, 0.55, terra, pos + Vector3(0, 0.27, 0), 8))
+	n.add_child(Geometry.sphere(rng.randf_range(0.4, 0.6), leaf, pos + Vector3(0, 0.85, 0), 0.9, 8, 5))
+
+
+## Weiße Villa: Hauptbau mit Steinsockel und Walmdach, niedrigerer Seitenflügel mit Dachterrasse, Fenster mit Rahmen
+## und Läden auf drei Seiten, Balkon, Haustür mit Steinrahmen, Terrasse mit Pergola und Bougainvillea, Gartenmauer.
+static func villa(rng: RandomNumberGenerator) -> Node3D:
+	var n := Node3D.new()
+	var w := rng.randf_range(9.0, 11.5)
+	var d := rng.randf_range(7.0, 8.5)
+	var h := rng.randf_range(6.0, 7.0)
+	var white := _m("cvilla_w", Color("f4f0e6"), 0.9)
+	var stone := _m("vstone_coast", Color("c9b89a"), 0.95)
+	var frame := _m("cvilla_frame", Color("e2d6bf"), 0.9)
+	var terra := _m("cterra", Color("b8583a"), 0.8)
+	var blue := _m("cshut_%d" % (rng.randi() % 3), [Color("2f6fa8"), Color("3b8f8a"), Color("5a7d3a")][rng.randi() % 3], 0.8)
+	var wood := _m("cpergola", Color("8a6a4a"), 0.9)
+	var iron := Materials.shared("cvilla_iron", Color(0.12, 0.12, 0.13), 0.4, 0.6)
+	var door := _m("vdoor_coast", Color("6b4a2e"), 0.85)
+	var lit := Settings.night and rng.randf() < 0.7
+	var fz := d * 0.5
+	# Baukörper: Sockel, Wand, Gesims
+	n.add_child(Geometry.box(Vector3(w + 0.2, 1.2, d + 0.2), stone, Vector3(0, -0.15, 0)))
+	n.add_child(Geometry.box(Vector3(w, h + 1.0, d), white, Vector3(0, h * 0.5 - 0.5, 0)))
+	n.add_child(Geometry.box(Vector3(w + 0.3, 0.25, d + 0.3), frame, Vector3(0, h - 0.1, 0)))
+	_hip_roof(n, w, d, h, rng.randf_range(1.6, 2.2), terra, frame)
+	# Kamin
+	n.add_child(Geometry.box(Vector3(0.7, 2.0, 0.7), white, Vector3(w * 0.28, h + 1.6, -d * 0.15)))
+	n.add_child(Geometry.box(Vector3(0.95, 0.2, 0.95), terra, Vector3(w * 0.28, h + 2.65, -d * 0.15)))
+	# Vorderseite: unten Bogenfenster und Tür, oben Fenster und ein Balkon in der Mitte
+	var cols := [-w * 0.33, 0.0, w * 0.33]
+	for c in 3:
+		var x: float = cols[c]
+		if c == 1:
+			_fbox(n, Vector3(1.6, 2.6, 0.1), frame, fz, 0.0, Vector3(x, 1.2, 0.02))
+			_fbox(n, Vector3(1.2, 2.3, 0.12), door, fz, 0.0, Vector3(x, 1.1, 0.05))
+			_fbox(n, Vector3(1.8, 0.4, 0.2), frame, fz, 0.0, Vector3(x, 2.6, 0.08))
+			_balcony(n, fz, 0.0, x, 3.4, 1.4, lit and rng.randf() < 0.6, frame, iron, frame)
+		else:
+			_cwindow(n, fz, 0.0, x, 1.5, 1.0, 1.5, lit and rng.randf() < 0.6, frame, blue, true)
+			_cwindow(n, fz, 0.0, x, 4.3, 0.9, 1.3, lit and rng.randf() < 0.6, frame, blue)
+	# Seiten: je zwei Fenster pro Stockwerk
+	for sx in [-1.0, 1.0]:
+		var yaw: float = sx * PI * 0.5
+		for c in 2:
+			var x := (float(c) - 0.5) * d * 0.45
+			_cwindow(n, w * 0.5, yaw, x, 1.5, 0.9, 1.3, lit and rng.randf() < 0.5, frame, blue)
+			_cwindow(n, w * 0.5, yaw, x, 4.3, 0.9, 1.3, lit and rng.randf() < 0.5, frame, blue)
+	# Seitenflügel mit Dachterrasse
+	var side := -1.0 if rng.randf() < 0.5 else 1.0
+	var ww := w * 0.45
+	var wh := h * 0.55
+	var wx := side * (w * 0.5 + ww * 0.5 - 0.1)
+	n.add_child(Geometry.box(Vector3(ww, wh + 1.0, d * 0.75), white, Vector3(wx, wh * 0.5 - 0.5, -d * 0.12)))
+	n.add_child(Geometry.box(Vector3(ww + 0.2, 0.2, d * 0.75 + 0.2), frame, Vector3(wx, wh + 0.05, -d * 0.12)))
+	for k in 2:
+		_cwindow(n, d * 0.75 * 0.5 - d * 0.12, 0.0, wx + (float(k) - 0.5) * ww * 0.5, 1.5, 0.8, 1.2, lit and rng.randf() < 0.5, frame, blue)
+	var rail_y := wh + 0.6
+	n.add_child(Geometry.box(Vector3(ww, 0.08, 0.08), frame, Vector3(wx, rail_y + 0.45, -d * 0.12 + d * 0.375)))
+	for k in 7:
+		n.add_child(Geometry.box(Vector3(0.12, 0.9, 0.12), frame, Vector3(wx - ww * 0.45 + ww * 0.15 * float(k), rail_y, -d * 0.12 + d * 0.375)))
+	_pot(n, rng, Vector3(wx - ww * 0.3, wh + 0.15, 0.0))
+	_pot(n, rng, Vector3(wx + ww * 0.3, wh + 0.15, -d * 0.3))
+	# Terrasse mit Pergola und Bougainvillea
+	n.add_child(Geometry.box(Vector3(w * 0.85, 0.3, 3.2), stone, Vector3(0, 0.0, fz + 1.6)))
+	for px in [-w * 0.38, w * 0.38]:
+		n.add_child(Geometry.box(Vector3(0.22, 2.8, 0.22), wood, Vector3(px, 1.4, fz + 3.0)))
+	n.add_child(Geometry.box(Vector3(w * 0.85, 0.18, 0.2), wood, Vector3(0, 2.85, fz + 3.0)))
+	for k in 7:
+		n.add_child(Geometry.box(Vector3(0.12, 0.12, 3.2), wood, Vector3(-w * 0.38 + w * 0.76 * float(k) / 6.0, 2.95, fz + 1.6)))
+	_bougain(n, rng, Vector3(-w * 0.3 * side, 2.9, fz + 2.0), Vector3(1.4, 0.3, 1.0))
+	_bougain(n, rng, Vector3(w * 0.38 * side, 1.4, fz + 3.0), Vector3(0.3, 1.2, 0.3))
+	_pot(n, rng, Vector3(-w * 0.15, 0.15, fz + 2.6))
+	_pot(n, rng, Vector3(w * 0.15, 0.15, fz + 2.6))
+	# Gartenmauer mit Pforte
+	var gz := fz + 5.0
+	for sx in [-1.0, 1.0]:
+		n.add_child(Geometry.box(Vector3(w * 0.42, 1.0, 0.35), white, Vector3(sx * w * 0.29, 0.5, gz)))
+		n.add_child(Geometry.box(Vector3(w * 0.42 + 0.1, 0.12, 0.45), frame, Vector3(sx * w * 0.29, 1.06, gz)))
+		n.add_child(Geometry.box(Vector3(0.45, 1.5, 0.45), white, Vector3(sx * w * 0.08, 0.75, gz)))
+	# Grundstück: gepflasterter Hof um Haus und Terrasse, Kiesweg von der Pforte Richtung Straße
+	var z0 := -d * 0.5 - 1.5
+	var z1 := gz
+	_pad(n, Vector2(w + ww + 3.0, z1 - z0), _paving(), Vector3(side * ww * 0.5, 0.0, (z0 + z1) * 0.5))
+	_pad(n, Vector2(2.6, 9.0), _gravel(), Vector3(0.0, 0.0, z1 + 4.5))
+	Geometry.merge_static_children(n, true)
+	n.set_meta("hw", d * 0.5 + 5.3)
+	n.set_meta("hd", w + ww)
+	return n
+
+
+## Fischerhaus: schmales, buntes Haus über mehrere Stockwerke mit Steinsockel, Fenstern mit Rahmen und Läden auf
+## Vorder- und Seitenwand, kleinem Balkon, Tür, Ziegel- oder Flachdach mit Brüstung; manchmal Außentreppe.
 static func fisher_house(rng: RandomNumberGenerator) -> Node3D:
 	var n := Node3D.new()
 	var w := rng.randf_range(4.5, 6.5)
 	var d := rng.randf_range(6.0, 8.0)
-	var h := rng.randf_range(7.0, 12.0)
+	var floors := rng.randi_range(2, 4)
+	var h := 0.8 + float(floors) * 2.8
 	var ci := rng.randi() % HOUSE_COLORS.size()
 	var wall := _m("cfish_%d" % ci, HOUSE_COLORS[ci], 0.9)
-	var green := _m("cfish_shut", Color("3a6b43"), 0.8)
+	var frame := _m("cfish_frame", Color("ece6da"), 0.9)
+	var stone := _m("vstone_coast", Color("c9b89a"), 0.95)
+	var shut_cols := [Color("3a6b43"), Color("2f5f8a"), Color("8a3b2e"), Color("3b8f8a")]
+	var si := rng.randi() % shut_cols.size()
+	var shutter := _m("cfish_shut_%d" % si, shut_cols[si], 0.8)
 	var terra := _m("cterra", Color("b8583a"), 0.8)
-	n.add_child(Geometry.box(Vector3(w, h + 1.5, d), wall, Vector3(0, h * 0.5 - 0.75, 0)))
-	if rng.randf() < 0.5:
-		var roof := Geometry.cylinder(0.0, maxf(w, d) * 0.72, 1.6, terra, Vector3(0, h + 0.8, 0), 4)
-		roof.rotation_degrees = Vector3(0, 45, 0)
-		roof.scale = Vector3(w / maxf(w, d), 1.0, d / maxf(w, d))
-		n.add_child(roof)
-	else:
-		n.add_child(Geometry.box(Vector3(w + 0.2, 0.3, d + 0.2), _m("cfish_top", Color("d8cfbf"), 0.9), Vector3(0, h + 0.15, 0)))
-	var fz := d * 0.5 + 0.03
+	var iron := Materials.shared("cvilla_iron", Color(0.12, 0.12, 0.13), 0.4, 0.6)
+	var door := _m("vdoor_coast2_%d" % si, shut_cols[si].darkened(0.2), 0.85)
 	var lit := Settings.night and rng.randf() < 0.7
-	var floors := int(h / 2.8)
-	for f in floors:
-		var wx := rng.randf_range(-w * 0.2, w * 0.2)
-		var wy := 1.5 + float(f) * 2.8
-		n.add_child(Geometry.box(Vector3(0.8, 1.1, 0.1), _window(lit and rng.randf() < 0.5), Vector3(wx, wy, fz)))
+	var fz := d * 0.5
+	n.add_child(Geometry.box(Vector3(w + 0.15, 1.3, d + 0.15), stone, Vector3(0, -0.1, 0)))
+	n.add_child(Geometry.box(Vector3(w, h + 1.0, d), wall, Vector3(0, h * 0.5 - 0.5, 0)))
+	# Gesims zwischen den Stockwerken
+	for f in range(1, floors):
+		n.add_child(Geometry.box(Vector3(w + 0.12, 0.12, d + 0.12), frame, Vector3(0, 0.6 + float(f) * 2.8, 0)))
+	if rng.randf() < 0.55:
+		_hip_roof(n, w, d, h, rng.randf_range(1.2, 1.7), terra, frame)
+	else:   # Flachdach mit Brüstung und Dachaufbau
+		n.add_child(Geometry.box(Vector3(w + 0.2, 0.25, d + 0.2), frame, Vector3(0, h + 0.1, 0)))
+		for sz in [-1.0, 1.0]:
+			n.add_child(Geometry.box(Vector3(w + 0.2, 0.7, 0.18), wall, Vector3(0, h + 0.55, sz * (d * 0.5 + 0.01))))
 		for sx in [-1.0, 1.0]:
-			n.add_child(Geometry.box(Vector3(0.38, 1.15, 0.08), green, Vector3(wx + sx * 0.6, wy, fz + 0.04)))
+			n.add_child(Geometry.box(Vector3(0.18, 0.7, d + 0.2), wall, Vector3(sx * (w * 0.5 + 0.01), h + 0.55, 0)))
+		n.add_child(Geometry.box(Vector3(w * 0.4, 1.4, d * 0.35), wall, Vector3(-w * 0.2, h + 0.9, -d * 0.2)))
+	# Erdgeschoss: Tür und ein Fenster
+	var dx := -w * 0.22 if rng.randf() < 0.5 else w * 0.22
+	_fbox(n, Vector3(1.4, 2.5, 0.1), frame, fz, 0.0, Vector3(dx, 1.15, 0.02))
+	_fbox(n, Vector3(1.0, 2.2, 0.12), door, fz, 0.0, Vector3(dx, 1.05, 0.05))
+	_cwindow(n, fz, 0.0, -dx, 1.6, 0.8, 1.1, lit and rng.randf() < 0.5, frame, shutter)
+	var balcony_floor := rng.randi_range(1, floors - 1)
+	for f in range(1, floors):
+		var y := 1.6 + float(f) * 2.8
+		if f == balcony_floor:
+			_balcony(n, fz, 0.0, 0.0, y - 1.0, 1.1, lit and rng.randf() < 0.5, frame, iron, frame)
+		else:
+			for x in [-w * 0.22, w * 0.22]:
+				_cwindow(n, fz, 0.0, x, y, 0.75, 1.1, lit and rng.randf() < 0.5, frame, shutter)
+	for sx in [-1.0, 1.0]:   # Seitenfenster
+		for f in floors:
+			if rng.randf() < 0.65:
+				_cwindow(n, w * 0.5, sx * PI * 0.5, rng.randf_range(-d * 0.2, d * 0.2), 1.6 + float(f) * 2.8, 0.7, 1.0, lit and rng.randf() < 0.4, frame, shutter)
+	# Blumen am Balkon oder Topf an der Tür
+	if rng.randf() < 0.6:
+		_bougain(n, rng, Vector3(dx + 0.9 * signf(-dx), 2.2, fz + 0.4), Vector3(0.3, 0.9, 0.2))
+	_pot(n, rng, Vector3(dx + 0.9, 0.15, fz + 0.5))
+	# Pflaster ums Haus und als Gasse davor (benachbarte Häuser schließen aneinander an)
+	_pad(n, Vector2(w + 0.4, d + 5.5), _paving(), Vector3(0.0, 0.0, 2.25))
 	Geometry.merge_static_children(n, true)
-	n.set_meta("hw", d * 0.5)
+	n.set_meta("hw", d * 0.5 + 1.2)
 	n.set_meta("hd", w)
 	return n
 
