@@ -1,3 +1,19 @@
-Musik (CC0): umplix – Super Wreck Roadway; RagnarRandom – Rock City Ransom, Hammer of the Berserker
-Texturen (CC0): Poly Haven, ambientCG
-Grafikbibliothek: three.js (MIT)
+Einhand-Racer: Quellen und Lizenzen
+
+Musik (CC0 1.0, Nennung freiwillig; Lautstärke angeglichen, neu kodiert)
+  audio/m1-m3.mp3
+  "Super Wreck Roadway" von Umplix, https://opengameart.org/content/super-wreck-roadway
+  "Rock City Ransom" und "Hammer of the Berserker" von Ragnar Random, https://ragnarrandom.itch.io/rock-music-for-games
+
+Texturen (CC0 1.0, Nennung freiwillig; verkleinert und umgerechnet)
+  alp_rock_*: ambientCG, "Rock 030", https://ambientcg.com/view?id=Rock030
+  asphalt, plaster, roof, stone, grass, bush, leaf_green, fir_branch: Poly Haven, https://polyhaven.com
+    (asphalt_02, plastered_wall, clay_roof_tiles_02, old_stone_wall, leafy_grass, shrub_04, island_tree_02, fir_tree_01)
+
+Schrift
+  Barlow Condensed, Copyright 2017 The Barlow Project Authors, SIL Open Font License 1.1 (fonts/OFL.txt)
+
+Grafikbibliothek
+  three.js, Copyright 2010-2026 three.js authors, MIT-Lizenz (vendor/three-LICENSE.txt)
+
+Autos, Strecken, Gebäude und Fahrgeräusche werden vom Programm selbst erzeugt.

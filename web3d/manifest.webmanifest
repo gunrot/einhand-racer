@@ -1,0 +1,17 @@
+{
+  "name": "Einhand-Racer",
+  "short_name": "Einhand-Racer",
+  "description": "3D-Arcade-Rennspiel, spielbar mit einer Hand",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#17120f",
+  "theme_color": "#17120f",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

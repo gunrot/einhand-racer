@@ -24,4 +24,17 @@ Dann http://localhost:8000 öffnen.
 | `js/main.js`, `index.html` | Menü, Einstellungen, Anzeige, Bedienung |
 | `js/diag.js` | Diagnoseanzeige (F3): Bildrate, Ruckler |
 
-Quellen und Lizenzen: `CREDITS.txt`
+## Als App installieren
+
+`.github/workflows/pages.yml` stellt diesen Ordner nach jedem Push auf GitHub Pages bereit
+(einmalig unter Settings > Pages als Source "GitHub Actions" wählen). Danach die Adresse öffnen:
+
+- iPhone: Safari, Teilen, Zum Home-Bildschirm
+- Android und PC: Chrome oder Edge, App installieren
+
+`bereitstellen.sh` stellt die Seite zusammen und trägt alle Dateien in `sw.js` ein. Dadurch läuft das
+Spiel nach dem ersten Laden auch ohne Internet, neue Fassungen gelten ab dem übernächsten Start.
+
+## Quellen und Lizenzen
+
+Musik und Texturen sind CC0, three.js steht unter MIT, die Schrift unter SIL OFL. Einzelheiten in `CREDITS.txt`.
