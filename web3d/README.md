@@ -1,0 +1,24 @@
+# Einhand-Racer (Web-Fassung)
+
+Neuaufbau des Spiels mit three.js, läuft im Browser auf PC und Handy. Das Godot-Projekt im
+übergeordneten Ordner bleibt davon unberührt (`.gdignore` hält Godot aus diesem Ordner heraus).
+
+Starten (Module laden nicht direkt per Doppelklick, daher ein kleiner Server):
+
+    cd web3d
+    python -m http.server 8000
+
+Dann http://localhost:8000 öffnen.
+
+| Datei | Inhalt |
+|---|---|
+| `js/track.js` | Streckenverlauf und Geländehöhe |
+| `js/light.js` | Himmel, Dunst, gebackene Schatten |
+| `js/world.js` | Gelände, Straße, Wasser, Bewuchs, Bauwerke |
+| `js/car.js` | Karosserien, Lack, Räder |
+| `js/game.js` | Fahren, Verkehr, Gegner, Rampen, Leben, Kamera |
+| `js/post.js` | Leuchten, Bewegungsunschärfe, Farbstimmung |
+| `js/fx.js`, `js/audio.js` | Effekte und Ton |
+| `js/main.js`, `index.html` | Menü, Anzeige, Bedienung |
+
+Quellen und Lizenzen: `CREDITS.txt`

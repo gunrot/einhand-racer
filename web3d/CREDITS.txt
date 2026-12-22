@@ -1,0 +1,3 @@
+Musik (CC0): umplix – Super Wreck Roadway; RagnarRandom – Rock City Ransom, Hammer of the Berserker
+Texturen (CC0): Poly Haven, ambientCG
+Grafikbibliothek: three.js (MIT)

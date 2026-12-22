@@ -1,0 +1,93 @@
+// Licht, Himmel, Dunst: ein gemeinsames Abendlicht für alle Materialien.
+import { THREE, rng } from './util.js';
+import { terrain } from './track.js';
+export const SUN = new THREE.Vector3(.60, .315, -.73).normalize();
+export const GRID = { nx: 416, nz: 320, c: 8, x0: -1664, z0: -1280 };
+const G = GRID;
+export const U = { // gemeinsame Uniforms
+  uSun: { value: SUN }, uSunCol: { value: new THREE.Color(1.0, .66, .36) }, uTime: { value: 0 }, tBake: { value: null }, tHeight: { value: null }, tNoise: { value: null },
+  uGrid: { value: new THREE.Vector4(G.x0, G.z0, 1 / (G.nx * G.c), 1 / (G.nz * G.c)) }, uWet: { value: 0 }, tSky: { value: null },
+};
+export let H, HN;
+export function hAt(x, z) { // bilineare Höhe
+  const fx = (x - G.x0) / G.c - .5, fz = (z - G.z0) / G.c - .5, i = Math.floor(fx), j = Math.floor(fz); if (i < 0 || j < 0 || i >= G.nx - 1 || j >= G.nz - 1) return -14;
+  const u = fx - i, v = fz - j, o = j * G.nx + i; return (H[o] * (1 - u) + H[o + 1] * u) * (1 - v) + (H[o + G.nx] * (1 - u) + H[o + G.nx + 1] * u) * v;
+}
+export function bakeTerrain() {
+  const n = G.nx * G.nz; H = new Float32Array(n); HN = new Float32Array(n); const B = new Uint8Array(n * 4);
+  for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) { const r = terrain(G.x0 + (i + .5) * G.c, G.z0 + (j + .5) * G.c); H[j * G.nx + i] = r.h; HN[j * G.nx + i] = r.q; }
+  const dirs = []; for (let a = 0; a < 8; a++) dirs.push([Math.cos(a * Math.PI / 4), Math.sin(a * Math.PI / 4)]);
+  const hl = Math.hypot(SUN.x, SUN.z), sx = SUN.x / hl, sz = SUN.z / hl, st = SUN.y / hl;
+  for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) {
+    const o = j * G.nx + i, h = H[o], x = G.x0 + (i + .5) * G.c, z = G.z0 + (j + .5) * G.c; let sh = 1, ao = 1;
+    if (h > -13.5 || true) { for (let d = 12; d < 900; d *= 1.17) { const c = (h + 1.5 + d * st - hAt(x + sx * d, z + sz * d)) / (d * .045 + 1); if (c < sh) { sh = c; if (sh <= 0) { sh = 0; break; } } } }
+    if (h > -13) { let s = 0; for (const [a, b] of dirs) { let m = 0; for (const d of [10, 24, 55, 120]) m = Math.max(m, (hAt(x + a * d, z + b * d) - h) / d); s += m / Math.sqrt(1 + m * m); } ao = 1 - s / 8; }
+    B[o * 4] = Math.max(0, sh) * 255; B[o * 4 + 1] = ao * 255; B[o * 4 + 2] = 0; B[o * 4 + 3] = 255;
+  }
+  const t = new THREE.DataTexture(B, G.nx, G.nz); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.tBake.value = t;
+  const hf = new Uint16Array(n); for (let i = 0; i < n; i++) hf[i] = THREE.DataUtils.toHalfFloat(H[i]);
+  const q = new THREE.DataTexture(hf, G.nx, G.nz, THREE.RedFormat, THREE.HalfFloatType); q.minFilter = q.magFilter = THREE.LinearFilter; q.needsUpdate = true; U.tHeight.value = q;
+}
+// kachelbares Rauschen: r,g = grob/fein, b,a = Wellen-Normalen
+export function noiseTexture() {
+  const N = 256, r = rng(5), f = (per, seed) => { const R = rng(seed), g = new Float32Array(per * per).map(() => R()); return (x, y) => { const a = x / N * per, b = y / N * per, i = Math.floor(a), j = Math.floor(b), u0 = a - i, v0 = b - j, u = u0 * u0 * (3 - 2 * u0), v = v0 * v0 * (3 - 2 * v0), q = (p, s) => g[(s % per) * per + p % per]; return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; }; };
+  const o = [4, 8, 16, 32, 64].map((p, i) => f(p, i + 11)), o2 = [16, 32, 64, 128].map((p, i) => f(p, i + 31)), w = [6, 13, 27, 55].map((p, i) => f(p, i + 51));
+  const S = (L, x, y) => { let a = .5, s = 0, n = 0; for (const k of L) { s += a * k(x, y); n += a; a *= .5; } return s / n; }, W = new Float32Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) W[y * N + x] = 1 - Math.abs(S(w, x, y) * 2 - 1);
+  const d = new Uint8Array(N * N * 4); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4; d[i] = S(o, x, y) * 255; d[i + 1] = S(o2, x, y) * 255; d[i + 2] = 127.5 + 700 * (W[y * N + x] - W[y * N + (x + 1) % N]); d[i + 3] = 127.5 + 700 * (W[y * N + x] - W[((y + 1) % N) * N + x]); }
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; U.tNoise.value = t; return t;
+}
+export const FOG_GLSL = /* glsl */`
+uniform vec3 uSun, uSunCol; 
+vec3 airColor(vec3 d){ float s = max(dot(d, uSun), 0.); vec3 c = mix(vec3(.40, .44, .55), vec3(.98, .60, .36), .25 + .55 * pow(s, 2.)); return c * .62 + uSunCol * (.42 * pow(s, 8.) + .5 * pow(s, 48.)); }
+vec3 applyFog(vec3 c, vec3 wp){ vec3 v = wp - cameraPosition; float l = length(v); vec3 d = v / l; float hf = clamp((1. - exp(-(wp.y - cameraPosition.y) * .006)) / ((wp.y - cameraPosition.y) * .006 + 1e-4), .1, 3.); float f = 1. - exp(-l * .00042 * exp(-max(cameraPosition.y, 0.) * .004) * hf); vec3 ext = exp(-vec3(.8, 1., 1.3) * f * 1.5); f = min(f * 1.02, .94); return c * mix(vec3(1.), ext, .5) * (1. - f) + airColor(d) * f; }
+`;
+// ---- Shader-Bausteine ersetzen: Dunst + gebackener Schatten gelten überall ----
+const C = THREE.ShaderChunk;
+C.fog_pars_vertex = 'varying vec3 vWP;';
+C.fog_vertex = `{ vec4 q = vec4(transformed, 1.);
+#ifdef USE_INSTANCING
+q = instanceMatrix * q;
+#endif
+vWP = (modelMatrix * q).xyz; }`;
+C.fog_pars_fragment = 'varying vec3 vWP;\nuniform sampler2D tBake, tHeight; uniform vec4 uGrid;\n' + FOG_GLSL + 'float gTun; vec2 gBake;';
+C.fog_fragment = 'gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vWP);';
+for (const k of ['sprite', 'basic']) { const L = THREE.ShaderLib[k]; for (const a of ['vertexShader', 'fragmentShader']) L[a] = L[a].replace(/#include <fog_\w+>/g, ''); } // Symbole und Bodenschatten ohne Dunst
+const ao0 = C.aomap_fragment;
+C.aomap_fragment = ao0 + /* glsl */`
+#ifdef STANDARD
+{ vec2 g = (vWP.xz - uGrid.xy) * uGrid.zw; vec2 b = texture2D(tBake, g).rg; float hh = texture2D(tHeight, g).r; float lift = clamp((vWP.y - hh) * .05, 0., 1.);
+  b.r = mix(b.r, 1., lift * .6); b.g = mix(b.g, 1., lift);
+  gTun = smoothstep(4., 8., hh - vWP.y); b.r *= 1. - gTun; b.g *= 1. - .93 * gTun; gBake = b;
+  float s = smoothstep(.0, .75, b.r);
+  reflectedLight.directDiffuse *= s; reflectedLight.directSpecular *= s;
+  reflectedLight.indirectDiffuse *= b.g; reflectedLight.indirectSpecular *= mix(b.g, 1., .25) * (1. - .8 * gTun);
+  #ifdef USE_CLEARCOAT
+  clearcoatSpecularDirect *= s; clearcoatSpecularIndirect *= 1. - .8 * gTun;
+  #endif
+  reflectedLight.indirectDiffuse += gTun * diffuseColor.rgb * vec3(1., .52, .20) * .55;
+}
+#endif`;
+// Material an die gemeinsamen Werte hängen; patch(shader) für eigene Änderungen
+export function W(m, patch, key) { const old = m.onBeforeCompile, ok = m.customProgramCacheKey?.call(m); m.fog = true; m.onBeforeCompile = (s, r) => { old && old.call(m, s, r); Object.assign(s.uniforms, U); patch && patch(s); }; m.customProgramCacheKey = () => (ok || '') + (key || ''); return m; }
+
+export const SKY_GLSL = /* glsl */`
+float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6.-15.)+10.); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+float fb(vec2 p){ float a = .5, s = 0.; for(int i = 0; i < 7; i++){ s += a * vn(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.1; a *= .5; } return s; }
+float dens(vec2 p){ float b = fb(p * .55 + 3.); return smoothstep(.50, .86, fb(p + 1.3 * b) * .72 + b * .42); }
+vec3 sky(vec3 d){ float y = max(d.y, 0.), s = max(dot(d, uSun), 0.);
+  vec3 c = mix(vec3(.44, .47, .56), vec3(.13, .23, .44), smoothstep(.0, .55, y)); c = mix(airColor(d), c, smoothstep(-.02, .24, y));
+  c += uSunCol * (.45 * pow(s, 10.) + 1.6 * pow(s, 120.) + 5. * pow(s, 1800.)) * .7;
+  // hohe Schleierwolken und tiefere Haufen, von der Sonne angestrahlt
+  vec2 p = d.xz / (y + .11); float ci = fb(p * vec2(1.1, 3.1) * .8 + 11.); ci = smoothstep(.46, .85, ci) * smoothstep(.03, .3, y); c = mix(c, vec3(1., .74, .56) * (.75 + .9 * pow(s, 3.)), ci * .55);
+  float cu = dens(p * .85), l = dens(p * .85 + normalize(uSun.xz) * .16); float li = clamp(.55 + (cu - l) * 1.5, 0., 1.); float edge = cu * (1. - cu) * 4.;
+  vec3 cc = mix(vec3(.30, .31, .39), vec3(1.15, .80, .56), li) + uSunCol * edge * (1.6 * pow(s, 6.) + .1); c = mix(c, cc, cu * smoothstep(.015, .16, y) * .92);
+  return c; }`;
+export function makeSky(renderer) {
+  const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uSun: U.uSun, uSunCol: U.uSunCol, uGround: { value: 0 }, uDisc: { value: 1 } }, vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'varying vec3 p; uniform float uGround, uDisc;' + FOG_GLSL + SKY_GLSL + 'void main(){ vec3 d = normalize(p); vec3 c = sky(d); float s = dot(d, uSun); c += uSunCol * uDisc * 60. * smoothstep(.99978, .99992, s); c = mix(c, vec3(.17, .15, .13), uGround * smoothstep(.01, -.12, d.y)); gl_FragColor = vec4(c, 1.); }' });
+  const sc = new THREE.Scene(); sc.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), mat));
+  const make = (n, g, d) => { mat.uniforms.uGround.value = g; mat.uniforms.uDisc.value = d; const rt = new THREE.WebGLCubeRenderTarget(n, { type: THREE.HalfFloatType, generateMipmaps: !d, minFilter: d ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter }); new THREE.CubeCamera(.1, 50, rt).update(renderer, sc); return rt; };
+  const bg = make(1024, 0, 1), refl = make(256, 0, 0), gr = make(256, 1, 0); U.tSky.value = refl.texture;
+  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromCubemap(gr.texture).texture; pm.dispose(); return { bg: bg.texture, env };
+}
