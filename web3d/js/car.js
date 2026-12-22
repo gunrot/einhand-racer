@@ -127,13 +127,14 @@ float sdTri(vec2 p, vec2 a, vec2 b, vec2 c){ vec2 e0=b-a,e1=c-b,e2=a-c,v0=p-a,v1
 export function paintMaterial(kind, color, opt = {}) {
   const S = SPECS[kind === 'POLICE' || kind === 'TAXI' ? 'SEDAN' : kind];
   const m = new THREE.MeshPhysicalMaterial({ color, metalness: opt.metal ?? .55, roughness: opt.rough ?? .36, clearcoat: 1, clearcoatRoughness: .035, envMapIntensity: 1.0, side: THREE.DoubleSide });
-  const u = m.userData.u = { uBrake: { value: 0 }, uHead: { value: 1 }, uAx: { value: new THREE.Vector4(S.axF, S.rF + .062, S.axR, S.rR + .062) }, uSide: { value: new THREE.Vector4(S.sideR[0], S.sideR[1], S.pB[0], S.pB[1]) }, uRoof: { value: new THREE.Vector4(S.roofZ[0], S.roofZ[1], S.z0, S.z1) }, uCol2: { value: new THREE.Color(opt.color2 ?? color) }, uDamage: { value: 0 }, uSiren: { value: 0 }, uMask: { value: opt.own ? 0 : 1 } };
+  const u = m.userData.u = { uBrake: { value: 0 }, uHead: { value: 1 }, uAx: { value: new THREE.Vector4(S.axF, S.rF + .062, S.axR, S.rR + .062) }, uSide: { value: new THREE.Vector4(S.sideR[0], S.sideR[1], S.pB[0], S.pB[1]) }, uRoof: { value: new THREE.Vector4(S.roofZ[0], S.roofZ[1], S.z0, S.z1) }, uCol2: { value: new THREE.Color(opt.color2 ?? color) }, uDamage: { value: 0 }, uSiren: { value: 0 }, uMask: { value: opt.own ? 0 : 1 }, uCock: { value: 0 } };
   m.defines = { KIND: { SPORT: 0, SEDAN: 1, HATCH: 2, SUV: 3, VAN: 4, POLICE: 5, TAXI: 6 }[kind] };
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float part; varying vec3 vL; varying vec2 vU; varying float vPart; varying vec3 vNL; uniform float uDamage;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float k = uDamage * uDamage * (.012 + .055 * smoothstep(.9, 2.2, abs(position.z))); vec3 q = position * vec3(4.1, 5.3, 3.7); transformed += k * vec3(sin(q.z + q.y * 1.3), sin(q.x * 1.2 + q.z * 1.7) - .5, sin(q.x + q.y * 1.9) - .6 * sign(position.z)); }\nvL = position; vU = uv; vPart = part; vNL = normal;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL; varying vec2 vU; varying float vPart; varying vec3 vNL; uniform sampler2D tNoise; uniform float uBrake,uHead,uDamage,uSiren,uMask; uniform vec4 uAx,uSide,uRoof; uniform vec3 uCol2; vec3 gEmit; float gRough, gMetal, gClear;\n' + BODY_GLSL)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL; varying vec2 vU; varying float vPart; varying vec3 vNL; uniform sampler2D tNoise; uniform float uBrake,uHead,uDamage,uSiren,uMask,uCock; uniform vec4 uAx,uSide,uRoof; uniform vec3 uCol2; vec3 gEmit; float gRough, gMetal, gClear;\n' + BODY_GLSL)
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
+      if (uCock > .5 && vL.z < 1.0 && (abs(vL.x) < .80 || (vPart > .5 && vPart < 1.5))) discard; // Cockpit: nur Haube, Flanken und Spiegel bleiben
       gEmit = vec3(0.); gRough = roughness; gMetal = metalness; gClear = 1.;
       { vec3 p = vL; float ax = abs(p.x); vec3 col = diffuseColor.rgb; float black = 0., gloss = 0., lamp = 0.; int part = int(vPart + .5);
       float zr = uRoof.z, zf = uRoof.w;

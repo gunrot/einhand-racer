@@ -26,7 +26,7 @@ h1,h2{margin-top:auto;font-style:italic;font-weight:700;line-height:.88;letter-s
 #hud{position:fixed;inset:0;pointer-events:none;z-index:3;text-shadow:0 1px 10px rgba(0,0,0,.5);font-variant-numeric:tabular-nums}
 #pos{position:absolute;left:var(--l);top:var(--t);display:flex;gap:14px;align-items:center}#pos .n{font:italic 700 66px/.85 "Barlow Condensed","Arial Narrow",sans-serif}#pos small{font-size:.45em;color:var(--dim)}#pos .n:has(b:empty){display:none}#lap{color:var(--dim)}#tim{font-size:27px;font-weight:600;line-height:1}#tim.low{color:#ff8a6e}
 #pz{position:absolute;right:var(--r);top:var(--t);width:48px;height:48px;pointer-events:auto;background:var(--shade)}#pz:before,#pz:after{content:"";position:absolute;top:15px;width:5px;height:18px;background:var(--ink)}#pz:before{left:16px}#pz:after{right:16px}
-#dash{position:absolute;right:var(--r);bottom:var(--b);width:min(300px,46vw);text-align:right}#spd{font:italic 700 clamp(66px,10vw,104px)/.8 "Barlow Condensed","Arial Narrow",sans-serif}#dash small{font-size:19px;color:var(--dim);margin-left:6px}
+#vw{position:absolute;right:calc(var(--r) + 56px);top:var(--t);width:48px;height:48px;pointer-events:auto;background:var(--shade);display:grid;place-items:center}#vw svg{width:26px;height:26px;fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}@media (min-aspect-ratio:1/1){.cock #spd,.cock #spd+small{visibility:hidden}}#dash{position:absolute;right:var(--r);bottom:var(--b);width:min(300px,46vw);text-align:right}#spd{font:italic 700 clamp(66px,10vw,104px)/.8 "Barlow Condensed","Arial Narrow",sans-serif}#dash small{font-size:19px;color:var(--dim);margin-left:6px}
 .bar{height:10px;background:rgba(12,10,10,.55);margin-top:12px;transform:skewX(-18deg);overflow:hidden}.bar i{display:block;height:100%;background:var(--sand);transform-origin:right}.bar.fire i{background:#fff1cf;box-shadow:0 0 18px #ff9a3c}#dmg{height:4px;margin-top:6px}#dmg i{background:var(--dim)}#dmg.low i{background:var(--red)}.lbl{display:flex;justify-content:flex-end;gap:14px;font-size:15px;color:var(--dim);margin-top:5px}#shd{color:#9fd0f4}
 #msg{position:absolute;left:0;right:0;top:21%;text-align:center;font:italic 600 32px/1 "Barlow Condensed","Arial Narrow",sans-serif;opacity:0;transform:translateY(8px);transition:opacity .16s,transform .16s;padding:0 16px}#msg.on{opacity:1;transform:none}#msg.big{font-size:clamp(40px,7vw,72px);font-weight:700}#msg.cop{color:#a9d0ff}
 #cnt{position:absolute;left:0;right:0;top:26%;text-align:center;font:italic 700 clamp(110px,22vw,220px)/.9 "Barlow Condensed","Arial Narrow",sans-serif;opacity:0}#cnt.go{animation:c .95s ease-out}@keyframes c{0%{opacity:0;transform:scale(1.25)}12%{opacity:1;transform:none}65%{opacity:1}100%{opacity:0}}
@@ -40,7 +40,7 @@ body:not(.play) #dash,body:not(.play) #pos,body:not(.play) #liv,body:not(.play) 
 <div id="hud" hidden>
   <div id="pos"><div class="n"><b></b><small></small></div><div><div id="tim"></div><div id="lap"></div></div></div>
   <div id="liv" role="img"></div><div id="cmb" hidden><b></b><i></i></div>
-  <button id="pz" data-a="pause" aria-label="Pause"></button>
+  <button id="pz" data-a="pause" aria-label="Pause"></button><button id="vw" data-a="view" aria-label="Kamera wechseln"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button>
   <div id="clk"><b></b><small></small><i id="add"></i></div>
   <div id="amp" data-s="" aria-hidden="true"><i></i><i></i><i></i></div>
   <div id="msg" role="status"></div><div id="cnt"></div><div id="crash"></div><div id="thumb" hidden><i></i></div>
@@ -52,10 +52,10 @@ body:not(.play) #dash,body:not(.play) #pos,body:not(.play) #liv,body:not(.play) 
   <div id="tracks" role="group" aria-label="Strecke"></div>
   <div class="modes"><button data-a="race"><b>Rennen</b><span>2 Runden gegen fünf Gegner</span></button><button data-a="jagd"><b>Jagd</b><span>Abschüsse sammeln, Polizei im Nacken</span></button><button data-a="endlos"><b>Endlos</b><span>Fahr, bis alle Leben weg sind</span></button></div>
   <div class="diff" role="group" aria-label="Schwierigkeit"><button data-d="leicht">Leicht <small>5 Leben</small></button><button data-d="normal">Normal <small>3 Leben</small></button><button data-d="schwer">Schwer <small>2 Leben</small></button></div>
-  <div class="how"><span><b>← →</b> oder Daumen ziehen: lenken</span><span><b>↑</b> oder hochschieben: Turbo</span><span><b>↓</b> oder runterziehen: bremsen, mit Lenken driften</span><span>Rechtzeitig durchs nächste <b>Zeittor</b></span><span>In der Luft <b>↑ ↓</b>: Salto, rechtzeitig loslassen</span></div>
+  <div class="how"><span><b>← →</b> oder Daumen ziehen: lenken</span><span><b>↑</b> oder hochschieben: Turbo</span><span><b>↓</b> oder runterziehen: bremsen, mit Lenken driften</span><span>Rechtzeitig durchs nächste <b>Zeittor</b></span><span>In der Luft <b>↑ ↓</b>: Salto, rechtzeitig loslassen</span><span><b>C</b> oder Kamera-Knopf: Sicht wechseln</span></div>
 </section>
 <section class="sheet" id="res" hidden><h2></h2><p></p><p class="pts"></p><div class="row"><button data-a="again">Nochmal</button><button data-a="menu">Menü</button></div></section>
-<section class="sheet" id="pause" hidden><h2>Pause</h2><p>Ampel gibt’s hier keine. Weiter, wenn du so weit bist.</p><div class="row"><button data-a="resume">Weiter</button><button data-a="again">Neu starten</button><button data-a="music" class="mus">Musik: an</button><button data-a="next">Nächstes Stück</button><button data-a="menu">Menü</button></div></section>
+<section class="sheet" id="pause" hidden><h2>Pause</h2><p>Hier wird nichts rot. Weiter, wenn du so weit bist.</p><div class="row"><button data-a="resume">Weiter</button><button data-a="again">Neu starten</button><button data-a="music" class="mus">Musik: an</button><button data-a="next">Nächstes Stück</button><button data-a="view" class="vw">Kamera</button><button data-a="menu">Menü</button></div></section>
 <div id="load"><p>Die Küste wird aufgebaut …</p><i><b></b></i></div>
 <script type="module" src="js/main.js"></script>
 </body>

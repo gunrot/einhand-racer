@@ -17,6 +17,7 @@ Dann http://localhost:8000 öffnen.
 | `js/light.js` | Himmel, Dunst, gebackene Schatten |
 | `js/world.js` | Gelände, Straße, Wasser, Bewuchs, Bauwerke |
 | `js/car.js` | Karosserien, Lack, Räder |
+| `js/cockpit.js` | Cockpit: Innenraum, Instrumente, Rückspiegel |
 | `js/game.js` | Fahren, Verkehr, Gegner, Rampen, Leben, Ampeln mit Querverkehr, Kamera |
 | `js/post.js` | Leuchten, Bewegungsunschärfe, Farbstimmung |
 | `js/fx.js`, `js/audio.js` | Effekte und Ton |
