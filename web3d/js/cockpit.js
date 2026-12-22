@@ -79,7 +79,7 @@ export class Cockpit {
   }
   // Rückspiegel: jedes zweite Bild, Schatten vom Hauptbild wiederverwendet
   mirror(scene, car, low) {
-    if (!this.g.visible || (this.m = (this.m || 0) + 1) % (low ? 4 : 2)) return; const c = this.rc, r = this.ren, au = r.shadowMap.autoUpdate; c.position.set(0, 1.28, -2.5).applyMatrix4(car.matrixWorld); q1.set(0, 1.0, -14).applyMatrix4(car.matrixWorld); c.lookAt(q1); c.updateMatrixWorld();
+    if (this.noMirror) { this.glass.material.color.setScalar(.03); return; } this.glass.material.color.setRGB(.8, .83, .86); if (!this.g.visible || (this.m = (this.m || 0) + 1) % (low ? 4 : 2)) return; const c = this.rc, r = this.ren, au = r.shadowMap.autoUpdate; c.position.set(0, 1.28, -2.5).applyMatrix4(car.matrixWorld); q1.set(0, 1.0, -14).applyMatrix4(car.matrixWorld); c.lookAt(q1); c.updateMatrixWorld();
     r.shadowMap.autoUpdate = false; r.setRenderTarget(this.rt); r.clear(); car.visible = false; r.render(scene, c); car.visible = true; r.shadowMap.autoUpdate = au; r.setRenderTarget(null);
   }
 }

@@ -36,5 +36,29 @@ export const THEMES = {
 };
 export const ORDER = ['costa', 'staub', 'wald', 'wein', 'alpen', 'schnee', 'stadt'];
 export let TH = THEMES.costa;
-export function setTheme(k) { TH = THEMES[k] || THEMES.costa; TH.id = THEMES[k] ? k : 'costa'; return TH; }
+// ---------------- Tageszeit, Wetter, Winter: wandeln eine Strecke ab, der Verlauf bleibt gleich ----------------
+export const TIMES = { auto: 'Wie vorgesehen', morgen: 'Morgen', tag: 'Tag', abend: 'Abend', nacht: 'Nacht' };
+export const SKIES = { auto: 'Wie vorgesehen', klar: 'Klar', nebel: 'Nebel', regen: 'Regen', gewitter: 'Gewitter', schneeregen: 'Schneeregen', schnee: 'Schneefall' };
+export const LANDS = { auto: 'Wie vorgesehen', winter: 'Winter' };
+const OWN = { costa: 'abend', staub: 'tag', wald: 'morgen', wein: 'tag', alpen: 'tag', schnee: 'abend', stadt: 'nacht' };
+const LIGHT = {
+  morgen: { el: .30, turn: 1, sunCol: [1, .74, .52], light: [1, .80, .62], power: 4.3, env: .88, exp: 1.3, fk: 1.7, air: [[.47, .51, .59], [.98, .74, .60]], sky: [[.52, .56, .66], [.17, .29, .52]], cloud: [[.42, .43, .51], [1.08, .86, .76]], cloudAmt: .7 },
+  tag: { el: .80, sunCol: [1, .91, .76], light: [1, .95, .86], power: 5.0, env: .95, exp: 1.08, fk: .8, air: [[.52, .62, .76], [.86, .84, .80]], sky: [[.42, .56, .76], [.07, .20, .48]], cloud: [[.52, .56, .63], [1.05, 1.02, .98]], cloudAmt: .7 },
+  abend: { el: .30, sunCol: [1, .62, .34], light: [1, .72, .46], power: 4.6, env: .9, exp: 1.3, fk: 1, air: [[.40, .43, .55], [.98, .58, .36]], sky: [[.44, .46, .57], [.13, .22, .44]], cloud: [[.30, .31, .39], [1.15, .78, .56]], cloudAmt: 1 },
+  nacht: { el: .55, sunCol: [.34, .44, .66], light: [.50, .62, .95], power: 1.0, env: .85, exp: 1.75, fk: 1, air: [[.045, .058, .10], [.10, .085, .11]], sky: [[.055, .065, .115], [.010, .015, .042]], cloud: [[.030, .034, .055], [.11, .10, .13]], cloudAmt: .6, night: 1, head: 2.2 },
+};
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), mul = (a, k) => a.map(v => v * k), gray = (a, t, k = 1) => { const l = a[0] * .3 + a[1] * .55 + a[2] * .15; return mul(mix(a, [l * .95, l, l * 1.06], t), k); };
+function mood(id, o) {
+  const B = THEMES[id], time = LIGHT[o.time] && o.time !== OWN[id] ? o.time : '', sky = SKIES[o.sky] && o.sky !== 'auto' ? o.sky : '', winter = !B.ice && (o.land === 'winter' || (o.land !== 'winter' && sky === 'schnee'));
+  const t = { ...B, id, key: [id, time, sky, winter ? 'w' : ''].join('_'), storm: 0, head: B.night ? 1 : 0, rain: B.rain ? 1 : 0, flakes: B.flakes ? 1 : 0, wet: B.wet || 0, grip: B.grip || 1, disc: 1 };
+  if (time) { const L = LIGHT[time], h = Math.hypot(B.sun[0], B.sun[2]) || 1, q = L.turn ? [-B.sun[2], B.sun[0]] : [B.sun[0], B.sun[2]]; Object.assign(t, L, { sun: [q[0] / h, L.el, q[1] / h], night: L.night || 0, head: L.head || 0, fog: Math.min(B.fog, 2) * L.fk }); }
+  if (sky) { t.wet = 0; t.rain = t.flakes = 0; if (sky === 'klar') { t.cloudAmt = Math.min(t.cloudAmt, .45); t.fog = Math.min(t.fog, 1.6); }
+    else { const k = sky === 'nebel' ? .95 : sky === 'gewitter' ? .58 : .82, sun = sky === 'nebel' ? .16 : .10; t.air = [gray(mix(t.air[0], t.air[1], .3), .8, k), gray(mix(t.air[0], t.air[1], .5), .72, k)]; t.sky = [gray(t.sky[0], .75, k), gray(mix(t.sky[1], t.sky[0], .6), .7, k * .85)]; t.cloud = [gray(mix(t.cloud[0], t.sky[0], .4), .8, k * .8), gray(mix(t.cloud[1], t.sky[0], .5), .8, k * .9)]; t.sunCol = gray(t.sunCol, .5, sun); t.light = gray(t.light, .7); t.power *= sky === 'nebel' ? .22 : .16; t.env *= 1.12; t.cloudAmt = sky === 'nebel' ? .3 : 1; t.disc = 0; t.head = Math.max(t.head, .7); t.exp *= 1.12;
+      t.fog *= { nebel: 5.5, regen: 2.1, gewitter: 2.2, schneeregen: 2.8, schnee: 2.6 }[sky]; t.fog = sky === 'nebel' ? 11 : Math.min(t.fog, 5); if (t.night) { t.exp *= 1.45; t.head = Math.max(t.head, 1.6) * 1.5; } t.wet = { nebel: .3, regen: 1, gewitter: 1, schneeregen: .85, schnee: 0 }[sky]; t.rain = { regen: 1, gewitter: 1.35, schneeregen: .6 }[sky] || 0; t.flakes = { schneeregen: .8, schnee: 1.4 }[sky] || 0; t.storm = sky === 'gewitter' ? 1 : 0; t.grip *= { nebel: 1, regen: .88, gewitter: .86, schneeregen: .8, schnee: .95 }[sky]; } }
+  if (winter) { const S = THEMES.schnee.g; t.ice = 1; t.grip *= .8; t.autumn = 0; t.g = { ...S, rockA: mul(B.g.rockA, .8), rockB: mul(B.g.rockB, .8), strat: B.g.strat }; t.plants = { ...B.plants, gra: B.city ? 0 : .4, flower: 0 }; if (B.far) t.far = [B.far[0], [.8, .95, .85], B.far[2]]; if (t.night) t.exp *= .85; }
+  t.grip = Math.max(.6, t.grip); return t;
+}
+export let COND = { time: 'auto', sky: 'auto', land: 'auto' };
+export const moodKey = (k, o) => mood(THEMES[k] ? k : 'costa', o).key;
+export function setTheme(k, o) { if (o) COND = { ...o }; TH = mood(THEMES[k] ? k : 'costa', COND); return TH; }
 export const v3 = a => `vec3(${a.map(x => x.toFixed(4)).join(',')})`;

@@ -7,9 +7,9 @@ export const GRID = { nx: 416, nz: 320, c: 8, x0: -1664, z0: -1280 };
 const G = GRID;
 export const U = { // gemeinsame Uniforms
   uSun: { value: SUN }, uSunCol: { value: new THREE.Color(1.0, .66, .36) }, uTime: { value: 0 }, tBake: { value: null }, tHeight: { value: null }, tNoise: { value: null },
-  uGrid: { value: new THREE.Vector4(G.x0, G.z0, 1 / (G.nx * G.c), 1 / (G.nz * G.c)) }, uA0: col(), uA1: col(), uS0: col(), uS1: col(), uC0: col(), uC1: col(), uGr: col(), uCl: { value: 1 }, uFogK: { value: 1 }, uNight: { value: 0 }, uIce: { value: 0 }, uHeadP: { value: new THREE.Vector3() }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uHeadI: { value: 0 }, uCamV: { value: new THREE.Vector3() }, tSky: { value: null },
+  uGrid: { value: new THREE.Vector4(G.x0, G.z0, 1 / (G.nx * G.c), 1 / (G.nz * G.c)) }, uA0: col(), uA1: col(), uS0: col(), uS1: col(), uC0: col(), uC1: col(), uGr: col(), uCl: { value: 1 }, uFogK: { value: 1 }, uNight: { value: 0 }, uIce: { value: 0 }, uHeadP: { value: new THREE.Vector3() }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uHeadI: { value: 0 }, uCamV: { value: new THREE.Vector3() }, uIn: { value: 0 }, tSky: { value: null },
 };
-export function applyTheme() { SUN.set(...TH.sun).normalize(); const S = (k, a) => U[k].value.setRGB(...a); S('uSunCol', TH.sunCol); S('uA0', TH.air[0]); S('uA1', TH.air[1]); S('uS0', TH.sky[0]); S('uS1', TH.sky[1]); S('uC0', TH.cloud[0]); S('uC1', TH.cloud[1]); const g = TH.g.dry, k = TH.night ? .12 : .55; S('uGr', [g[0] * k, g[1] * k, g[2] * k]); U.uCl.value = TH.cloudAmt; U.uFogK.value = TH.fog; U.uNight.value = TH.night ? 1 : 0; U.uIce.value = TH.ice ? 1 : 0; U.uHeadI.value = TH.night ? 1 : 0; }
+export function applyTheme() { SUN.set(...TH.sun).normalize(); const S = (k, a) => U[k].value.setRGB(...a); S('uSunCol', TH.sunCol); S('uA0', TH.air[0]); S('uA1', TH.air[1]); S('uS0', TH.sky[0]); S('uS1', TH.sky[1]); S('uC0', TH.cloud[0]); S('uC1', TH.cloud[1]); const g = TH.g.dry, k = TH.night ? .12 : .55; S('uGr', [g[0] * k, g[1] * k, g[2] * k]); U.uCl.value = TH.cloudAmt; U.uFogK.value = TH.fog; U.uNight.value = TH.night ? (TH.disc ? 2 : 1) : 0; /* 2 = Sterne */ U.uIce.value = TH.ice && !TH.sea ? 1 : 0; U.uHeadI.value = TH.head; }
 export function lampSpots() { const L = [], o = {}; for (const [a, b] of TH.lamps) for (let i = Math.round(a * T.N); i < b * T.N - 3; i += 7) { const j = (i + T.N) % T.N; if ([1, 4].includes(T.kind[j]) || CROSS.some(c => Math.abs(c.i - j) < 5)) continue; for (const s of [1, -1]) { const k = i + (s > 0 && !TH.night ? 3 : 0); pos(k * T.ds, s * 9.2, o); L.push({ i: k, s, x: o.x, z: o.z }); } } return L; }
 export let H, HN;
 export function hAt(x, z) { // bilineare Höhe
@@ -90,13 +90,13 @@ vec3 sky(vec3 d){ float y = max(d.y, 0.), s = max(dot(d, uSun), 0.);
   vec2 p = d.xz / (y + .11); float ci = fb(p * vec2(1.1, 3.1) * .8 + 11.); ci = smoothstep(.46, .85, ci) * smoothstep(.03, .3, y); c = mix(c, uC1 * .92 * (.75 + .9 * pow(s, 3.)), ci * .55 * uCl);
   float cu = dens(p * .85), l = dens(p * .85 + normalize(uSun.xz) * .16); float li = clamp(.55 + (cu - l) * 1.5, 0., 1.); float edge = cu * (1. - cu) * 4.;
   vec3 cc = mix(uC0, uC1, li) + uSunCol * edge * (1.6 * pow(s, 6.) + .1); c = mix(c, cc, cu * smoothstep(.015, .16, y) * .92 * uCl);
-  if (uNight > .5) { vec2 q = floor(d.xz / (d.y + .35) * 210.); float st = step(.9965, h21(q)) * smoothstep(.05, .3, y) * (1. - cu) * (1. - ci); c += vec3(.7, .8, 1.) * st * (.25 + h21(q + 3.)); }
+  if (uNight > 1.5) { vec2 q = floor(d.xz / (d.y + .35) * 210.); float st = step(.9965, h21(q)) * smoothstep(.05, .3, y) * (1. - cu) * (1. - ci); c += vec3(.7, .8, 1.) * st * (.25 + h21(q + 3.)); }
   return c; }`;
 export function makeSky(renderer) {
   const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...U, uGround: { value: 0 }, uDisc: { value: 1 } }, vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: 'varying vec3 p; uniform float uGround, uDisc;' + FOG_GLSL + SKY_GLSL + 'void main(){ vec3 d = normalize(p); vec3 c = sky(d); float s = dot(d, uSun); c += uSunCol * uDisc * 60. * smoothstep(.99978, .99992, s); c = mix(c, uGr, uGround * smoothstep(.01, -.12, d.y)); gl_FragColor = vec4(c, 1.); }' });
   const sc = new THREE.Scene(); sc.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), mat));
-  const make = (n, g, d) => { mat.uniforms.uGround.value = g; mat.uniforms.uDisc.value = d; const rt = new THREE.WebGLCubeRenderTarget(n, { type: THREE.HalfFloatType, generateMipmaps: !d, minFilter: d ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter }); new THREE.CubeCamera(.1, 50, rt).update(renderer, sc); return rt; };
-  const bg = make(1024, 0, 1), refl = make(256, 0, 0), gr = make(256, 1, 0); U.tSky.value = refl.texture;
+  const make = (n, g, d) => { mat.uniforms.uGround.value = g; mat.uniforms.uDisc.value = d; const rt = new THREE.WebGLCubeRenderTarget(n, { type: THREE.HalfFloatType, generateMipmaps: n < 1000, minFilter: n > 1000 ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter }); new THREE.CubeCamera(.1, 50, rt).update(renderer, sc); return rt; };
+  const bg = make(1024, 0, TH.disc), refl = make(256, 0, 0), gr = make(256, 1, 0); U.tSky.value = refl.texture;
   const pm = new THREE.PMREMGenerator(renderer), er = pm.fromCubemap(gr.texture); gr.dispose(); pm.dispose(); return { bg: bg.texture, env: er.texture, dispose() { bg.dispose(); refl.dispose(); er.dispose(); mat.dispose(); } };
 }

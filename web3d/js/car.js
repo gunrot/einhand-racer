@@ -103,7 +103,7 @@ function extras(S, kind) { // Anbauteile: Teil 2 = schwarz matt, 3 = Lack ohne M
     a(new THREE.CircleGeometry(r + .07, 28), M(x * (W(z) - .345), r, z, 0, x * Math.PI / 2, 0), 2);
   }
   const ell = new THREE.SphereGeometry(1, 18, 12), mz = S.sideR[1] - .02, my = sh(mz) + (kind === 'SPORT' ? .13 : .15), mx = W(mz);
-  for (const x of [-1, 1]) { a(ell, M(x * (mx + .05), my, mz, 0, x * .12, 0, .115, .062, .075), 3); a(box(.16, .025, .05), M(x * (mx - .04), my - .05, mz, 0, 0, x * .35), 2); }
+  for (const x of [-1, 1]) { a(ell, M(x * (mx + .05), my, mz, 0, x * .12, 0, .115, .062, .075), 3); { const A = new THREE.Vector3(x * (mx - .17), sh(mz) - .05, mz + .05), E = new THREE.Vector3(x * (mx + .04), my - .02, mz), D = E.clone().sub(A), L = D.length(); a(new THREE.CylinderGeometry(.020, .034, L, 12), new THREE.Matrix4().compose(A.add(E).multiplyScalar(.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), D.normalize()), new THREE.Vector3(1, 1, 1.7)), 2); } /* Arm reicht von der Schulter bis in den Spiegel */ }
   if (kind === 'SPORT') {
     a(box(1.36, .018, .30), M(0, .128, 1.98, .04), 2);                       // Frontlippe
     for (const x of [-.52, -.26, 0, .26, .52]) a(box(.018, .13, .34), M(x, .275, -2.16, .35), 2); // Diffusor
