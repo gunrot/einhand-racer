@@ -13,11 +13,11 @@ Dann http://localhost:8000 öffnen.
 | Datei | Inhalt |
 |---|---|
 | `js/themes.js` | Alle Strecken: Verlauf, Licht, Farben, Bewuchs, Bebauung (neue Strecke = neuer Eintrag) |
-| `js/track.js` | Streckenverlauf, Geländehöhe, Rampen und Zeittore |
+| `js/track.js` | Streckenverlauf, Geländehöhe, Rampen, Zeittore und Ampelkreuzungen |
 | `js/light.js` | Himmel, Dunst, gebackene Schatten |
 | `js/world.js` | Gelände, Straße, Wasser, Bewuchs, Bauwerke |
 | `js/car.js` | Karosserien, Lack, Räder |
-| `js/game.js` | Fahren, Verkehr, Gegner, Rampen, Leben, Kamera |
+| `js/game.js` | Fahren, Verkehr, Gegner, Rampen, Leben, Ampeln mit Querverkehr, Kamera |
 | `js/post.js` | Leuchten, Bewegungsunschärfe, Farbstimmung |
 | `js/fx.js`, `js/audio.js` | Effekte und Ton |
 | `js/main.js`, `index.html` | Menü, Anzeige, Bedienung |

@@ -3,7 +3,7 @@
 import { clamp, lerp, smooth, fbm, ridged, noise2 } from './util.js';
 import { TH } from './themes.js';
 export const HALF = 8, WALL = 9.35, DS = 4;
-export const track = {}; export let LEN = 1; const T = track; export const GATES = []; export let RAMPS = [];
+export const track = {}; export let LEN = 1; const T = track; export const GATES = [], CROSS = []; export let RAMPS = [];
 export function buildTrack() {
   const n = 24, fn = v => typeof v === 'function' ? Array.from({ length: n }, (_, i) => v(i / n * Math.PI * 2)) : v, F = fn(TH.F), Y = fn(TH.Y), P = F.map((f, i) => { const a = -i / n * Math.PI * 2; return [Math.cos(a) * TH.ax * f, Y[i], Math.sin(a) * TH.az * f]; });
   const c = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
@@ -25,10 +25,12 @@ export function buildTrack() {
   TH.tunnels.forEach(r => mark(r, 1)); TH.bridges.forEach(r => mark(r, 2)); TH.gallery.forEach(r => mark(r, 4)); mark(TH.village, 3); mark(TH.village2, 3);
   T.near = new Int32Array(1440).fill(-1); // Winkel -> Streckenindex (die Strecke ist sternförmig)
   for (let i = 0; i < N; i++) { const a = Math.atan2(T.z[i], T.x[i]); T.near[Math.floor((a / (Math.PI * 2) + 1) % 1 * 1440) % 1440] = i; } for (let r = 0; r < 6; r++) for (let i = 0; i < 1440; i++) if (T.near[i] < 0) T.near[i] = T.near[(i + 1) % 1440];
+  // Ampelkreuzungen: möglichst gerade Stelle in der Nähe der Wunschlage, 24 m ringsum gleiche Art (offen oder Dorf)
+  CROSS.length = 0; for (const f of TH.cross || []) { let best = -1, bc = 1e9; for (let o = -45; o <= 45; o++) { const i = (Math.round(f * N) + o + N) % N; let bad = 0, kk = 0; for (let m = -7; m <= 7; m++) { const q = (i + m + N) % N; if (T.kind[q] !== T.kind[i]) bad = 1; kk = Math.max(kk, Math.abs(T.k[q])); } if (bad || ![0, 3].includes(T.kind[i])) continue; const c = kk * 4000 + Math.abs(o) * .06 + Math.abs(T.gr[i]) * 30; if (c < bc) { bc = c; best = i; } } if (best >= 0) CROSS.push({ i: best, s: best * T.ds, y: T.y[best] }); }
   // Zeittore etwa jeden Kilometer (nicht in Tunnel oder Galerie), das letzte ist die Ziellinie
-  GATES.length = 0; const ng = Math.round(len / 1040); for (let g = 1; g < ng; g++) { let i = Math.round(g / ng * N); while ([1, 4].includes(T.kind[i]) || [1, 4].includes(T.kind[(i + 6) % N])) i++; GATES.push(i * T.ds); } GATES.push(LEN + 8);
+  GATES.length = 0; const ng = Math.round(len / 1040); for (let g = 1; g < ng; g++) { let i = Math.round(g / ng * N); while ([1, 4].includes(T.kind[i]) || [1, 4].includes(T.kind[(i + 6) % N]) || CROSS.some(c => Math.abs(c.i - i) < 20)) i++; GATES.push(i * T.ds); } GATES.push(LEN + 8);
   // Rampen: nur auf ruhigen Stücken mit freiem Himmel, Abstand zu Toren
-  RAMPS = []; let last = -999, side = 0; for (let s = 330; s < len - 330; s += 12) { const big = RAMPS.length % 4 === 2, need = big ? 300 : 190; if (s - last < 330) continue; let ok = true; for (let u = -20; u < need; u += 8) { const q = Math.round((s + u) / T.ds + N) % N; if (T.kind[q] === 1 || T.kind[q] === 4) ok = false; if (u < 70 && Math.abs(T.k[q]) > .0042) ok = false; } if (GATES.some(g => g - s > -14 && g - s < need)) ok = false; if (!ok) continue; const d = side++ % 2 && !big ? -5.5 : 5.5; RAMPS.push({ s, d, big, L: big ? 15 : 10, H: big ? 3.0 : 1.7, w: big ? 2.35 : 2.1 }); last = s; }
+  RAMPS = []; let last = -999, side = 0; for (let s = 330; s < len - 330; s += 12) { const big = RAMPS.length % 4 === 2, need = big ? 300 : 190; if (s - last < 330) continue; let ok = true; for (let u = -20; u < need; u += 8) { const q = Math.round((s + u) / T.ds + N) % N; if (T.kind[q] === 1 || T.kind[q] === 4) ok = false; if (u < 70 && Math.abs(T.k[q]) > .0042) ok = false; } if (CROSS.some(c => c.s - s > -45 && c.s - s < need + 20)) ok = false; if (GATES.some(g => g - s > -14 && g - s < need)) ok = false; if (!ok) continue; const d = side++ % 2 && !big ? -5.5 : 5.5; RAMPS.push({ s, d, big, L: big ? 15 : 10, H: big ? 3.0 : 1.7, w: big ? 2.35 : 2.1 }); last = s; }
 }
 export const wrap = s => ((s % LEN) + LEN) % LEN;
 export function at(s, o = {}) {
@@ -42,6 +44,7 @@ export function nearest(x, z) {
   let best = i, bd = D(i); for (let st = 64; st >= 1; st >>= 1) for (let g = 0; g < 6; g++) { let m = 0; for (const e of [st, -st]) { const q = (best + e + T.N) % T.N, d = D(q); if (d < bd) { bd = d; m = 1; best = q; } } if (!m) break; }
   const dx = x - T.x[best], dz = z - T.z[best]; return { i: best, d: Math.sqrt(bd), side: -dx * T.tz[best] + dz * T.tx[best] };
 }
+export const crossY = (c, d, along) => c.y - T.bank[c.i] * clamp(d, -9, 9) + T.gr[c.i] * along * (1 - smooth(12, 45, Math.abs(d))); // Höhe der Querstraße
 function flank(S, e, x, z, yr, w1, f) { // eine Straßenseite: sanfte Wellen, Anstieg, Felsen, See
   let h = smooth(10, 90, e) * S.roll * (fbm(x * .008, z * .008, 4) - .35) + Math.pow(smooth(S.r0, S.r1, e), 1.15) * (S.h + S.rh * ridged(x * .0021 + 3, z * .0021 + 9, 6)) + smooth(10, 45, e) * (S.costa ? (yr > 26 ? 20 : 5) : S.bank) * (w1 + .2) + (S.crag ? (ridged(x * .018, z * .018, 4) - .4) * S.crag * smooth(14, 70, e) : 0);
   if (S.mesa && h > 0) { const k = h / S.mesa + .35 * (fbm(x * .004 + 30, z * .004, 3) - .5), fl = Math.floor(k), t = k - fl; h = Math.max(0, S.mesa * (fl + .22 * t + .78 * smooth(.50, .74, t))) * smooth(24, 60, e) + h * (1 - smooth(24, 60, e)); }
@@ -60,5 +63,6 @@ export function terrain(x, z) {
   if (kind !== 1 && kind !== 2) { const t = smooth(10.5, 15 + Math.min(26, Math.abs(h - yr) * .8), n.d); h = lerp(yr - .35 - T.bank[n.i] * clamp(q, -11, 11), h, t); }
   else if (kind === 1 && n.d < 60) { const r = TH.tunnels.find(r => f >= r[0] - .002 && f <= r[1] + .002) || TH.tunnels[0], e = Math.min(f - r[0], r[1] - f) * T.len; h = lerp(Math.max(yr + 9.5, Math.min(h, yr + 9.5 + 3 * w2)), Math.max(h, yr + 10), Math.max(smooth(2, 45, e), smooth(16, 34, n.d))); }
   if (kind === 2 && n.d < 16) h = Math.min(h, yr - 2.5);
+  for (const c of CROSS) { let o = n.i - c.i; if (o > T.N / 2) o -= T.N; else if (o < -T.N / 2) o += T.N; o *= T.ds; const t = (1 - smooth(13, 25, Math.abs(o))) * (1 - smooth(86, 116, n.d)); if (t > 0) h = lerp(h, crossY(c, q, o) - .45, t); } // Querstraße: Gelände eben
   return { h, nat, n, q, f, kind };
 }

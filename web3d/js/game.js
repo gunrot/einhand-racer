@@ -1,6 +1,6 @@
 // Spielablauf: Fahren, Verkehr, Gegner, Unfälle, Kamera.
-import { THREE, clamp, lerp, damp, smooth, rng } from './util.js';
-import { track as T, LEN, RAMPS, GATES, at, pos, wrap, HALF } from './track.js';
+import { THREE, clamp, lerp, damp, smooth, rng, merge, M } from './util.js';
+import { track as T, LEN, RAMPS, GATES, CROSS, crossY, at, pos, wrap, HALF } from './track.js';
 import { TH } from './themes.js'; import { textTex } from './world.js';
 import { hAt, SUN, U, W } from './light.js';
 import { makeCar } from './car.js';
@@ -8,7 +8,7 @@ import { Particles, Skids, blob, flame } from './fx.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), LANES = [1.9, 5.6], LIM = 8.35, VMAX = 77, VB = 102;
 const rel = (a, b) => { let d = (a - b) % LEN; if (d > LEN / 2) d -= LEN; if (d < -LEN / 2) d += LEN; return d; };
 const COL = [0x8b1a1a, 0x23405f, 0xb9b5a8, 0x2b3d33, 0x6f7174, 0x16181b, 0xa9713a, 0x4f6a78, 0x7a6d58, 0xd0cdc4];
-export const DIFF = { leicht: { time: 1.2, lives: 5, cars: 15, dmg: .6, ai: -.03, pts: .7 }, normal: { time: 1, lives: 3, cars: 21, dmg: 1, ai: 0, pts: 1 }, schwer: { time: .9, lives: 2, cars: 28, dmg: 1.45, ai: .03, pts: 1.5 } };
+export const DIFF = { leicht: { red: .45, time: 1.2, lives: 5, cars: 15, dmg: .6, ai: -.03, pts: .7 }, normal: { red: .6, time: 1, lives: 3, cars: 21, dmg: 1, ai: 0, pts: 1 }, schwer: { red: .75, time: .9, lives: 2, cars: 28, dmg: 1.45, ai: .03, pts: 1.5 } };
 const rampY = (s, d, out) => { for (const q of RAMPS) { const u = rel(s, q.s); if (u >= 0 && u <= q.L && Math.abs(d - q.d) < q.w + .35) { if (out) out.r = q; const t = u / q.L; return q.H * t * (.55 + .45 * t); } } return 0; };
 export const RIVALS = [['Krawall-Kalle', 0x1c4fa0, 0xd9d9d9], ['Turbo-Trude', 0xd29a10, 0x17181a], ['Bleifuß-Bernd', 0x1f6b3a, 0xe6dfc6], ['Kurven-Kurt', 0xc9c9c6, 0x1d3c78], ['Schrott-Susi', 0x55307a, 0xd8b23a]];
 export class Game {
@@ -19,7 +19,8 @@ export class Game {
     const kinds = ['SEDAN', 'HATCH', 'SUV', 'VAN', 'SEDAN', 'HATCH', 'TAXI', 'SUV']; for (let i = 0; i < 28; i++) { const k = kinds[i % 8], e = this.car(k, k === 'TAXI' ? 0xc08a10 : k === 'VAN' ? [0xc9c6bd, 0x35506b, 0x9d9a92][i % 3] : COL[(i * 7) % 10], { q: .55, simple: true, metal: .35 }); e.traffic = true; e.m = k === 'VAN' ? 1.7 : k === 'SUV' ? 1.3 : 1; this.traffic.push(e); }
     RIVALS.forEach(([n, c, c2], i) => { const e = this.car('SPORT', c, { q: .7, simple: true, color2: c2 }); e.name = n; e.rival = true; e.skill = .955 + i * .013; this.rivals.push(e); });
     for (let i = 0; i < 2; i++) { const e = this.car('POLICE', 0x0e1012, { q: .6, simple: true, metal: .1 }); e.name = 'Polizei'; e.cop = true; e.rival = true; e.skill = 1.05; this.cops.push(e); }
-    this.diff = 'normal'; this.makeItems(); this.camP = V(0, 0, 0); this.cd = 1.9; this.cy = 0; this.sh = 0; this.fov = 62; this.load();
+    this.diff = 'normal'; const xk = ['SEDAN', 'HATCH', 'SUV', 'TAXI', 'VAN', 'SEDAN', 'HATCH', 'SUV']; this.crossing = xk.map((k, i) => { const e = this.car(k, k === 'TAXI' ? 0xc08a10 : COL[(i * 3 + 1) % 10], { q: .55, simple: true, metal: .35 }); e.cross = true; e.active = false; e.g.visible = false; return e; });
+    this.makeItems(); this.camP = V(0, 0, 0); this.cd = 1.9; this.cy = 0; this.sh = 0; this.fov = 62; this.load();
   }
   car(kind, color, o) { const g = makeCar(kind, color, o); g.rotation.order = 'YXZ'; const b = blob(); g.add(b); this.scene.add(g); return { g, kind, blob: b, u: g.userData.u, s: 0, d: 0, v: 0, y: 0, vy: 0, vd: 0, psi: 0, th: 0, roll: 0, pit: 0, dir: 1, st: 'drive', dmg: 0, lastHit: -9, spin: 0, m: 1, q: o.q }; }
   makeItems() {
@@ -28,12 +29,58 @@ export class Game {
     const L = [2, 5.6, -1.9, 1.9, -5.6]; for (let i = 0; i < 30; i++) { const k = [3, 0, 5, 1, 2, 3, 4, 1, 6, 3][i % 10], s = new THREE.Sprite(this.imat[k]); s.scale.setScalar(1.7); const e = { s: wrap(150 + i * LEN / 30), d: L[i % 5], k, m: s, off: 0 }; this.scene.add(s); this.items.push(e); }
   }
   load() { // nach einem Streckenwechsel: Rampen, Tore und Goodies neu setzen
-    this.props?.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); if (this.props) this.scene.remove(this.props); this.props = new THREE.Group(); this.scene.add(this.props); this.bulb = null; this.makeRamps(); this.makeGates(); this.items.forEach((e, i) => { e.s = wrap(150 + i * LEN / this.items.length); }); this.grip = TH.grip || 1;
-    for (const e of [this.p, ...this.traffic, ...this.rivals, ...this.cops]) e.u.uHead.value = TH.night ? 1.8 : 1; this.setup('menu');
+    this.props?.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); if (this.props) this.scene.remove(this.props); this.props = new THREE.Group(); this.scene.add(this.props); this.bulb = null; this.makeRamps(); this.makeGates(); this.makeLights(); this.items.forEach((e, i) => { e.s = wrap(150 + i * LEN / this.items.length); }); this.grip = TH.grip || 1;
+    for (const e of [this.p, ...this.traffic, ...this.rivals, ...this.cops, ...this.crossing]) e.u.uHead.value = TH.night ? 1.8 : 1; this.setup('menu');
   }
   makeGates() { // Zeittor: Portal mit Leuchtband, das nächste Tor leuchtet
     const steel = W(new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: .5, metalness: .6 }), null, 'gateS'), box = new THREE.BoxGeometry(1, 1, 1), tx = textTex('ZEIT', { w: 512, h: 128, bg: '#101316', fg: '#ffcf8a', font: 'bold 104px Barlow Condensed, Arial Narrow, sans-serif', border: false }); this.gl = GATES.slice(0, -1).map(s => { const a = at(s), g = new THREE.Group(); g.position.set(a.x, a.y, a.z); g.rotation.y = Math.atan2(-a.tx, -a.tz); g.rotation.z = -a.bank; const add = (m, x, y, z, w, h, d) => { const o = new THREE.Mesh(box, m); o.position.set(x, y, z); o.scale.set(w, h, d); o.castShadow = m === steel; g.add(o); return o; }; const lm = W(new THREE.MeshStandardMaterial({ color: 0, emissive: 0xff9a2e, emissiveIntensity: 1 }), null, 'gateL'), sg = W(new THREE.MeshStandardMaterial({ map: tx, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: 1.1, roughness: .5 }), null, 'gateT');
       for (const e of [-1, 1]) { add(steel, e * 10.3, 3.8, 0, .55, 8.4, .7); add(lm, e * 9.98, 3.4, .1, .08, 6.6, .3); } add(steel, 0, 7.75, 0, 21.2, 1.1, .7); add(lm, 0, 7.14, .1, 20, .1, .3); const p = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.02), sg); p.position.set(0, 7.75, .37); g.add(p); this.props.add(g); return lm; });
+  }
+  makeLights() { // Ampeln: Ausleger über der Fahrbahn und Mast am Rand, für beide Richtungen
+    const steel = W(new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: .5, metalness: .5 }), null, 'ampS'), box = new THREE.BoxGeometry(1, 1, 1), lens = new THREE.SphereGeometry(.25, 14, 8), cyl = new THREE.CylinderGeometry(.09, .13, 1, 10);
+    this.lights = CROSS.map(c => {
+      const a = at(c.s), root = new THREE.Group(); root.position.set(a.x, c.y, a.z); root.rotation.y = Math.atan2(-a.tx, -a.tz); const S = [], G = [[], [], []]; // lokal: x = rechts, z = gegen die Fahrtrichtung
+      const head = (R, x, y, z, k = 1) => { const add = (L, g, m) => L.push({ g, m: R.clone().multiply(m) }); add(S, box, M(x, y, z, 0, 0, 0, .78 * k, 2.15 * k, .4)); for (let i = 0; i < 3; i++) { const h = y + (1 - i) * .66 * k; add(G[i], lens, M(x, h, z + .2, 0, 0, 0, k, k, .5)); add(S, box, M(x, h + .29 * k, z + .36, 0, 0, 0, .62 * k, .05, .36)); } };
+      for (const r of [0, Math.PI]) { const R = M(0, 0, 0, 0, r, 0), add = (g, m) => S.push({ g, m: R.clone().multiply(m) }); add(cyl, M(11, 3.5, -10.6, 0, 0, 0, 1.3, 7, 1.3)); add(box, M(6.3, 7.35, -10.6, 0, 0, 0, 9.6, .16, .16)); add(cyl, M(10.9, 1.7, 11.6, 0, 0, 0, 1, 3.6, 1)); head(R, 1.95, 5.9, -10.5, 1.45); head(R, 5.7, 5.9, -10.5, 1.45); head(R, 10.9, 4.1, 11.7, 1.25); }
+      const m = new THREE.Mesh(merge(S), steel); m.castShadow = true; root.add(m); this.props.add(root);
+      return [[1, .05, .03], [1, .55, .05], [.08, 1, .32]].map((k, i) => { const q = W(new THREE.MeshStandardMaterial({ color: 0x050505, emissive: new THREE.Color(...k), emissiveIntensity: .1 }), null, 'ampL'); root.add(new THREE.Mesh(merge(G[i]), q)); return q; });
+    });
+    this.xi = -1;
+  }
+  setLight(i, st) { this.lights[i]?.forEach((m, k) => m.emissiveIntensity = 'RYG'[k] === st ? 7 : .08); }
+  // ---------------- Ampelkreuzungen ----------------
+  junction(dt) {
+    const p = this.p, X = this.crossing, hide = e => { e.active = false; e.g.visible = false; };
+    if (!CROSS.length || this.mode === 'menu') { this.xst = 'G'; this.xd = 1e9; X.forEach(hide); return; }
+    // Nächste Kreuzung; sie gilt, bis man 24 m dahinter ist
+    let bi = -1, bd = 1e9; CROSS.forEach((c, i) => { const r = rel(c.s, p.s), d = r > -24 ? r : r + LEN; if (d < bd) { bd = d; bi = i; } });
+    if (bi !== this.xi) { this.xi = bi; this.xst = 'G'; this.xt = 0; this.xhit = this.xdone = this.xfill = false; this.xred = this.R() < this.D.red; this.xsp = 0; this.lights.forEach((_, i) => this.setLight(i, 'G')); }
+    const c = CROSS[bi], st0 = this.xst; this.xd = bd; this.xs = c.s;
+    // Phasen: Gelb, Rot und nach 7 s wieder Grün, die letzten 2 s ist die Kreuzung schon frei. Wer warten will, kann warten.
+    if (this.xred && bd > 0) { if (st0 === 'G' && !this.xt && bd < 340) this.xst = 'Y'; else if (st0 === 'Y' && bd < 245) this.xst = 'R'; else if (st0 === 'R' && (this.xt += dt) > 7) this.xst = 'G'; }
+    if (this.xst !== st0) { this.setLight(bi, this.xst); if (this.xst === 'R' && !this.over) { this.say('Rot! Querverkehr', 1, 'red'); this.snd.blip(520, 380, .2); } if (this.xst === 'G') this.say('Grün'); }
+    if (!this.xdone && bd <= 0) { this.xdone = true; if (this.xst === 'R' && p.st === 'drive' && !this.xhit && !this.over) this.gain(.25, 300, p.air ? 'Über Rot geflogen!' : 'Rot überfahren!', 'big'); }
+    // Querverkehr rollt nur bei Rot, sonst wartet er an seiner Haltelinie
+    const put = (e, dir, d) => { Object.assign(e, { active: true, st: 'drive', dir: 1, xdir: dir, xs: c.s, s: wrap(c.s - dir * (this.R() < .5 ? 1.9 : 5.5)), d: -dir * d, v: 14, xv: 13 + this.R() * 4, vd: 0, vs: 0, roll: 0, pit: 0, vy: 0, lat: 0, lastHit: -9, jumped: false, psi: dir * Math.PI / 2 }); e.u.uDamage.value = 0; };
+    if (bd < 420 && !this.xfill) { this.xfill = true; const f = this.R() < .5 ? 1 : -1; X.filter(e => !e.active).slice(0, 5).forEach((e, i) => { put(e, i % 2 ? f : -f, [13, 17, 33, 50, 67][i] + this.R() * 5); e.v = 0; }); this.xsp = 1; }
+    if (this.xst === 'R' && this.xt < 2.5 && (this.xsp -= dt) <= 0) { const e = X.find(e => !e.active); this.xsp = .9 + this.R() * .8; if (e) put(e, this.R() < .5 ? 1 : -1, 84); }
+    const yieldTo = [...this.rivals, ...this.cops].some(o => { if (!o.active || o.st !== 'drive') return false; const r = rel(c.s, o.s); return r > -8 && r < 75; }); // Gegner lässt er durch, dich nicht
+    for (const e of X) {
+      if (!e.active) continue; if (e.st === 'wreck') { this.body(e, dt); if (e.wt > 5) hide(e); continue; }
+      const mine = e.xs === c.s, t = e.d * e.xdir; let go = e.xv; // t = Weg quer zur Straße, 0 = Fahrbahnmitte
+      if (t < -12 && (!mine || this.xst !== 'R' || this.xt > 4 || yieldTo) && -12 - t > e.v * e.v / 56 - .1) go = mine && this.xst === 'R' && this.xt <= 4 ? Math.min(go, Math.max(0, (-12.6 - t) * 1.6)) : 0; // anhalten, wer noch kann, sonst räumen
+      for (const o of X) if (o !== e && o.active && o.st === 'drive' && o.xdir === e.xdir && Math.abs(rel(o.s, e.s)) < 2) { const q = o.d * o.xdir - t; if (q > 0 && q < 13) go = Math.min(go, Math.max(0, (q - 6) * 2)); }
+      e.u.uBrake.value = go < e.v - .5 || e.v < .3 ? 1 : 0; e.v = e.v < go ? Math.min(go, e.v + 9 * dt) : Math.max(go, e.v - 28 * dt); e.d += e.xdir * e.v * dt; if (t > 86 || rel(e.xs, p.s) < -120) { hide(e); continue; }
+      e.y = crossY(CROSS.find(k => k.s === e.xs) || c, e.d, rel(e.s, e.xs)) + .02; this.place(e); this.wheels(e, dt);
+      const ds = Math.abs(rel(e.s, p.s)), dd = Math.abs(e.d - p.d);
+      if (ds < 3.15 && dd < 3.2 && this.ghost <= 0) {
+        if (p.y - e.y > 1.5) { if (!e.jumped && p.st === 'drive') { e.jumped = true; this.gain(.12, 250, 'Drübergeflogen!'); } continue; }
+        const wr = p.st === 'wreck', v = wr ? p.vs : p.v; this.xhit = true; this.wreck(e, v * .5, e.xdir * 8 + (Math.sign(e.d - p.d) || 1) * 5, 5 + v * .04); this.sh += .6;
+        if (wr) p.vs *= .6; else if (this.shield > 0 || p.inv > 0) { if (this.shield > 0) this.say('Schild weg!'); this.shield = 0; p.v *= .8; p.inv = Math.max(p.inv, 1); } else this.crash('Quer');
+        continue;
+      }
+      for (const o of [...this.rivals, ...this.cops]) if (e.st === 'drive' && o.active && o.st === 'drive' && Math.abs(rel(e.s, o.s)) < 3.1 && Math.abs(e.d - o.d) < 3.1) { const mineHit = this.t - o.lastHit < 3; this.wreck(e, o.v * .4, e.xdir * 7, 6); this.wreck(o, o.v * .5, e.xdir * 5, 6, mineHit); }
+    }
   }
   passGate() {
     const p = this.p, i = this.gi % GATES.length, last = i === GATES.length - 1; this.gi++; if (this.mode === 'race' && last && this.gi >= this.laps * GATES.length) return this.finish();
@@ -48,7 +95,7 @@ export class Game {
       for (let i = 0; i <= 4; i++) for (const e of [-1, 1]) { const u = i / 4, b = new THREE.Mesh(this.bulb ||= new THREE.SphereGeometry(.09, 8, 6), lamp); pos(q.s + u * q.L, q.d + e * (q.w + .04), v); b.position.set(v.x, v.y + q.H * u * (.55 + .45 * u) + .1, v.z); this.props.add(b); } }
   }
   setup(mode) {
-    this.mode = mode; const p = this.p; this.t = 0; this.D = DIFF[this.diff]; this.lives = this.maxLives = this.D.lives; this.lapN = 0; this.combo = 1; this.comboT = 0; this.ghost = 0; this.dbl = 0; this.slowG = 0; this.dead = false; this.time = 0; this.gi = 0; this.timeout = false; this.warn = 99; this.clock = Math.round((mode === "jagd" ? 26 : 22) * this.D.time); this.laps = 2; this.score = 0; this.tds = 0; this.over = false; this.slow = 1; this.slowT = 0; this.focus = null; this.count = mode === 'menu' ? 0 : 3.2; this.shield = 0; this.nearC = 0; this.best = 0;
+    this.mode = mode; const p = this.p; this.t = 0; this.D = DIFF[this.diff]; this.lives = this.maxLives = this.D.lives; this.lapN = 0; this.xi = -1; this.xst = 'G'; this.xd = 1e9; this.combo = 1; this.comboT = 0; this.ghost = 0; this.dbl = 0; this.slowG = 0; this.dead = false; this.time = 0; this.gi = 0; this.timeout = false; this.warn = 99; this.clock = Math.round((mode === "jagd" ? 26 : 22) * this.D.time); this.laps = 2; this.score = 0; this.tds = 0; this.over = false; this.slow = 1; this.slowT = 0; this.focus = null; this.count = mode === 'menu' ? 0 : 3.2; this.shield = 0; this.nearC = 0; this.best = 0;
     Object.assign(p, { s: wrap(-34), prog: -34, d: 1.9, v: 0, boost: .4, dmg: 0, psi: 0, th: 0, vd: 0, st: 'drive', y: 0, vy: 0, air: false, drift: 0, inv: 0, roll: 0, pit: 0, boosting: false, scrape: 0, slip: 0, flip: 0 }); p.u.uDamage.value = 0; p.y = pos(p.s, p.d, V()).y; this.cd = p.d; this.first = true;
     this.rivals.forEach((e, i) => { const s = -34 + (i < 3 ? 14 + i * 9 : -9 - (i - 3) * 9); Object.assign(e, { s: wrap(s), prog: s, d: [5.6, -1.9, 5.2, 5.6, -1.9][i], td: null, v: 0, vd: 0, st: 'drive', dmg: 0, psi: 0, active: mode === 'race', done: 0, roll: 0, pit: 0, vy: 0, lastHit: -9 }); e.u.uDamage.value = 0; e.y = pos(e.s, e.d, V()).y; });
     this.cops.forEach(e => { e.active = false; e.wait = 12 + this.R() * 10; e.u.uDamage.value = 0; }); this.traffic.forEach((e, i) => { e.i = i; if (i < this.D.cars) this.spawn(e, 120 + i * 26); else e.active = false; }); this.items.forEach(e => e.off = 0);
@@ -127,9 +174,9 @@ export class Game {
   }
   edge(e, dt) { if (Math.abs(e.d) > LIM) { const s = Math.sign(e.d), im = s * (e.vd + (e.lat || 0)), mine = this.t - e.lastHit < 2.2; e.d = s * LIM; if (im > (e.rival ? 7.5 : 5)) this.wreck(e, e.v * e.dir * .6, -s * im * .3 + (this.R() < .5 ? s * im : 0), 4 + im * .35, mine); else { e.vd = 0; if (Math.random() < .5) { pos(e.s, e.d, _a); this.fx.sparks(_a.x, _a.y + .4, _a.z, _t.tx * e.v * .6, 1, _t.tz * e.v * .6, 2); } e.v -= 5 * dt; } } }
   cars(dt) {
-    const p = this.p; for (const e of this.traffic) {
-      const on = e.i < this.D.cars + (this.mode === 'endlos' ? Math.floor(p.prog / 1500) : 0); if (!e.active) { e.g.visible = false; if (on) this.spawn(e); continue; } const r = rel(e.s, p.s); if (r < -90 || r > 760) { if (on) this.spawn(e); else e.active = false; continue; } const away = RAMPS.some(q => q.d * e.home > 0 && Math.abs(e.home) > 4 && rel(q.s + q.L / 2, e.s) * e.dir > -14 && rel(q.s, e.s) * e.dir < 95), hm = away ? Math.sign(e.home) * 1.55 : e.home; if (e.st === 'wreck') { this.body(e, dt); continue; }
-      let vt = e.v0; for (const o of this.traffic) if (o !== e && o.active && Math.abs(o.d - e.d) < 1.8) { const q = rel(o.s, e.s) * e.dir; if (q > 0 && q < 20) vt = Math.min(vt, o.st === 'wreck' ? 0 : o.v - 1); } e.v = damp(e.v, Math.max(0, vt), 2, dt); e.u.uBrake.value = vt < e.v - 1 ? 1 : 0; e.vd = damp(e.vd, 0, 1.6, dt); const back = Math.abs(e.vd) < 1 ? clamp((hm - e.d) * 1.1, -3, 3) : 0; e.d += (e.vd + back) * dt; e.psi = damp(e.psi, (e.vd * .9 + back) / 26 * e.dir, 5, dt); e.s = wrap(e.s + e.v * e.dir / (1 - at(e.s, _t).k * e.d) * dt); this.edge(e, dt); if (e.st !== 'drive') continue; e.y = pos(e.s, e.d, _a).y; this.place(e); this.wheels(e, dt);
+    const p = this.p; this.junction(dt); for (const e of this.traffic) {
+      const on = e.i < this.D.cars + (this.mode === 'endlos' ? Math.floor(p.prog / 1500) : 0); if (!e.active) { e.g.visible = false; if (on) this.spawn(e); continue; } const r = rel(e.s, p.s); if (r < -90 || r > 760) { if (on) this.spawn(e); else e.active = false; continue; } const away = RAMPS.some(q => q.d * e.home > 0 && Math.abs(e.home) > 4 && rel(q.s + q.L / 2, e.s) * e.dir > -14 && rel(q.s, e.s) * e.dir < 95), hm0 = away ? Math.sign(e.home) * 1.55 : e.home; let hm = hm0; if (e.st === 'wreck') { this.body(e, dt); continue; }
+      let vt = e.v0; for (const o of this.traffic) if (o !== e && o.active && Math.abs(o.d - e.d) < 1.8) { const q = rel(o.s, e.s) * e.dir; if (q > 0 && q < 20) vt = Math.min(vt, o.st === 'wreck' ? 0 : o.v - 1); } let hold = 0; if (this.xst !== 'G' && this.xd < 1e8) { const q = rel(this.xs, e.s) * e.dir - 14.2; if (q > -1.5 && q < 85) { hold = 1; vt = Math.min(vt, Math.max(0, q * .85)); } } if (hold) { e.v = Math.min(e.v + 6 * dt, Math.max(vt, e.v - 26 * dt)); if (Math.abs(hm) < 3) hm = Math.sign(hm) * 2.75; } else e.v = damp(e.v, Math.max(0, vt), 2, dt); e.u.uBrake.value = vt < e.v - 1 ? 1 : 0; e.vd = damp(e.vd, 0, 1.6, dt); const back = Math.abs(e.vd) < 1 ? clamp((hm - e.d) * 1.1, -3, 3) : 0; e.d += (e.vd + back) * dt; e.psi = damp(e.psi, (e.vd * .9 + back) / 26 * e.dir, 5, dt); e.s = wrap(e.s + e.v * e.dir / (1 - at(e.s, _t).k * e.d) * dt); this.edge(e, dt); if (e.st !== 'drive') continue; e.y = pos(e.s, e.d, _a).y; this.place(e); this.wheels(e, dt);
       const r2 = rel(e.s, p.s); if (e.last > 0 && r2 <= 0 && p.st === 'drive' && !this.over) { const g = Math.abs(e.d - p.d), rv = p.v - e.v * e.dir; if (p.air && g < 2 && p.y - e.y > 1.4) { p.over++; this.gain(.12, 250, 'Drübergeflogen!'); } else if (!p.air && g < 3.05 && g > 1.8 && rv > 18 && this.t - e.lastHit > 1) { this.nearC++; this.snd.whoosh(); this.gain(e.dir < 0 ? .14 : .09, e.dir < 0 ? 150 : 80, (e.dir < 0 ? 'Gegenverkehr!' : 'Haarscharf!') + ''); } } e.last = r2;
     }
     const act = [...this.rivals, ...this.cops]; for (const e of act) { if (!e.active) { e.g.visible = false; continue; } if (e.st === 'wreck') { this.body(e, dt); if (e.wt > 4.2) { if (e.cop) { e.active = false; e.wait = 9 + this.R() * 8; } else { const back = Math.min(e.prog, this.p.prog - 45); Object.assign(e, { st: 'drive', prog: back, s: wrap(back), v: 62, vd: 0, lat: 0, d: 1.9, psi: 0, roll: 0, pit: 0, dmg: 0 }); e.u.uDamage.value = 0; } } } else this.ai(e, dt); }
@@ -150,7 +197,7 @@ export class Game {
       const pow = clamp(Math.abs(rl), 2, 16); if (hitNow) { this.snd.hit(clamp(pow / 18, .15, .7)); this.sh += pow * .015; this.fx.sparks(_a.x, _a.y + .5, _a.z, _t.tx * p.v * .7, 1, _t.tz * p.v * .7, 10); } const into = rl * sd > 0; if (into) { e.vd += sd * (4.5 + pow * 1.05) / e.m; p.vd -= sd * (1 + pow * .18); e.hurtT = 1.1; e.lat = 0; if (e.rival) this.hurt(.012); } else { p.vd -= sd * (3 + pow * .5); e.vd += sd * 2; this.hurt(.03); } p.d = e.d - sd * W2 - sd * .02;
     }
   }
-  pick(dt) { const p = this.p; for (const e of this.items) { e.off -= dt; const r = rel(e.s, p.s), v = e.off <= 0 && r > -8 && r < 420 && this.mode !== 'menu' && p.st === 'drive' && !this.focus; e.m.visible = v; if (!v) continue; pos(e.s, e.d, _a); e.m.position.set(_a.x, _a.y + 1.25 + Math.sin(this.t * 2.6 + e.s) * .12, _a.z); if (Math.abs(r) < 3 && Math.abs(e.d - p.d) < 2 && p.st === 'drive') { e.off = 25; this.snd.blip(520, 1040); if (e.k === 0) { this.shield = 12; this.say('Schild'); } else if (e.k === 1) { const d0 = p.dmg; p.dmg = Math.max(0, p.dmg - .6); if (this.lives < this.maxLives && d0 < .35) { this.lives++; this.ui.life(1); this.say('Extraleben!', 1, 'big'); } else this.say('Repariert'); } else if (e.k === 4) { this.ghost = 7; this.say('Geist: durch alle durch'); } else if (e.k === 5) { this.dbl = 12; this.say('Doppelte Punkte'); } else if (e.k === 6) { this.slowG = 5; this.say('Zeitlupe'); } else if (e.k === 3) { p.boost = Math.min(1, p.boost + .35); this.say('Turbo voll'); } else { this.say('Druckwelle!', 1, 'big'); this.snd.hit(.9, .4); this.sh += .8; for (const o of [...this.traffic, ...this.rivals, ...this.cops]) if (o.active && o.st === 'drive') { const q = rel(o.s, p.s); if (q > -25 && q < 70) this.wreck(o, o.v * o.dir * .5 + 18, Math.sign(o.d - p.d || 1) * (8 + this.R() * 6), 8 + this.R() * 4, !o.rival || Math.abs(q) < 45); } } } } }
+  pick(dt) { const p = this.p; for (const e of this.items) { e.off -= dt; const r = rel(e.s, p.s), v = e.off <= 0 && r > -8 && r < 420 && this.mode !== 'menu' && p.st === 'drive' && !this.focus; e.m.visible = v; if (!v) continue; pos(e.s, e.d, _a); e.m.position.set(_a.x, _a.y + 1.25 + Math.sin(this.t * 2.6 + e.s) * .12, _a.z); if (Math.abs(r) < 3 && Math.abs(e.d - p.d) < 2 && p.st === 'drive') { e.off = 25; this.snd.blip(520, 1040); if (e.k === 0) { this.shield = 12; this.say('Schild'); } else if (e.k === 1) { const d0 = p.dmg; p.dmg = Math.max(0, p.dmg - .6); if (this.lives < this.maxLives && d0 < .35) { this.lives++; this.ui.life(1); this.say('Extraleben!', 1, 'big'); } else this.say('Repariert'); } else if (e.k === 4) { this.ghost = 7; this.say('Geist: durch alle durch'); } else if (e.k === 5) { this.dbl = 12; this.say('Doppelte Punkte'); } else if (e.k === 6) { this.slowG = 5; this.say('Zeitlupe'); } else if (e.k === 3) { p.boost = Math.min(1, p.boost + .35); this.say('Turbo voll'); } else { this.say('Druckwelle!', 1, 'big'); this.snd.hit(.9, .4); this.sh += .8; for (const o of [...this.traffic, ...this.rivals, ...this.cops, ...this.crossing]) if (o.active && o.st === 'drive') { const q = rel(o.s, p.s); if (q > -25 && q < 70) this.wreck(o, o.v * o.dir * .5 + 18, Math.sign(o.d - p.d || 1) * (8 + this.R() * 6), 8 + this.R() * 4, !o.rival || Math.abs(q) < 45); } } } } }
   // ---------------- Takt ----------------
   update(real) {
     const p = this.p; this.slowT = Math.max(0, this.slowT - real); this.slow = damp(this.slow, this.slowT > 0 ? (p.st === 'wreck' ? .22 : .30) : this.slowG > 0 ? .55 : 1, 9, real); let dt = real * this.slow; this.t += dt; if (this.count > 0) { const c0 = Math.ceil(this.count); this.count -= real; if (Math.ceil(this.count) !== c0 && this.count < 3) { this.ui.count(Math.ceil(Math.max(this.count, 0))); this.snd.blip(this.count > 0 ? 440 : 880, this.count > 0 ? 430 : 870, .22); } }
