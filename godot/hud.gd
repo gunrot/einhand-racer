@@ -48,6 +48,14 @@ var pause_btn := Button.new()
 var title := Label.new()
 var menu_text := Label.new()
 var res_head := Label.new()
+var song_lbl := Label.new()
+var song_t := 0.0
+var roll := ScrollContainer.new()   # Abspann
+var roll_a := Control.new()
+var roll_title: Label
+var roll_b := Control.new()
+var roll_y := 0.0
+var roll_hold := 0.0
 var res_sub := Label.new()
 var res_pts := Label.new()
 var cards := {}
@@ -125,6 +133,7 @@ func _ready() -> void:
 	_result()
 	_pause()
 	_options()
+	_credits()
 	diag.position = Vector2(20, 0)
 	add_child(diag)
 	loading.color = Color("17120f")
@@ -302,6 +311,7 @@ func _menu() -> void:
 	oh.add_child(ob)
 	_style(cond, f_md, 18, DIM)
 	oh.add_child(cond)
+	oh.add_child(_button("Abspann", "cred", SHADE, Color(0.235, 0.19, 0.165, 0.88)))
 	v.add_child(oh)
 	_label(v, Label.new(), f_md, 17, DIM).text = T.t("← → oder Daumen ziehen: lenken   ·   ↑ oder hochschieben: Turbo   ·   ↓ oder runterziehen: bremsen, mit Lenken driften\nRechtzeitig durchs nächste Zeittor   ·   In der Luft ↑ ↓: Salto, rechtzeitig loslassen   ·   C: Sicht wechseln")
 
@@ -330,7 +340,91 @@ func _pause() -> void:
 	var v := _sheet("pause")
 	_label(v, Label.new(), f_big, 96, INK).text = T.t("Pause")
 	_label(v, Label.new(), f_md, 20, DIM).text = T.t("Hier wird nichts rot. Weiter, wenn du so weit bist.")
+	_label(v, song_lbl, f_md, 18, DIM)
 	_row(v, [["Weiter", "resume"], ["Neu starten", "again"], ["Einstellungen", "opt"], ["Musik: an", "music"], ["Nächstes Stück", "next"], ["Vollbild", "full"], ["Menü", "menu"]])
+
+
+func _credits() -> void:
+	var v := _sheet("cred")
+	var root: Control = sheets.cred
+	var bg := ColorRect.new()
+	bg.color = Color(0.055, 0.04, 0.04, 0.8)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(bg)
+	root.move_child(bg, 1)
+	_row(v, [["Zurück", "credx"]])
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	roll.gui_input.connect(func(e: InputEvent) -> void:   # wer selbst blättert, hält das Laufband kurz an
+		if e is InputEventMouseButton or e is InputEventScreenTouch or e is InputEventScreenDrag:
+			roll_hold = 2.5)
+	v.add_child(roll)
+	v.move_child(roll, 0)
+	var c := VBoxContainer.new()
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.mouse_filter = Control.MOUSE_FILTER_PASS
+	c.add_theme_constant_override("separation", 4)
+	roll.add_child(c)
+	c.add_child(roll_a)
+	var line := func(t: String, f: Font, size: int, col: Color) -> void:
+		_label(c, Label.new(), f, size, col).text = t
+		(c.get_child(-1) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var gap := func(h: float) -> void:
+		var g := Control.new()
+		g.custom_minimum_size.y = h
+		c.add_child(g)
+	line.call("Einhand-Racer", f_big, 84, INK)
+	roll_title = c.get_child(-1)
+	gap.call(40)
+	for s: Array in Credits.LIST:
+		if Credits.rows(s).is_empty():
+			continue
+		line.call(T.t(s[0]), f_big, 26, SAND)
+		for r: Array in Credits.rows(s):
+			var h := HFlowContainer.new()
+			h.alignment = FlowContainer.ALIGNMENT_CENTER
+			h.add_theme_constant_override("h_separation", 12)
+			h.mouse_filter = Control.MOUSE_FILTER_PASS
+			var n: Control
+			if r[2]:
+				var l := LinkButton.new()
+				l.text = r[0]
+				l.uri = r[2]
+				l.mouse_filter = Control.MOUSE_FILTER_PASS
+				l.add_theme_color_override("font_hover_color", SAND)
+				n = l
+			else:
+				var l := Label.new()
+				l.text = T.t(r[0])
+				n = l
+			_style(n, f_sb, 25, INK)
+			h.add_child(n)
+			if r[1]:
+				var w := Label.new()
+				w.text = r[1] if r[2] else T.t(r[1])
+				_style(w, f_md, 19, DIM)
+				h.add_child(w)
+			c.add_child(h)
+		if s[2]:
+			line.call(s[2], f_md, 16, DIM)
+		gap.call(40)
+	line.call(T.t("Danke an alle, die ihre Arbeit verschenken."), f_md, 24, INK)
+	line.call(T.t("Und danke fürs Fahren. Mit einer Hand."), f_md, 24, INK)
+	c.add_child(roll_b)
+
+
+func credits() -> void:
+	show_sheet("cred")
+	roll_y = 0.0
+	roll_hold = 0.0
+	roll.scroll_vertical = 0
+
+
+func song(t: String) -> void:   # Welches Stück läuft: kurz im Rennen, dauerhaft in der Pause
+	song_lbl.text = t
+	song_lbl.visible = t != ""
+	song_t = 6.0
 
 
 func _options() -> void:
@@ -505,9 +599,26 @@ func count_in(n: int) -> void:
 func tick(dt: float) -> void:
 	title.add_theme_font_size_override("font_size", 92 if draw_c.size.x > draw_c.size.y else 66)
 	var tall := draw_c.size.x < draw_c.size.y
+	for i in 3:   # hochkant untereinander, sonst liegen sie auf der Uhr
+		var b: Button = [pause_btn, cam_btn, gear_btn][i]
+		b.offset_right = -20.0 if tall else -20.0 - i * 56
+		b.offset_left = b.offset_right - 48
+		b.offset_top = 16.0 + i * 56 if tall else 16.0
+		b.offset_bottom = b.offset_top + 48
 	opt_grid.columns = 1 if tall else 2
 	diag.position = Vector2(20, draw_c.size.y - diag.size.y - 18) if state == "play" else Vector2(draw_c.size.x - diag.size.x - 20, 16)
 	msg_t -= dt
+	song_t -= dt
+	if state == "cred":
+		roll_title.add_theme_font_size_override("font_size", 52 if tall else 84)
+		roll_a.custom_minimum_size.y = roll.size.y * 0.72
+		roll_b.custom_minimum_size.y = roll.size.y * 0.46
+		roll_hold -= dt
+		if roll_hold > 0.0 or absf(roll.scroll_vertical - roll_y) > 3.0:
+			roll_y = roll.scroll_vertical
+		if roll_hold <= 0.0:
+			roll_y = minf(roll_y + dt * 46.0, maxf(0.0, roll.get_v_scroll_bar().max_value - roll.size.y))
+			roll.scroll_vertical = int(roll_y)
 	cnt_t += dt
 	add_t += dt
 	life_t += dt
@@ -561,6 +672,8 @@ func _draw_hud() -> void:
 	var W := draw_c.size.x
 	var H := draw_c.size.y
 	if state == "play":
+		if song_t > 0.0 and song_lbl.text:
+			_text(f_md, Vector2(20, H - (diag.size.y + 34 if diag.visible else 22.0)), song_lbl.text, 18, Color(INK, clampf(song_t * 2.0, 0.0, 1.0)))
 		# links oben: Platz, Zeit, Leben, Kombo
 		var x := 20.0
 		var a := T.dots(roundi(g.score / 10.0) * 10) + " " + T.t("Punkte")

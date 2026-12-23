@@ -54,10 +54,11 @@ To open a Godot version, choose *Import* in Godot and select `godot/project.godo
 
 ## License
 
-[MIT](LICENSE), © 2026 gunrot. Third-party parts keep their own licenses:
+[MIT](LICENSE), © 2026 gunrot. Third-party parts keep their own licenses.
 
-- Music, textures and the car models in `legacy/`: CC0
-- three.js: MIT. Barlow Condensed font: SIL Open Font License 1.1
-- `legacy/` add-ons Sky3D and GUT: MIT. Milky Way panorama: ESO/S. Brunier, CC BY 4.0
+## Credits
 
-Details: [web3d/CREDITS.txt](web3d/CREDITS.txt), [godot/CREDITS.txt](godot/CREDITS.txt) and the license files in `legacy/`.
+Music by **Umplix**, **Ragnar Random**, **Jason Shaw** and **HoliznaCC0**.
+Textures from **Poly Haven** and **ambientCG**. Built with **three.js** and the **Godot Engine**.
+
+The full list with authors, links and licenses: **[CREDITS.md](CREDITS.md)**. It also runs as credits in the game menu.

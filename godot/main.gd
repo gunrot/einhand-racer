@@ -64,6 +64,7 @@ func _ready() -> void:
 	game.diff = store.get_value("spiel", "stufe", "normal")
 	add_child(game)
 	game.finished.connect(_finished)
+	snd.song_changed.connect(song_note)
 	game.cockpit.setup(world)
 	game.inside_changed.connect(world.set_inside)
 	_wire()
@@ -141,7 +142,12 @@ func _shadows(fine: bool) -> void:
 	world.sun.directional_shadow_max_distance = 170.0 if fine else 110.0
 
 
+func song_note() -> void:
+	hud.song(Credits.song(snd.song) if snd.music_on and snd.music.playing else "")
+
+
 func _music_text() -> void:
+	song_note()
 	for b in hud.music_btns:
 		b.text = T.t("Musik: an" if snd.music_on else "Musik: aus")
 
@@ -215,6 +221,7 @@ func start(m: String) -> void:
 	hud.msg_t = 0.0
 	hud.show_sheet("play")
 	hud.count_in(3)
+	song_note()
 
 
 func _action(a: String) -> void:
@@ -247,6 +254,15 @@ func _action(a: String) -> void:
 			open_opt()
 		"optx":
 			close_opt()
+		"cred":
+			hud.credits()
+			snd.start()
+			snd.pause(false)
+			snd.preview(true)
+		"credx":
+			snd.preview(false)
+			snd.pause(true)
+			hud.show_sheet("menu")
 		"reset":
 			for k: String in OPT0:
 				if k != "lang" and (opt_from == "menu" or k not in ["time", "sky", "land"]):
@@ -304,6 +320,8 @@ func _unhandled_input(e: InputEvent) -> void:
 					_action("resume")
 				elif hud.state == "opt":
 					close_opt()
+				elif hud.state == "cred":
+					_action("credx")
 			KEY_C:
 				if hud.state in ["play", "pause", "menu"]:
 					next_view()

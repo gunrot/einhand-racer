@@ -1,13 +1,16 @@
 class_name Sound
 extends Node
-## Ton: Motor, Wind, Reifen, Aufprall als Schleifen und Einzelklänge, dazu drei Rockstücke (CC0).
+## Ton: Motor, Wind, Reifen, Aufprall als Schleifen und Einzelklänge, dazu Rockstücke (CC0, siehe credits.gd).
+
+signal song_changed
 
 var loops := {}
 var hits: Array[AudioStreamPlayer] = []
 var _h := 0
 var music := AudioStreamPlayer.new()
 var music_on := true
-var song := 0
+var song := -1
+var bag: Array = []     # gemischt, jedes Stück einmal, dann neu
 var rpm := 0.3
 var vol := {"all": 90.0, "mus": 80.0, "eng": 60.0, "fx": 70.0}
 var still := false
@@ -49,7 +52,6 @@ func _init() -> void:
 	music.bus = "Musik"
 	music.finished.connect(next)
 	add_child(music)
-	song = randi() % 3
 	volume()
 
 
@@ -105,10 +107,16 @@ func start() -> void:
 
 
 func next() -> void:
-	song = (song + 1) % 3
+	if bag.is_empty():
+		bag = range(Credits.SONGS.size())
+		bag.shuffle()
+		if bag[-1] == song:
+			bag.reverse()
+	song = bag.pop_back()
 	music.stream = load("res://audio/m%d.mp3" % (song + 1))
 	if music_on:
 		music.play()
+		song_changed.emit()
 
 
 func toggle_music() -> bool:

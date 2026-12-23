@@ -1,5 +1,5 @@
-// Ton: Motor, Wind, Reifen und Aufprall werden live erzeugt, dazu drei Rockstücke (CC0).
-import { clamp, damp } from './util.js';
+// Ton: Motor, Wind, Reifen und Aufprall werden live erzeugt, dazu Rockstücke (CC0, siehe credits.js).
+import { clamp, damp } from './util.js'; import { SONGS } from './credits.js';
 export class Sound {
   constructor() { this.on = false; this.music = true; this.k = 0; this.vol = { all: .9, mus: .8, eng: .6, fx: .7 }; }
   start() {
@@ -14,9 +14,9 @@ export class Sound {
     this.eg = c.createGain(); this.eg.gain.value = 0; this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.Q.value = 1.2; const ws = c.createWaveShaper(), cv = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; cv[i] = Math.tanh(x * 2.6 + .25 * x * x); } ws.curve = cv; const mix = c.createGain(); mix.gain.value = .55; mix.connect(ws); ws.connect(this.lp); this.lp.connect(this.eg); this.eg.connect(this.eng);
     this.osc = [[.5, 'sawtooth', .55], [1, 'sawtooth', .5], [1.505, 'triangle', .35], [2.01, 'square', .12], [.25, 'triangle', .5]].map(([m, t, a]) => { const o = c.createOscillator(), g = c.createGain(); o.type = t; g.gain.value = a; o.connect(g); g.connect(mix); o.start(); return [o, m]; });
     this.si = c.createOscillator(); this.si.type = 'triangle'; this.sg = c.createGain(); this.sg.gain.value = 0; this.si.connect(this.sg); this.sg.connect(this.out); this.si.start();
-    this.mlp = c.createBiquadFilter(); this.mlp.type = 'lowpass'; this.mlp.frequency.value = 18000; this.mg = c.createGain(); this.mlp.connect(this.mg); this.mg.connect(this.all); this.rain = noise('highpass', 1500, .3); this.volume(); this.el = new Audio(); this.el.preload = 'auto'; c.createMediaElementSource(this.el).connect(this.mlp); this.k = Math.floor(Math.random() * 3); this.el.onended = () => this.next(); this.next();
+    this.mlp = c.createBiquadFilter(); this.mlp.type = 'lowpass'; this.mlp.frequency.value = 18000; this.mg = c.createGain(); this.mlp.connect(this.mg); this.mg.connect(this.all); this.rain = noise('highpass', 1500, .3); this.volume(); this.el = new Audio(); this.el.preload = 'auto'; c.createMediaElementSource(this.el).connect(this.mlp); this.el.onended = () => this.next(); this.next();
   }
-  next() { if (!this.on) return; this.k = (this.k + 1) % 3; this.el.src = 'audio/m' + (this.k + 1) + '.mp3'; if (this.music) this.el.play().catch(() => {}); }
+  next() { if (!this.on) return; /* gemischt, jedes Stück einmal, dann neu */ if (!this.bag?.length) { this.bag = SONGS.map((_, i) => i); for (let i = this.bag.length; i > 1;) { const j = Math.floor(Math.random() * i--); [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; } if (this.el.src && this.bag.at(-1) === this.k) this.bag.reverse(); } this.k = this.bag.pop(); this.el.src = 'audio/m' + (this.k + 1) + '.mp3'; this.onsong?.(); if (this.music) this.el.play().catch(() => {}); }
   // Regler 0..1; quadratisch, damit sie sich gleichmäßig anfühlen
   volume(v) { Object.assign(this.vol, v); if (!this.on) return; const t = this.c.currentTime, q = this.vol, S = (n, x) => n.gain.setTargetAtTime(x, t, .03); S(this.all, q.all ** 2 * 1.2); S(this.mg, q.mus ** 2 * 1.6); S(this.eng, this.still && !this.probe ? 0 : q.eng ** 2 * 1.2); S(this.out, q.fx ** 2); }
   // Einstellungen offen: Fahrgeräusche aus, Musik läuft zum Probehören

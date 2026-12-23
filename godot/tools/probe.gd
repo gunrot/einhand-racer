@@ -84,7 +84,7 @@ func shot(a: PackedStringArray) -> void:
 		while g.next_gate() < s:
 			g.gi += 1
 	if a.size() > 5:
-		call(a[5])
+		await call(a[5])
 	var t := 0.0
 	var i := 0
 	for x in a[4].split(","):
@@ -102,6 +102,21 @@ func shot(a: PackedStringArray) -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("/tmp/%s_%d.png" % [OS.get_environment("ER_OUT") if OS.get_environment("ER_OUT") else (a[1] if a.size() < 6 else a[5]), i])
 		i += 1
+
+
+func abspann() -> void:
+	main._action("cred")
+	await get_tree().process_frame
+
+
+func musik() -> void:   # Anzeige des Stücks
+	main.snd.start()
+	main.song_note()
+
+
+func pause() -> void:
+	musik()
+	main._action("pause")
 
 
 func takedown() -> void:

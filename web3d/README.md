@@ -23,6 +23,7 @@ Then open http://localhost:8000.
 | `js/fx.js`, `js/audio.js` | Effects and sound |
 | `js/main.js`, `index.html` | Menu, settings, display, controls |
 | `js/i18n.js` | English texts |
+| `js/credits.js` | Credits and music titles (keep in step with `../CREDITS.md`) |
 | `js/diag.js` | Diagnostics overlay (F3): frame rate, stutters |
 
 Code comments are in German.
@@ -48,4 +49,4 @@ version always loads.
 ## Sources and licenses
 
 The code is under the [MIT License](../LICENSE). Music and textures are CC0, three.js is MIT, the font is
-SIL OFL. Details in `CREDITS.txt`.
+SIL OFL. Details in [CREDITS.md](../CREDITS.md) and `CREDITS.txt`.
