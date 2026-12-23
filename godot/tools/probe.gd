@@ -2,6 +2,7 @@ extends Node
 ## Testläufe ohne Bedienung.
 ##   -- sim costa,wald race,jagd        Autopilot fährt, Ausgabe von Kennzahlen
 ##      ER_HAND=0 lässt das Auto ohne jede Eingabe rollen, ER_DIFF=leicht wählt die Stufe
+##   -- tief costa,stadt 60             misst, wie tief Autos in Straße, Wand und anderen Autos stecken
 ##   -- shot costa race 0.12 1.5,3 [f]  Bilder nach t Sekunden ab Streckenanteil 0.12, f = Funktionsname unten
 var main: Node
 
@@ -51,6 +52,42 @@ func sim(a: PackedStringArray) -> void:
 			g.message.disconnect(f)
 			print("%s %s: %d s, %d Unfälle, Fehler %d, Luft %.1f s, Schnitt %d km/h, Platz %d, Tore %d, Abschüsse %d, Punkte %d, Zeit aus %s, tot %s, %.2f ms/Bild" % [id, m, tt, crashes, bad, air, vs / n * 3.6, g.rank(), g.gi, g.tds, g.score, g.timeout, g.dead, (Time.get_ticks_usec() - us) / 1000.0 / n])
 			print("   ", said)
+
+
+func tief(a: PackedStringArray) -> void:
+	var g: Game = main.game
+	for id in a[1].split(","):
+		main.track.load_track(id)
+		g.load_track()
+		g.auto = true
+		g.bot_jump = true
+		g.setup("race")
+		var m := {"Räder": [0.0, 0, 0], "Dach": [0.0, 0, 0], "Auto": [0.0, 0, 0], "Wand": [0.0, 0, 0]}
+		var put := func(k: String, v: float) -> void:
+			m[k] = [maxf(m[k][0], v), m[k][1] + (1 if v > 0.03 else 0), m[k][2] + 1]
+		var r := Track.P.new()
+		for n in int(float(a[2]) * 60.0):
+			if g.over:
+				g.over = false
+				g.setup("race")
+			g.lives = 3
+			g.clock = 20.0
+			g.update(1.0 / 60.0)
+			for list: Array[Game.Ent] in [[g.p] as Array[Game.Ent], g.traffic, g.act]:
+				for e in list:
+					if (not e.active and not e.player) or absf(e.d) > 9.3 or absf(g.trk.rel(e.s, g.p.s)) > 120.0:
+						continue
+					g.trk.at(e.s, r)
+					if e.rh <= 0.0:
+						put.call("Dach" if e.wreck or e.air else "Räder", e.box.sink(e.g.transform, e.d, r, r.y - r.bank * e.d, g.trk))
+					if not e.air and not e.wreck:
+						put.call("Wand", absf(e.d) + e.box.reach(e.psi) - (9.0 if r.kind == 1 else 9.45))
+					if e != g.p and g.ghost <= 0.0 and absf(e.y - g.p.y) < 1.2 and absf(g.trk.rel(e.s, g.p.s)) < 7.0:
+						put.call("Auto", Solid.sep(g.p.box, g.p.psi, e.box, e.psi, Vector2(g.trk.rel(e.s, g.p.s), e.d - g.p.d)).z)
+		var t := ""
+		for k: String in m:
+			t += "  %s max %.2f m, %.1f%% von %d" % [k, m[k][0], 100.0 * m[k][1] / maxi(1, m[k][2]), m[k][2]]
+		print(id, t)
 
 
 func shot(a: PackedStringArray) -> void:

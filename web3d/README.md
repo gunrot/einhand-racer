@@ -19,6 +19,7 @@ Then open http://localhost:8000.
 | `js/car.js` | Car bodies, paint, wheels |
 | `js/cockpit.js` | Cockpit: interior, instruments, rear-view mirror |
 | `js/game.js` | Driving, traffic, rivals, ramps, lives, traffic lights, cameras |
+| `js/solid.js` | Car outlines for collisions, walls and ground contact |
 | `js/post.js` | Glow, motion blur, colour grading |
 | `js/fx.js`, `js/audio.js` | Effects and sound |
 | `js/main.js`, `index.html` | Menu, settings, display, controls |

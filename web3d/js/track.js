@@ -38,7 +38,7 @@ export function at(s, o = {}) {
   for (const k of ['x', 'y', 'z', 'tx', 'tz', 'k', 'bank', 'gr']) o[k] = T[k][i] + (T[k][j] - T[k][i]) * t; o.kind = T.kind[i]; return o;
 }
 const tmp = {};
-export function pos(s, d, out) { const a = at(s, tmp); out.x = a.x - a.tz * d; out.z = a.z + a.tx * d; out.y = a.y - a.bank * d; return a; }
+export function pos(s, d, out) { const a = at(s, tmp); out.x = a.x - a.tz * d; out.z = a.z + a.tx * d; out.y = a.y = a.y - a.bank * d; return a; } // Rückgabe wie at(), y aber an der Stelle d, die Straße liegt in Kurven schräg
 export function nearest(x, z) {
   let i = T.near[Math.floor((Math.atan2(z, x) / (Math.PI * 2) + 1) % 1 * 1440) % 1440]; const D = q => { const a = x - T.x[q], b = z - T.z[q]; return a * a + b * b; };
   let best = i, bd = D(i); for (let st = 64; st >= 1; st >>= 1) for (let g = 0; g < 6; g++) { let m = 0; for (const e of [st, -st]) { const q = (best + e + T.N) % T.N, d = D(q); if (d < bd) { bd = d; m = 1; best = q; } } if (!m) break; }

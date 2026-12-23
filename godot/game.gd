@@ -12,7 +12,7 @@ signal finished(result: Dictionary)
 signal inside_changed(on: bool)
 
 const LANES := [1.9, 5.6]
-const LIM := 8.35
+const EDGE := [9.42, 8.96]   # Innenkante der Wand, im Tunnel der Bordstein
 const VMAX := 77.0
 const VB := 102.0
 const COL := [0x8b1a1a, 0x23405f, 0xb9b5a8, 0x2b3d33, 0x6f7174, 0x16181b, 0xa9713a, 0x4f6a78, 0x7a6d58, 0xd0cdc4]
@@ -90,6 +90,7 @@ class Ent:
 	var rh := 0.0
 	var ramp := {}
 	var brake_l := 0.0
+	var box: Solid
 	var mine_w := false   # vom Spieler abgeräumt
 
 
@@ -173,6 +174,7 @@ var out_t := 0.0          # so lange bleibt die Kamera nach einem Salto noch dra
 var h := {"x": 0.0, "z": 0.0, "y": 0.0, "p": 0.0, "low": 0.0}
 var _a := Track.P.new()
 var _e := Track.P.new()
+var _l := Track.P.new()
 var _ramp := {}
 
 
@@ -248,6 +250,7 @@ func _init(track: Track, camera: Camera3D, sound: Sound) -> void:
 func _car(kind: String, color: int, o := {}) -> Ent:
 	var e := Ent.new()
 	e.g = Car.new(kind, color, o)
+	e.box = Solid.of(e.g.spec)
 	e.blob = Fx.blob()
 	e.g.add_child(e.blob)
 	add_child(e.g)
@@ -546,6 +549,11 @@ func crash(why: String) -> void:
 
 
 ## Wrack fliegt, prallt, rutscht
+## So weit darf die Wagenmitte zur Seite, je nach Breite und Schrägstellung
+func lim(e: Ent) -> float:
+	return EDGE[1 if trk.at(e.s, _l).kind == 1 else 0] - e.box.reach(e.psi)
+
+
 func body(e: Ent, dt: float) -> void:
 	e.wt += dt
 	trk.at(e.s, _a)
@@ -562,7 +570,8 @@ func body(e: Ent, dt: float) -> void:
 	var gy := q.y if on else trk.h_at(q.x, q.z)
 	if kd == 1 and not on:
 		gy = -99.0
-	if absf(e.d) > LIM and absf(e.d) < LIM + 1.6 and (e.y - q.y < 1.0 or kd == 1 or (kd == 4 and e.d < 0.0)):
+	var LIM := lim(e)
+	if absf(e.d) > LIM and absf(e.d) < EDGE[0] + 0.6 and (e.y - q.y < 1.0 or kd == 1 or (kd == 4 and e.d < 0.0)):
 		e.d = sg(e.d) * LIM
 		if absf(e.vd) > 2.0:
 			fx.sparks(q + Vector3(0, 0.5, 0), Vector3(0, 2, 0), 9)
@@ -603,25 +612,29 @@ func body(e: Ent, dt: float) -> void:
 	e.roll += e.sp.z * dt
 	if randf() < dt * 22.0 and e.wt < 4.0:
 		fx.smoke(Vector3(q.x, e.y + 0.8, q.z), tx * e.vs * 0.6, tz * e.vs * 0.6, 0.8, true)
-	place(e, (absf(sin(e.roll)) * 0.75 + (1.15 if cos(e.roll) < 0.0 else 0.0)) * 0.9)
+	place(e)
 
 
-func place(e: Ent, lift := 0.0) -> void:
+func place(e: Ent) -> void:
 	trk.at(e.s, _e)
 	var g := e.g
 	var dir := PI if e.dir < 0 else 0.0
 	var cp_ := cos(e.psi + dir)
-	var o := Vector3(_e.x - _e.tz * e.d, e.y + lift, _e.z + _e.tx * e.d)
+	var o := Vector3(_e.x - _e.tz * e.d, e.y, _e.z + _e.tx * e.d)
 	var r := Vector3(e.pit, atan2(_e.tx, _e.tz) - e.psi + dir, e.roll) if e.wreck else Vector3(-atan(_e.gr) * cp_, atan2(_e.tx, _e.tz) - e.psi + dir, _e.bank * cp_)
 	if not e.wreck and e.player:
 		if e.flip != 0.0:
 			r.x += e.flip
-			var f := Basis.from_euler(r) * Vector3(0, 0.62, 0)
-			o += Vector3(-f.x, 0.62 - f.y, -f.z)
 		elif e.air:
 			r.x -= clampf(e.vy * 0.02, -0.2, 0.24)
 		elif e.rh > 0.0 and e.ramp:
 			r.x -= atan(e.ramp.h * (0.55 + 0.9 * clampf(trk.rel(e.s, e.ramp.s) / e.ramp.len, 0.0, 1.0)) / e.ramp.len)
+	if e.wreck or e.air:   # dreht sich um die Mitte, und kein Blech im Boden, auch nicht auf dem Dach
+		var b := Basis.from_euler(r)
+		if e.wreck or e.flip != 0.0:
+			var f := b * Vector3(0, 0.62, 0)
+			o += Vector3(-f.x, 0.62 - f.y, -f.z)
+		o.y += e.box.sink(Transform3D(b, o), e.d, _e, _e.y - _e.bank * e.d, trk)
 	g.position = o
 	g.rotation = r
 	g.body.rotation = Vector3.ZERO if e.wreck else Vector3(e.pit, 0, e.roll)
@@ -716,6 +729,7 @@ func drive(dt: float) -> void:
 			message.emit("Weg von der Mauer!", "red")
 		if p.wreck:
 			return
+	var LIM := lim(p)
 	if absf(p.d) > LIM:
 		var s := sg(p.d)
 		p.d = s * LIM
@@ -986,6 +1000,7 @@ func ai(e: Ent, dt: float) -> void:
 
 
 func edge(e: Ent, dt: float) -> void:
+	var LIM := lim(e)
 	if absf(e.d) <= LIM:
 		return
 	var s := sg(e.d)
@@ -1100,7 +1115,7 @@ func cars(dt: float) -> void:
 	# Zusammenstöße
 	for list: Array[Ent] in [traffic, act]:
 		for e in list:
-			if not e.active or absf(e.d - p.d) > 1.95:
+			if not e.active or absf(e.d - p.d) > (1.95 if p.wreck else 6.0):
 				continue
 			if p.wreck:
 				if absf(p.vs) > 6.0 and not e.wreck and absf(trk.rel(e.s, p.s)) < 4.0 and p.y - e.y < 1.6:
@@ -1110,6 +1125,7 @@ func cars(dt: float) -> void:
 					p.vd -= sd * 3.0
 			else:
 				hit(e)
+	apart()
 	for e in act:
 		if not e.active or e.wreck:
 			continue
@@ -1132,12 +1148,55 @@ func cars(dt: float) -> void:
 				wreck(e, e.v * 0.6, (rng.randf() - 0.5) * 8.0, 6.0, true)
 
 
+## Autos, die sich noch überdecken, auf kürzestem Weg auseinanderschieben: Wracks weichen ganz, sonst jeder zur Hälfte
+func apart() -> void:
+	var l: Array[Ent] = []
+	if ghost <= 0.0:
+		l.append(p)
+	for list: Array[Ent] in [traffic, act]:
+		for e in list:
+			if e.active:
+				l.append(e)
+	for i in l.size():
+		for j in range(i + 1, l.size()):
+			var a := l[i]
+			var b := l[j]
+			if absf(b.d - a.d) > 6.0 or absf(a.y - b.y) > 1.2:
+				continue
+			var r := trk.rel(b.s, a.s)
+			if absf(r) > 6.0:
+				continue
+			var o := Solid.sep(a.box, a.psi, b.box, b.psi, Vector2(r, b.d - a.d))
+			if o.z <= 0.0:
+				continue
+			var k := 0.5 if a.wreck == b.wreck else (1.0 if a.wreck else 0.0)
+			var m := o.z + 0.01
+			_shift(a, -o.x * m * k, -o.y * m * k)
+			_shift(b, o.x * m * (1.0 - k), o.y * m * (1.0 - k))
+			if not a.wreck and not b.wreck and absf(o.x) > 0.7 and a.dir == b.dir:
+				var a_back := (r > 0.0) == (a.dir > 0)
+				var h := a if a_back else b
+				h.v = minf(h.v, (b if a_back else a).v + 1.0)
+
+
+func _shift(e: Ent, ds: float, dd: float) -> void:
+	e.s = trk.wrap(e.s + ds)
+	e.prog += ds
+	e.d += dd
+	var m := lim(e)
+	if absf(e.d) > m and absf(e.d) < 10.0:
+		e.d = sg(e.d) * m
+	if not e.wreck and not e.air and e.rh <= 0.0:
+		e.y = trk.pos(e.s, e.d).y
+	place(e)
+
+
 func hit(e: Ent) -> void:
-	const W2 := 1.93
-	const L2 := 4.45
+	var W2 := p.box.w + e.box.w
+	var L2 := p.box.l + e.box.l
 	var r := trk.rel(e.s, p.s)
 	var dd := e.d - p.d
-	if absf(r) > L2 or absf(dd) > W2 or absf(e.y - p.y) > 1.5 or ghost > 0.0:
+	if absf(r) > 7.0 or absf(e.y - p.y) > 1.5 or ghost > 0.0 or Solid.sep(p.box, p.psi, e.box, e.psi, Vector2(r, dd)).z <= 0.0:
 		return
 	var sd := sg(dd)
 	if p.air and p.y - e.y > 0.4 and not e.wreck and p.vy < 0.0:
@@ -1148,8 +1207,8 @@ func hit(e: Ent) -> void:
 		return
 	var rv := p.v * cos(p.th) - (e.vs if e.wreck else e.v * e.dir)
 	var rl := p.v * sin(p.th) + p.vd - (e.vd + e.lat)
-	var t_s := (L2 - absf(r)) / maxf(absf(rv), 0.1)
-	var t_d := (W2 - absf(dd)) / maxf(absf(rl), 0.1)
+	var t_s := maxf(0.0, L2 - absf(r)) / maxf(absf(rv), 0.1)
+	var t_d := maxf(0.0, W2 - absf(dd)) / maxf(absf(rl), 0.1)
 	var now := t - e.last_hit > 0.25
 	e.last_hit = t
 	trk.at(p.s, _a)
