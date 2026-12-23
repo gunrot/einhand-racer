@@ -9,7 +9,8 @@ var props: Node3D
 var env := Environment.new()
 var sun := DirectionalLight3D.new()
 var water := MeshInstance3D.new()
-var weather: MultiMeshInstance3D
+var weather: Array[MultiMeshInstance3D] = []
+var lang := "de"          # Sprache der Schilder
 var sky_vp: SubViewport
 var lut_built := false
 
@@ -122,12 +123,12 @@ func build(t: Track) -> void:
 	set_g("g_a1", v3(th.air[1]))
 	set_g("g_c1", v3(th.cloud[1]))
 	set_g("g_fogk", float(th.fog))
-	var night: float = 1.0 if th.get("night") else 0.0
-	var ice: float = 1.0 if th.get("ice") else 0.0
-	set_g("g_headi", night)
+	var night: float = 1.0 if th.night > 0 else 0.0
+	var ice: float = 1.0 if th.ice > 0 else 0.0
+	set_g("g_headi", float(th.head))
 	var gd := t.grid
 	set_g("g_grid", Vector4(gd.x0, gd.z0, 1.0 / (gd.nx * gd.c), 1.0 / (gd.nz * gd.c)))
-	set_g("t_bake", ImageTexture.create_from_image(Image.create_from_data(int(gd.nx), int(gd.nz), false, Image.FORMAT_RGBA8, t.part(t.meta.bake))))
+	set_g("t_bake", ImageTexture.create_from_image(Image.create_from_data(int(gd.nx), int(gd.nz), false, Image.FORMAT_RGBA8, t.part(t.meta.bakes[th.time] if th.time else t.meta.bake))))
 	set_g("t_height", ImageTexture.create_from_image(Image.create_from_data(int(gd.nx), int(gd.nz), false, Image.FORMAT_RF, t.part(t.meta.height))))
 	sun.look_at_from_position(Vector3.ZERO, -sd, Vector3.UP if absf(sd.y) < 0.99 else Vector3.RIGHT)
 	sun.light_color = Color(th.light[0], th.light[1], th.light[2]).linear_to_srgb()
@@ -135,7 +136,7 @@ func build(t: Track) -> void:
 	env.ambient_light_energy = float(th.env)
 	env.tonemap_exposure = float(th.exp) / 1.8
 	_sky(th, night)
-	water.material_override = mat("water", {"ice": ice, "night": night})
+	water.material_override = mat("water", {"ice": 0.0 if th.get("sea") else ice, "night": night})
 	_meshes(t, g, night, ice)
 	_weather(th)
 
@@ -151,10 +152,10 @@ func _sky(th: Dictionary, night: float) -> void:
 	var gk := 0.12 if night > 0.0 else 0.55
 	var r := ColorRect.new()
 	r.size = Vector2(4096, 2048)
-	r.material = mat("sky_bake", {"s0": v3(th.sky[0]), "s1": v3(th.sky[1]), "c0": v3(th.cloud[0]), "c1": v3(th.cloud[1]), "cl": float(th.cloudAmt), "night": night, "ground": v3(th.g.dry) * gk})
+	r.material = mat("sky_bake", {"s0": v3(th.sky[0]), "s1": v3(th.sky[1]), "c0": v3(th.cloud[0]), "c1": v3(th.cloud[1]), "cl": float(th.cloudAmt), "night": night * float(th.disc), "ground": v3(th.g.dry) * gk})
 	sky_vp.add_child(r)
 	add_child(sky_vp)
-	env.sky.sky_material = mat("sky", {"pan": sky_vp.get_texture()})
+	env.sky.sky_material = mat("sky", {"pan": sky_vp.get_texture(), "disc": float(th.disc)})
 	set_g("t_sky", sky_vp.get_texture())
 
 
@@ -187,11 +188,16 @@ func _material(m: Dictionary, g: Dictionary, night: float, ice: float, id: Strin
 		var sa := v3(g.sand)
 		return mat("terrain", {"t_rock": tex("rock"), "t_rock_n": tex("rockN"), "t_grass": tex("grass"), "t_grass_n": tex("grassN"), "rock_a": v3(g.rockA), "rock_b": v3(g.rockB), "dry": v3(g.dry), "grn": v3(g.grn), "soil": so, "sand": sa, "gravel": so * 0.55 + sa * 0.3, "gmix": Vector2(g.gmix[0], g.gmix[1]), "slope": Vector2(g.slope[0], g.slope[1]), "snow": float(g.snow), "banded": 1.0 if g.get("strat") else 0.0, "ice": ice})
 	if key == "road":
-		return mat("road", {"t_as": tex("asph"), "t_as_n": tex("asphN"), "edge": v3(g.soil) * 0.5 + v3(g.sand) * 0.25, "wet": float(track.th.get("wet", 0.0)), "ice": ice, "night": night})
+		return mat("road", {"t_as": tex("asph"), "t_as_n": tex("asphN"), "edge": v3(g.soil) * 0.5 + v3(g.sand) * 0.25, "wet": float(track.th.get("wet", 0.0)), "ice": ice, "night": night if track.th.get("city") else 0.0})
 	if key.begins_with("leaf"):
 		return mat("leaf", {"t_map": _map(m.map, id), "tint": c, "cut": float(m.cut), "ice": ice})
-	if key == "facade":
-		return mat("facade")
+	var th := track.th
+	var dusk: bool = night > 0.0 or th.power < 4.9
+	if key.begins_with("facade"):
+		return mat("facade", {"wall_a": Vector3(0.10, 0.10, 0.115) if night > 0.0 else Vector3(0.34, 0.35, 0.37), "wall_b": Vector3(0.20, 0.17, 0.15) if night > 0.0 else Vector3(0.58, 0.50, 0.42), "lamps": 1.0 if night > 0.0 else (0.12 if th.power > 3.0 else 0.55)})
+	if key == "glowOff" and dusk:   # Laternen gehen bei Dämmerung an
+		m = m.duplicate()
+		m.merge({"c": [0, 0, 0], "e": [1.0, 0.434, 0.117], "ei": 5.0}, true)
 	var p := {"tint": c, "rough": float(m.r), "metal": float(m.m), "glow": v3(m.e) * float(m.ei), "vc": m.vc > 0, "ice": ice, "mode": 0}
 	if key == "plas":
 		p.merge({"mode": 1, "t_p": tex("plaster")}, true)
@@ -203,9 +209,16 @@ func _material(m: Dictionary, g: Dictionary, night: float, ice: float, id: Strin
 		p.merge({"mode": 4, "t_rock": tex("rock"), "rockc": (v3(g.rockA) + v3(g.rockB)) * 0.5}, true)
 	elif key == "cac":
 		p.mode = 5
+	elif key == "gla":   # dunkle Scheiben, nachts brennt in einem Teil Licht
+		p.merge({"mode": 6, "lit": 0.55 if night > 0.0 else (0.38 if th.storm or th.winter else 0.0)}, true)
+	elif key == "lit" and not dusk and not th.winter and th.time:
+		p.merge({"glow": Vector3.ZERO, "rough": 0.06, "metal": 0.3}, true)
 	if m.has("map"):
 		p.merge({"has_map": true, "t_map": _map(m.map, id)}, true)
-	if m.has("emissiveMap"):
+	if key == "sign" or key == "gb":
+		var en := "res://data/%s_en_%s.png" % [id, str(m.map).substr(1)]
+		p.merge({"glow_map": key == "sign", "t_map": load(en) if lang == "en" else _map(m.map, id), "glow": (Vector3.ONE * 0.35 if key == "sign" else Vector3(0.254, 0.011, 0.007) * 0.8) * night}, true)
+	elif m.has("emissiveMap"):
 		p.merge({"glow_map": true, "t_map": _map(m.emissiveMap, id)}, true)
 	var r := mat("plain_ds" if m.ds > 0 else "plain", p)
 	if key == "chk":
@@ -233,6 +246,8 @@ func _meshes(t: Track, g: Dictionary, night: float, ice: float) -> void:
 			mm.mesh = meshes[int(o.g)]
 			mm.instance_count = int(o.inst[0])
 			mm.buffer = t.part([o.inst[2], o.inst[3]]).to_float32_array()
+			if t.th.winter and str(t.meta.mats[int(o.m)].key).ends_with("leafgra"):   # unter Schnee schaut kaum Gras heraus
+				mm.visible_instance_count = mm.instance_count / 14
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
 			n = mi
@@ -248,31 +263,39 @@ func _meshes(t: Track, g: Dictionary, night: float, ice: float) -> void:
 		props.add_child(n)
 
 
-## Regen oder Schnee: Kasten um die Kamera, Bewegung komplett im Shader
+## Regen und Schnee: Kasten um die Kamera, Bewegung komplett im Shader
 func _weather(th: Dictionary) -> void:
-	if weather:
-		weather.free()
-		weather = null
-	if not th.get("rain") and not th.get("flakes"):
-		return
-	var snow: bool = th.get("flakes") != null
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_custom_data = true
-	var q := QuadMesh.new()
-	q.size = Vector2(2, 2)
-	mm.mesh = q
-	mm.instance_count = 1500 if snow else 1700
-	var r := RandomNumberGenerator.new()
-	r.seed = 3
-	for i in mm.instance_count:
-		mm.set_instance_custom_data(i, Color(r.randf(), r.randf(), r.randf()))
-	weather = MultiMeshInstance3D.new()
-	weather.multimesh = mm
-	weather.custom_aabb = AABB(Vector3(-20000, -20000, -20000), Vector3(40000, 40000, 40000))
-	weather.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	weather.material_override = mat("weather", {"snow": 1.0 if snow else 0.0})
-	add_child(weather)
+	for w in weather:
+		w.free()
+	weather.clear()
+	for snow: bool in [false, true]:
+		var k: float = th.flakes if snow else th.rain
+		if k <= 0.0:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		var q := QuadMesh.new()
+		q.size = Vector2(2, 2)
+		mm.mesh = q
+		mm.instance_count = roundi((1500 if snow else 1700) * k)
+		var r := RandomNumberGenerator.new()
+		r.seed = 3
+		for i in mm.instance_count:
+			mm.set_instance_custom_data(i, Color(r.randf(), r.randf(), r.randf()))
+		var w := MultiMeshInstance3D.new()
+		w.multimesh = mm
+		w.custom_aabb = AABB(Vector3(-20000, -20000, -20000), Vector3(40000, 40000, 40000))
+		w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		w.material_override = mat("weather", {"snow": 1.0 if snow else 0.0})
+		add_child(w)
+		weather.append(w)
+
+
+## Im Cockpit fallen die Tropfen erst vor der Scheibe
+func set_inside(on: bool) -> void:
+	for w in weather:
+		(w.material_override as ShaderMaterial).set_shader_parameter("inside", 1.0 if on else 0.0)
 
 
 func follow(cam: Camera3D) -> void:

@@ -41,7 +41,7 @@ The car accelerates on its own.
 | Folder | Contents |
 |---|---|
 | `web3d/` | The game, built with three.js. This is where new features go first |
-| `godot/` | A port to Godot 4.7 with the same cars, tracks and driving rules. In German, and without some newer features such as traffic lights and cockpit |
+| `godot/` | A port to Godot 4.7 with the same cars, tracks, driving rules and settings, in English and German |
 | `legacy/` | The first version, built with Godot 4 (git tag `godot-v1`). Its README is in German |
 
 To open a Godot version, choose *Import* in Godot and select `godot/project.godot` or `legacy/project.godot`.

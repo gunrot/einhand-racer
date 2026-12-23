@@ -5,6 +5,7 @@ extends CanvasLayer
 signal action(name: String)
 signal track_chosen(id: String)
 signal diff_chosen(name: String)
+signal opt_set(key: String, value: Variant)
 
 const INK := Color("f4efe4")
 const DIM := Color(0.957, 0.937, 0.894, 0.74)
@@ -12,7 +13,28 @@ const RED := Color("d8402c")
 const SAND := Color("e9b872")
 const SHADE := Color(0.055, 0.047, 0.055, 0.66)
 
+## Einstellungen: [Gruppe, nur im Hauptmenü, [[Schlüssel, Name, Auswahl oder null für Regler], …]]
+const VIEWS := {"nah": "Hinter dem Auto", "hoch": "Übersicht", "cockpit": "Cockpit"}
+const ONOFF := {"1": "An", "0": "Aus"}
+const OPT := [
+	["Strecke", true, [["time", "Tageszeit", Mood.TIMES], ["sky", "Wetter", Mood.SKIES], ["land", "Landschaft", Mood.LANDS]]],
+	["Ton", false, [["all", "Gesamt", null], ["mus", "Musik", null], ["eng", "Motor", null], ["fx", "Geräusche", null]]],
+	["Fahren", false, [["cars", "Verkehr", {"0.5": "Wenig", "1": "Normal", "1.4": "Viel"}], ["tl", "Zeit bis zum Tor", {"1.4": "Entspannt", "1": "Normal", "0.85": "Knapp"}], ["steer", "Lenkung", {"0.7": "Ruhig", "1": "Normal", "1.35": "Direkt"}], ["view", "Kamera", VIEWS]]],
+	["Bild", false, [["gfx", "Qualität", {"auto": "Automatisch", "low": "Niedrig", "mid": "Mittel", "high": "Hoch"}], ["blur", "Bewegungsunschärfe", {"1": "An", "0.45": "Schwach", "0": "Aus"}], ["shake", "Kamerawackeln", ONOFF], ["mir", "Rückspiegel", ONOFF], ["diag", "Diagnose (F3)", ONOFF]]],
+	["Sprache · Language", true, [["lang", "Sprache", {"de": "Deutsch", "en": "English"}]]],
+]
+
 var game: Game
+var opt := {}
+var opt_grid := GridContainer.new()
+var opt_groups: Array[Array] = []     # [Kasten, nur im Hauptmenü]
+var opt_btns := {}
+var opt_sliders := {}
+var opt_hint := Label.new()
+var cond := Label.new()
+var cam_btn := Button.new()
+var gear_btn := Button.new()
+var diag := Diag.new()
 var infos := {}
 var f_big: Font = load("res://font/barlow-condensed-latin-700-italic.woff2")
 var f_it: Font = load("res://font/barlow-condensed-latin-600-italic.woff2")
@@ -89,33 +111,47 @@ func _ready() -> void:
 	add_child(tint)
 	add_child(draw_c)
 	draw_c.draw.connect(_draw_hud)
-	pause_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	pause_btn.offset_left = -68
-	pause_btn.offset_right = -20
-	pause_btn.offset_top = 16
-	pause_btn.offset_bottom = 64
-	pause_btn.focus_mode = Control.FOCUS_NONE
-	pause_btn.tooltip_text = "Pause"
-	for s: String in ["normal", "hover", "pressed"]:
-		pause_btn.add_theme_stylebox_override(s, _box(SHADE))
-	pause_btn.draw.connect(func() -> void:
+	_corner(pause_btn, 0, "Pause", "pause", func() -> void:
 		pause_btn.draw_rect(Rect2(16, 15, 5, 18), INK)
 		pause_btn.draw_rect(Rect2(27, 15, 5, 18), INK))
-	pause_btn.pressed.connect(action.emit.bind("pause"))
-	add_child(pause_btn)
+	_corner(cam_btn, 1, "Kamera wechseln", "view", func() -> void:
+		cam_btn.draw_polyline([Vector2(12, 18), Vector2(17, 18), Vector2(20, 14), Vector2(28, 14), Vector2(31, 18), Vector2(36, 18), Vector2(36, 34), Vector2(12, 34), Vector2(12, 17)], INK, 2.0, true)
+		cam_btn.draw_arc(Vector2(24, 26), 5, 0, TAU, 24, INK, 2.0, true))
+	_corner(gear_btn, 2, "Einstellungen", "opt", func() -> void:
+		for q: Array in [[18, 30], [30, 18]]:
+			gear_btn.draw_line(Vector2(12, q[0]), Vector2(36, q[0]), INK, 2.0)
+			gear_btn.draw_circle(Vector2(q[1], q[0]), 4.5, INK))
 	_menu()
 	_result()
 	_pause()
+	_options()
+	diag.position = Vector2(20, 0)
+	add_child(diag)
 	loading.color = Color("17120f")
 	loading.mouse_filter = Control.MOUSE_FILTER_STOP
 	load_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
 	load_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	load_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_style(load_lbl, f_md, 24, INK)
-	load_lbl.text = "Die Strecke wird aufgebaut …"
+	load_lbl.text = T.t("Das Spiel wird geladen …")
 	loading.add_child(load_lbl)
 	add_child(loading)
 	show_sheet("load")
+
+
+func _corner(b: Button, i: int, tip: String, act: String, icon: Callable) -> void:
+	b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	b.offset_right = -20 - i * 56
+	b.offset_left = b.offset_right - 48
+	b.offset_top = 16
+	b.offset_bottom = 64
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = T.t(tip)
+	for st: String in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st, _box(SHADE))
+	b.draw.connect(icon)
+	b.pressed.connect(action.emit.bind(act))
+	add_child(b)
 
 
 func _box(c: Color, left := Color.TRANSPARENT) -> StyleBoxFlat:
@@ -139,7 +175,7 @@ func _style(l: Control, f: Font, size: int, c: Color) -> void:
 
 func _button(text: String, act: String, c: Color, hover: Color, left := Color.TRANSPARENT) -> Button:
 	var b := Button.new()
-	b.text = text
+	b.text = T.t(text)
 	b.custom_minimum_size.y = 46
 	_style(b, f_sb, 21, INK)
 	for s: String in ["font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
@@ -202,8 +238,8 @@ func _mode(title: String, sub: String, act: String, main_ := false) -> Button:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col := Color(1, 1, 1, 0.9) if main_ else DIM
 	b.draw.connect(func() -> void:
-		b.draw_string(f_big, Vector2(20, 36), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, INK)
-		b.draw_string(f_md, Vector2(20, 60), sub, HORIZONTAL_ALIGNMENT_LEFT, b.size.x - 26, 17, col))
+		b.draw_string(f_big, Vector2(20, 36), T.t(title), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, INK)
+		b.draw_string(f_md, Vector2(20, 60), T.t(sub), HORIZONTAL_ALIGNMENT_LEFT, b.size.x - 26, 17, col))
 	return b
 
 
@@ -230,9 +266,9 @@ func _menu() -> void:
 		c.flat = true
 		c.custom_minimum_size = Vector2(152, 110)
 		c.cols.assign([srgb.call(th.sky[1]), srgb.call(th.air[1]), srgb.call(th.g.dry), srgb.call(th.g.rockA)])
-		c.title = th.name
-		c.sub = th.sub
-		c.tooltip_text = th.name + ": " + th.sub
+		c.title = T.t(th.name)
+		c.sub = T.t(th.sub)
+		c.tooltip_text = c.title + ": " + c.sub
 		c.pressed.connect(track_chosen.emit.bind(id))
 		h.add_child(c)
 		cards[id] = c
@@ -260,7 +296,14 @@ func _menu() -> void:
 		d.add_child(b)
 		diffs[n[0]] = b
 	v.add_child(d)
-	_label(v, Label.new(), f_md, 17, DIM).text = "← → oder Daumen ziehen: lenken   ·   ↑ oder hochschieben: Turbo   ·   ↓ oder runterziehen: bremsen, mit Lenken driften\nRechtzeitig durchs nächste Zeittor   ·   In der Luft ↑ ↓: Salto, rechtzeitig loslassen"
+	var ob := _button("Einstellungen", "opt", SHADE, Color(0.235, 0.19, 0.165, 0.88))
+	var oh := HBoxContainer.new()
+	oh.add_theme_constant_override("separation", 14)
+	oh.add_child(ob)
+	_style(cond, f_md, 18, DIM)
+	oh.add_child(cond)
+	v.add_child(oh)
+	_label(v, Label.new(), f_md, 17, DIM).text = T.t("← → oder Daumen ziehen: lenken   ·   ↑ oder hochschieben: Turbo   ·   ↓ oder runterziehen: bremsen, mit Lenken driften\nRechtzeitig durchs nächste Zeittor   ·   In der Luft ↑ ↓: Salto, rechtzeitig loslassen   ·   C: Sicht wechseln")
 
 
 func _row(v: VBoxContainer, list: Array) -> void:
@@ -285,24 +328,146 @@ func _result() -> void:
 
 func _pause() -> void:
 	var v := _sheet("pause")
-	_label(v, Label.new(), f_big, 96, INK).text = "Pause"
-	_label(v, Label.new(), f_md, 20, DIM).text = "Ampel gibt’s hier keine. Weiter, wenn du so weit bist."
-	_row(v, [["Weiter", "resume"], ["Neu starten", "again"], ["Musik: an", "music"], ["Nächstes Stück", "next"], ["Vollbild", "full"], ["Menü", "menu"]])
+	_label(v, Label.new(), f_big, 96, INK).text = T.t("Pause")
+	_label(v, Label.new(), f_md, 20, DIM).text = T.t("Hier wird nichts rot. Weiter, wenn du so weit bist.")
+	_row(v, [["Weiter", "resume"], ["Neu starten", "again"], ["Einstellungen", "opt"], ["Musik: an", "music"], ["Nächstes Stück", "next"], ["Vollbild", "full"], ["Menü", "menu"]])
 
 
-func show_sheet(id: String) -> void:   # menu, result, pause, load oder play
+func _options() -> void:
+	var v := _sheet("opt")
+	var root: Control = sheets.opt
+	var bg := ColorRect.new()
+	bg.color = Color(0.067, 0.047, 0.043, 0.86)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(bg)
+	root.move_child(bg, 1)
+	v.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_label(v, Label.new(), f_big, 54, INK).text = T.t("Einstellungen")
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.follow_focus = true
+	v.add_child(sc)
+	opt_grid.columns = 2
+	opt_grid.add_theme_constant_override("h_separation", 44)
+	opt_grid.add_theme_constant_override("v_separation", 16)
+	opt_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(opt_grid)
+	for g: Array in OPT:
+		var box := VBoxContainer.new()
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_theme_constant_override("separation", 5)
+		_label(box, Label.new(), f_big, 26, SAND).text = T.t(g[0])
+		for e: Array in g[2]:
+			box.add_child(_option(e))
+		opt_grid.add_child(box)
+		opt_groups.append([box, g[1]])
+	_label(v, opt_hint, f_md, 18, DIM).text = T.t("Tageszeit, Wetter, Landschaft und Sprache stellst du im Hauptmenü ein.")
+	_row(v, [["Fertig", "optx"], ["Zurücksetzen", "reset"]])
+
+
+func _option(e: Array) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var l := Label.new()
+	_style(l, f_md, 19, INK)
+	l.text = T.t(e[1])
+	l.custom_minimum_size.x = 146
+	h.add_child(l)
+	var key: String = e[0]
+	if e[2] == null:
+		var s := HSlider.new()
+		s.min_value = 0
+		s.max_value = 100
+		s.step = 5
+		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		s.custom_minimum_size = Vector2(110, 40)
+		var out := Label.new()
+		_style(out, f_md, 19, DIM)
+		out.custom_minimum_size.x = 48
+		out.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		for st: Array in [["slider", Color(1, 1, 1, 0.2)], ["grabber_area", SAND], ["grabber_area_highlight", SAND]]:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = st[1]
+			sb.content_margin_top = 3
+			sb.content_margin_bottom = 3
+			s.add_theme_stylebox_override(st[0], sb)
+		s.value_changed.connect(func(x: float) -> void:
+			out.text = "%d %%" % x
+			opt_set.emit(key, x))
+		opt_sliders[key] = [s, out]
+		h.add_child(s)
+		h.add_child(out)
+		return h
+	var f := HFlowContainer.new()
+	f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	f.add_theme_constant_override("h_separation", 4)
+	f.add_theme_constant_override("v_separation", 4)
+	var grp := ButtonGroup.new()
+	for k: String in e[2]:
+		var b := _toggle(e[2][k], grp)
+		b.pressed.connect(func() -> void: opt_set.emit(key, k))
+		f.add_child(b)
+		opt_btns[key + "/" + k] = b
+	h.add_child(f)
+	return h
+
+
+func _toggle(text: String, grp: ButtonGroup) -> Button:
+	var b := _button(text, "", Color(1, 1, 1, 0.09), Color(1, 1, 1, 0.16))
+	b.toggle_mode = true
+	b.button_group = grp
+	b.custom_minimum_size.y = 40
+	_style(b, f_sb, 18, DIM)
+	for st: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		var q := _box(SAND if st.ends_with("pressed") else Color(1, 1, 1, 0.09 if st == "normal" else 0.16))
+		q.content_margin_left = 12
+		q.content_margin_right = 12
+		q.content_margin_top = 5
+		q.content_margin_bottom = 6
+		b.add_theme_stylebox_override(st, q)
+	for st: String in ["font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(st, Color("17120f"))
+	return b
+
+
+## Anzeige der Einstellungen an die gespeicherten Werte angleichen
+func sync() -> void:
+	for k: String in opt_btns:
+		var q := k.split("/")
+		opt_btns[k].set_pressed_no_signal(str(opt[q[0]]) == q[1])
+	for k: String in opt_sliders:
+		opt_sliders[k][0].set_value_no_signal(opt[k])
+		opt_sliders[k][1].text = "%d %%" % opt[k]
+	var c: Array[String] = []
+	for q: Array in [["time", Mood.TIMES], ["sky", Mood.SKIES], ["land", Mood.LANDS]]:
+		if opt[q[0]] != "auto":
+			c.append(T.t(q[1][opt[q[0]]]))
+	cond.text = " · ".join(c) if c else T.t("Tageszeit, Wetter, Ton, Bild")
+
+
+func options(from_menu: bool) -> void:
+	for g in opt_groups:
+		g[0].visible = from_menu or not g[1]
+	opt_hint.visible = not from_menu
+	sync()
+	show_sheet("opt")
+
+
+func show_sheet(id: String) -> void:   # menu, result, pause, opt, load oder play
 	state = id
 	for k: String in sheets:
 		sheets[k].visible = k == id
 	loading.visible = id == "load"
-	pause_btn.visible = id == "play"
+	for b: Button in [pause_btn, cam_btn, gear_btn]:
+		b.visible = id == "play"
 	if sheets.has(id):
-		var b: Button = sheets[id].find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return not x is Card)[0]
+		var b: Button = sheets[id].find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return not x is Card and x.is_visible_in_tree())[0 if id != "opt" else -2]
 		b.grab_focus.call_deferred()
 
 
 func info(th: Dictionary, id: String, diff: String) -> void:
-	menu_text.text = th.text
+	menu_text.text = T.t(th.text)
 	cards[id].set_pressed_no_signal(true)
 	for k: String in cards:
 		cards[k].queue_redraw()
@@ -313,7 +478,7 @@ func info(th: Dictionary, id: String, diff: String) -> void:
 func bind(g: Game) -> void:
 	game = g
 	g.message.connect(func(t: String, s: String) -> void:
-		msg = t
+		msg = T.t(t) if T.EN.has(t) else t
 		msg_style = s
 		msg_t = 1.7 if s == "big" else 1.1)
 	g.counted.connect(count_in)
@@ -328,17 +493,20 @@ func bind(g: Game) -> void:
 		crash_on = why != ""
 		if why:
 			msg_t = 0.0
-			crash_head = ("Letztes Leben!" if lives == 1 else "") if lives > 0 else "Totalschaden."
-			crash_sub = {"Dach": "Räder nach unten, das war die Aufgabe.", "Frontal": "Der hatte Vorfahrt.", "Mauer": "Die Mauer war zuerst da.", "Schrott": "Mehr Beule als Auto."}.get(why, "Abstand halten wär’s gewesen."))
+			crash_head = (T.t("Letztes Leben!") if lives == 1 else "") if lives > 0 else T.t("Totalschaden.")
+			crash_sub = T.t({"Quer": "Rot heißt: Da kommt einer von der Seite.", "Dach": "Räder nach unten, das war die Aufgabe.", "Frontal": "Der hatte Vorfahrt.", "Mauer": "Die Mauer war zuerst da.", "Schrott": "Mehr Beule als Auto."}.get(why, "Abstand halten wär’s gewesen.")))
 
 
 func count_in(n: int) -> void:
-	cnt = str(n) if n else "LOS!"
+	cnt = str(n) if n else T.t("LOS!")
 	cnt_t = 0.0
 
 
 func tick(dt: float) -> void:
 	title.add_theme_font_size_override("font_size", 92 if draw_c.size.x > draw_c.size.y else 66)
+	var tall := draw_c.size.x < draw_c.size.y
+	opt_grid.columns = 1 if tall else 2
+	diag.position = Vector2(20, draw_c.size.y - diag.size.y - 18) if state == "play" else Vector2(draw_c.size.x - diag.size.x - 20, 16)
 	msg_t -= dt
 	cnt_t += dt
 	add_t += dt
@@ -381,7 +549,8 @@ func _car(p: Vector2, k: float, c: Color) -> void:
 
 
 static func clock_text(t: float) -> String:
-	return "%d:%s" % [int(t / 60.0), ("%04.1f" % fmod(t, 60.0)).replace(".", ",")]
+	var q := "%d:%04.1f" % [int(t / 60.0), fmod(t, 60.0)]
+	return q.replace(".", ",") if T.lang == "de" else q
 
 
 func _draw_hud() -> void:
@@ -394,16 +563,16 @@ func _draw_hud() -> void:
 	if state == "play":
 		# links oben: Platz, Zeit, Leben, Kombo
 		var x := 20.0
-		var a := Game.dots(roundi(g.score / 10.0) * 10) + " Punkte"
-		var b := "%s km" % ("%.1f" % (maxf(0.0, p.prog) / 1000.0)).replace(".", ",")
+		var a := T.dots(roundi(g.score / 10.0) * 10) + " " + T.t("Punkte")
+		var b := T.num(maxf(0.0, p.prog) / 1000.0) + " km"
 		if g.mode == "race":
 			x += _text(f_big, Vector2(x, 66), str(g.rank()), 66, INK)
 			x += _text(f_big, Vector2(x + 2, 66), "/6", 30, DIM) + 16
 			a = clock_text(g.time)
-			b = "Runde %d von %d" % [clampi(int(p.prog / g.trk.length) + 1, 1, g.laps), g.laps]
+			b = "%s %d %s %d" % [T.t("Runde"), clampi(int(p.prog / g.trk.length) + 1, 1, g.laps), T.t("von"), g.laps]
 		elif g.mode == "jagd":
 			x += _text(f_big, Vector2(x, 66), str(g.tds), 66, INK) + 14
-			b = "Abschüsse"
+			b = T.t("Abschüsse")
 		_text(f_sb, Vector2(x, 40), a, 27, INK)
 		_text(f_md, Vector2(x, 62), b, 19, DIM)
 		var pop := maxf(0.0, 1.0 - life_t / 0.9)
@@ -418,15 +587,23 @@ func _draw_hud() -> void:
 		# Mitte oben: Zeit bis zum Tor
 		var ck := maxf(0.0, g.clock)
 		var low := ck < 6.0 and not g.over
-		_center(f_big, 72, ("%.1f" % ck).replace(".", ",") if ck < 10.0 else str(ceili(ck)), 76 + (int(5.0 + 5.0 * sin(g.t * 12.0)) if low else 0), Color("ff6a4a") if low else INK)
+		_center(f_big, 72, T.num(ck) if ck < 10.0 else str(ceili(ck)), 76 + (int(5.0 + 5.0 * sin(g.t * 12.0)) if low else 0), Color("ff6a4a") if low else INK)
 		var gd := maxi(0, roundi((g.next_gate() - p.prog) / 10.0) * 10)
-		_center(f_md, 95, ("Ziel in %d m" if g.gi % g.trk.gates.size() == g.trk.gates.size() - 1 else "Tor in %d m") % gd, 18, DIM)
+		_center(f_md, 95, "%s %d m" % [T.t("Ziel in" if g.gi % g.trk.gates.size() == g.trk.gates.size() - 1 else "Tor in"), gd], 18, DIM)
+		if g.xd > -5.0 and g.xd < 340.0:   # Ampel voraus
+			draw_c.draw_rect(Rect2(W / 2 - 40, 106, 80, 28), Color(0.05, 0.04, 0.04, 0.6))
+			for i in 3:
+				var on: bool = "RYG"[i] == g.xst
+				var c: Color = [Color("ff3b26"), Color("ffb52e"), Color("46d97a")][i]
+				if on:
+					draw_c.draw_circle(Vector2(W / 2 - 23 + i * 23, 120), 12, Color(c, 0.3))
+				draw_c.draw_circle(Vector2(W / 2 - 23 + i * 23, 120), 7.5, c if on else Color(1, 1, 1, 0.14))
 		if add_t < 1.6:
 			var q := clampf(add_t / 0.2, 0, 1) * clampf((1.6 - add_t) / 0.5, 0, 1)
-			_text(f_big, Vector2(W / 2 + 62, 50 + 12 * (1.0 - clampf(add_t / 0.2, 0, 1))), "+%s s" % ("%.1f" % add_s).replace(".", ",").trim_suffix(",0"), 34, Color(0.66, 0.88, 0.54, q))
+			_text(f_big, Vector2(W / 2 + 62, 50 + 12 * (1.0 - clampf(add_t / 0.2, 0, 1))), "+%s s" % T.num(add_s).trim_suffix(",0").trim_suffix(".0"), 34, Color(0.66, 0.88, 0.54, q))
 		if msg_t > 0.0:
 			var q := clampf(msg_t / 0.16, 0, 1)
-			_center(f_big if msg_style == "big" else f_it, H * 0.27, msg, int(minf(68, W * 0.09)) if msg_style == "big" else 32, Color(Color("a9d0ff") if msg_style == "cop" else INK, q))
+			_center(f_big if msg_style == "big" else f_it, H * 0.27, msg, int(minf(68, W * 0.09)) if msg_style == "big" else 32, Color({"cop": Color("a9d0ff"), "red": Color("ff8a6e")}.get(msg_style, INK), q))
 		if cnt_t < 0.95:
 			_center(f_big, H * 0.48, cnt, int(minf(190, W * 0.34) * (1.0 + 0.25 * maxf(0, 1.0 - cnt_t / 0.12))), Color(INK, clampf(cnt_t / 0.12, 0, 1) * clampf((0.95 - cnt_t) / 0.3, 0, 1)))
 		if crash_a > 0.0:
@@ -436,15 +613,16 @@ func _draw_hud() -> void:
 			_text(f_it, Vector2(20, y), crash_sub, int(minf(34, W * 0.065)), Color(INK, crash_a * 0.85))
 	# rechts unten: Tempo, Turbo, Zustand
 	var bw := minf(300, W * 0.46)
-	var u := _text(f_md, Vector2(W - 20, H - 72), "km/h", 19, DIM, true)
-	_text(f_big, Vector2(W - 28 - u, H - 72), str(roundi((absf(p.vs) if p.wreck else p.v) * 3.6)), 100, INK, true)
+	var u := _text(f_md, Vector2(W - 20, H - 72), "km/h", 19, DIM if g.kv != "cockpit" or W < H else Color.TRANSPARENT, true)
+	if g.kv != "cockpit" or W < H:
+		_text(f_big, Vector2(W - 28 - u, H - 72), str(roundi((absf(p.vs) if p.wreck else p.v) * 3.6)), 100, INK, true)
 	_bar(H - 60, bw, 10, p.boost, Color("fff1cf") if p.boosting else SAND)
 	_bar(H - 44, bw, 4, 1.0 - p.dmg, RED if p.dmg > 0.6 else DIM)
-	var x2 := W - 20 - _text(f_md, Vector2(W - 20, H - 20), "Turbo / Zustand", 15, DIM, true)
+	var x2 := W - 20 - _text(f_md, Vector2(W - 20, H - 20), T.t("Turbo / Zustand"), 15, DIM, true)
 	var act: Array[String] = []
 	for q: Array in [["Schild", g.shield], ["Geist", g.ghost], ["×2 Punkte", g.dbl], ["Zeitlupe", g.slow_g]]:
 		if q[1] > 0.0:
-			act.append("%s %d" % [q[0], ceili(q[1])])
+			act.append("%s %d" % [T.t(q[0]), ceili(q[1])])
 	_text(f_sb, Vector2(x2 - 14, H - 20), " · ".join(act), 15, Color("9fd0f4"), true)
 	if thumb != Vector2.INF:
 		draw_c.draw_rect(Rect2(thumb.x - 62, thumb.y - 2, 124, 4), Color(1, 1, 1, 0.22))

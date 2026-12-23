@@ -9,39 +9,91 @@ var music := AudioStreamPlayer.new()
 var music_on := true
 var song := 0
 var rpm := 0.3
+var vol := {"all": 90.0, "mus": 80.0, "eng": 60.0, "fx": 70.0}
+var still := false
+var _probe := 0.0
 var _lp := AudioEffectLowPassFilter.new()
 var _mlp := AudioEffectLowPassFilter.new()
 
 
 func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for b: Array in [["Motor", _lp], ["Musik", _mlp]]:
+	# Motor und Geräusche laufen durch einen eigenen Begrenzer, die Musik daran vorbei. So drückt der Motor sie nicht weg.
+	var comp := AudioEffectCompressor.new()
+	comp.threshold = -16.0
+	comp.ratio = 6.0
+	for b: Array in [["Fahrt", comp, "Master"], ["Klang", null, "Fahrt"], ["Motor", _lp, "Fahrt"], ["Musik", _mlp, "Master"]]:
 		AudioServer.add_bus()
 		var i := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(i, b[0])
-		AudioServer.add_bus_effect(i, b[1])
+		AudioServer.set_bus_send(i, b[2])
+		if b[1]:
+			AudioServer.add_bus_effect(i, b[1])
 	AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
 	_mlp.cutoff_hz = 20000.0
-	for n: String in ["engine", "wind", "skid", "scrape", "turbo", "siren"]:
+	for n: String in ["engine", "wind", "skid", "scrape", "turbo", "siren", "rain"]:
 		var a := AudioStreamPlayer.new()
 		var w: AudioStreamWAV = load("res://audio/%s.wav" % n).duplicate()
 		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		w.loop_end = w.data.size() / 2
 		a.stream = w
 		a.volume_linear = 0.0
-		if n == "engine":
-			a.bus = "Motor"
+		a.bus = "Motor" if n == "engine" else "Klang"
 		add_child(a)
 		loops[n] = a
 	for i in 10:
 		var a := AudioStreamPlayer.new()
+		a.bus = "Klang"
 		add_child(a)
 		hits.append(a)
 	music.bus = "Musik"
-	music.volume_linear = 0.42
 	music.finished.connect(next)
 	add_child(music)
 	song = randi() % 3
+	volume()
+
+
+## Regler 0..100; quadratisch, damit sie sich gleichmäßig anfühlen
+func volume(v := {}) -> void:
+	vol.merge(v, true)
+	for b: Array in [["Master", "all", 1.2], ["Musik", "mus", 1.6], ["Motor", "eng", 0.75], ["Klang", "fx", 1.0]]:
+		var q: float = pow(vol[b[1]] / 100.0, 2.0) * b[2]
+		if still and b[1] == "eng" and _probe <= 0.0:
+			q = 0.0
+		AudioServer.set_bus_volume_linear(AudioServer.get_bus_index(b[0]), q)
+
+
+## Einstellungen offen: Fahrgeräusche aus, Musik läuft zum Probehören
+func preview(on: bool) -> void:
+	still = on
+	_probe = 0.0
+	for n: String in loops:
+		if on:
+			loops[n].volume_linear = 0.0
+	volume()
+
+
+func test(k: String) -> void:
+	if k == "fx":
+		hit(0.5)
+	elif k == "eng":
+		_probe = 1.3
+		loops.engine.volume_linear = 0.32
+		loops.engine.pitch_scale = 1.4
+		_lp.cutoff_hz = 1900.0
+		volume()
+
+
+func _process(dt: float) -> void:
+	if _probe > 0.0:
+		_probe -= dt
+		if _probe <= 0.0:
+			volume()
+
+
+func thunder(delay: float) -> void:
+	await get_tree().create_timer(delay).timeout
+	_one("thunder", 1.4 / (1.0 + delay * 0.4), randf_range(0.8, 1.05))
 
 
 func start() -> void:
@@ -118,5 +170,6 @@ func update(g: Game, real: float) -> void:
 	_vol("skid", 0.0 if p.air or menu else clampf((p.slip - 0.12) * 1.1, 0.0, 0.32) * minf(1.0, p.v / 30.0), real)
 	_vol("scrape", p.scrape * 0.2, real)
 	_vol("turbo", 0.5 if p.boosting else 0.0, real)
+	_vol("rain", 0.0 if menu or g.trk.kind[int(p.s / g.trk.ds) % g.trk.n] in [1, 4] else g.trk.th.rain * 0.16, real)
 	_vol("siren", g.siren * 0.09, real)
 	_mlp.cutoff_hz = Game.damp(_mlp.cutoff_hz, 480.0 if g.slow < 0.5 else 20000.0, 8.0, real)

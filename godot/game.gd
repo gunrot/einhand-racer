@@ -9,6 +9,7 @@ signal lives_changed(delta: int)
 signal time_added(seconds: float)
 signal damaged(amount: float)
 signal finished(result: Dictionary)
+signal inside_changed(on: bool)
 
 const LANES := [1.9, 5.6]
 const LIM := 8.35
@@ -16,9 +17,9 @@ const VMAX := 77.0
 const VB := 102.0
 const COL := [0x8b1a1a, 0x23405f, 0xb9b5a8, 0x2b3d33, 0x6f7174, 0x16181b, 0xa9713a, 0x4f6a78, 0x7a6d58, 0xd0cdc4]
 const DIFF := {
-	"leicht": {"time": 1.2, "lives": 5, "cars": 15, "dmg": 0.6, "ai": -0.03, "pts": 0.7},
-	"normal": {"time": 1.0, "lives": 3, "cars": 21, "dmg": 1.0, "ai": 0.0, "pts": 1.0},
-	"schwer": {"time": 0.9, "lives": 2, "cars": 28, "dmg": 1.45, "ai": 0.03, "pts": 1.5},
+	"leicht": {"red": 0.45, "time": 1.2, "lives": 5, "cars": 15, "dmg": 0.6, "ai": -0.03, "pts": 0.7},
+	"normal": {"red": 0.6, "time": 1.0, "lives": 3, "cars": 21, "dmg": 1.0, "ai": 0.0, "pts": 1.0},
+	"schwer": {"red": 0.75, "time": 0.9, "lives": 2, "cars": 28, "dmg": 1.45, "ai": 0.03, "pts": 1.5},
 }
 const RIVALS := [["Krawall-Kalle", 0x1c4fa0, 0xd9d9d9], ["Turbo-Trude", 0xd29a10, 0x17181a], ["Bleifuß-Bernd", 0x1f6b3a, 0xe6dfc6], ["Kurven-Kurt", 0xc9c9c6, 0x1d3c78], ["Schrott-Susi", 0x55307a, 0xd8b23a]]
 const ICON_COL := ["3f8fd0", "4fae62", "d8742a", "e0b23a", "c9c4e6", "e58fb0", "7fd0c4"]
@@ -63,6 +64,11 @@ class Ent:
 	var lat := 0.0
 	var hurt_t := 0.0
 	var wait := 0.0
+	# nur Querverkehr
+	var xdir := 0
+	var xs := 0.0
+	var xv := 0.0
+	var jumped := false
 	# nur Spieler
 	var boost := 0.35
 	var boosting := false
@@ -93,6 +99,11 @@ var traffic: Array[Ent] = []
 var rivals: Array[Ent] = []
 var cops: Array[Ent] = []
 var act: Array[Ent] = []
+var crossing: Array[Ent] = []
+var lights: Array[Array] = []   # je Kreuzung die Lampen Rot, Gelb, Grün
+var cockpit: Cockpit
+var opt := {"cars": 1.0, "time": 1.0, "steer": 1.0, "shake": 1.0}   # Einstellungen
+var view := "nah"         # nah, hoch oder cockpit
 var items: Array[Dictionary] = []
 var flames: Array[MeshInstance3D] = []
 var props: Node3D
@@ -125,6 +136,17 @@ var time := 0.0
 var clock := 0.0
 var warn := 99
 var gi := 0
+# Ampel: nächste Kreuzung, Phase G/Y/R, Zeit in Rot, Abstand
+var xi := -1
+var xst := "G"
+var xt := 0.0
+var xd := 1e9
+var xs := 0.0
+var xsp := 0.0
+var xred := false
+var xhit := false
+var xdone := false
+var xfill := false
 var laps := 2
 var score := 0.0
 var tds := 0
@@ -143,6 +165,9 @@ var cz := 5.6
 var cp := 0.0
 var fov := 62.0
 var first := true
+var kv := ""              # Sicht im letzten Bild
+var out_t := 0.0          # so lange bleibt die Kamera nach einem Salto noch draußen
+var h := {"x": 0.0, "z": 0.0, "y": 0.0, "p": 0.0, "low": 0.0}
 var _a := Track.P.new()
 var _e := Track.P.new()
 var _ramp := {}
@@ -193,6 +218,17 @@ func _init(track: Track, camera: Camera3D, sound: Sound) -> void:
 		e.skill = 1.05
 		cops.append(e)
 	act.assign(rivals + cops)
+	var xk := ["SEDAN", "HATCH", "SUV", "TAXI", "VAN", "SEDAN", "HATCH", "SUV"]
+	for i in 8:
+		var e := _car(xk[i], 0xc08a10 if xk[i] == "TAXI" else COL[(i * 3 + 1) % 10], {"metal": 0.35})
+		e.active = false
+		e.g.visible = false
+		crossing.append(e)
+	cockpit = Cockpit.new()
+	cockpit.visible = false
+	p.g.body.add_child(cockpit)
+	for m: VisualInstance3D in p.g.find_children("*", "VisualInstance3D", true, false):
+		m.layers = 2   # im Rückspiegel unsichtbar
 	var lane := [2.0, 5.6, -1.9, 1.9, -5.6]
 	for i in 30:
 		var k: int = [3, 0, 5, 1, 2, 3, 4, 1, 6, 3][i % 10]
@@ -221,14 +257,15 @@ func load_track() -> void:
 		props.free()
 	props = Node3D.new()
 	add_child(props)
+	cockpit.hold = Engine.get_frames_drawn()
 	_make_ramps()
 	_make_gates()
+	_make_lights()
 	for i in items.size():
 		items[i].s = trk.wrap(150.0 + i * trk.length / items.size())
 	grip = trk.th.get("grip", 1.0)
-	var night: bool = trk.th.get("night") != null
-	for e: Ent in [p] + traffic + act:
-		e.g.u("uHead", 1.8 if night else 1.0)
+	for e: Ent in [p] + traffic + act + crossing:
+		e.g.u("uHead", 1.8 if trk.th.head > 0.0 else 1.0)
 	setup("menu")
 
 
@@ -248,7 +285,7 @@ func _box(parent: Node3D, m: Material, pos: Vector3, size: Vector3, shadow := tr
 func _make_gates() -> void:
 	gate_mats.clear()
 	var steel := World.mat("plain", {"tint": Car.col(0x1d2024), "rough": 0.5, "metal": 0.6})
-	var sign_tex: Texture2D = load("res://tex/zeit.png")
+	var sign_tex: Texture2D = load("res://tex/%s.png" % ("time" if T.lang == "en" else "zeit"))
 	var sm := World.mat("plain", {"has_map": true, "glow_map": true, "t_map": sign_tex, "glow": Vector3.ONE * 1.1, "rough": 0.5})
 	for i in trk.gates.size() - 1:
 		trk.at(trk.gates[i], _a)
@@ -353,7 +390,7 @@ func setup(m: String) -> void:
 	time = 0.0
 	gi = 0
 	warn = 99
-	clock = roundf((26.0 if m == "jagd" else 22.0) * D.time)
+	clock = roundf((26.0 if m == "jagd" else 22.0) * D.time * opt.time)
 	score = 0.0
 	tds = 0
 	slow = 1.0
@@ -378,7 +415,7 @@ func setup(m: String) -> void:
 	for e in traffic:
 		e.active = false
 	for i in traffic.size():
-		if i < D.cars:
+		if i < n_cars():
 			spawn(traffic[i], 120.0 + i * 26.0)
 	for it in items:
 		it.off = 0.0
@@ -412,6 +449,10 @@ func _reset(e: Ent, prog: float, d: float, v: float) -> void:
 	e.y = trk.pos(e.s, d).y
 
 
+func n_cars() -> int:
+	return mini(28, roundi(D.cars * opt.cars))
+
+
 func spawn(e: Ent, ds := -1.0) -> void:
 	for k in 12:
 		var dir := 1 if rng.randf() < 0.52 else -1
@@ -435,21 +476,12 @@ func spawn(e: Ent, ds := -1.0) -> void:
 	e.active = false
 
 
-static func dots(n: int) -> String:   # 12345 -> 12.345
-	var s := str(absi(n))
-	var r := ""
-	while s.length() > 3:
-		r = "." + s.right(3) + r
-		s = s.left(-3)
-	return ("-" if n < 0 else "") + s + r
-
-
 func gain(b: float, pts: int, text := "", style := "") -> void:
 	p.boost = minf(1.0, p.boost + b)
 	var n := roundi(pts * combo * (2.0 if dbl > 0.0 else 1.0) * D.pts / 10.0) * 10
 	score += n
 	if text:
-		message.emit("%s  +%s" % [text, dots(n)], style)
+		message.emit("%s  +%s" % [text, T.dots(n)], style)
 	if pts >= 80:
 		combo = mini(8, combo + 1)
 		combo_t = 6.0
@@ -474,7 +506,7 @@ func wreck(e: Ent, vs: float, vd: float, vy: float, by := false) -> void:
 	if by and not e.player:
 		if e.rival:
 			tds += 1
-			gain(0.4, 1000, e.name + " abgeräumt!", "big")
+			gain(0.4, 1000, T.t(e.name) + " " + T.t("abgeräumt!"), "big")
 			if mode == "jagd":
 				clock += 6.0
 				time_added.emit(6.0)
@@ -484,7 +516,7 @@ func wreck(e: Ent, vs: float, vd: float, vy: float, by := false) -> void:
 				slow_t = 1.35
 				p.inv = 2.6
 		else:
-			gain(0.08, 150, "Weggeräumt!")
+			gain(0.08, 150, T.t("Weggeräumt!"))
 
 
 func crash(why: String) -> void:
@@ -626,7 +658,7 @@ func drive(dt: float) -> void:
 	var ak := _a.k
 	var tx := _a.tx
 	var tz := _a.tz
-	p.st_s = damp(p.st_s, st_in, 11.0, dt)
+	p.st_s = damp(p.st_s, st_in, 11.0 * opt.steer, dt)
 	var st := p.st_s
 	p.brake = i_brake
 	p.inv = maxf(0.0, p.inv - dt)
@@ -648,7 +680,7 @@ func drive(dt: float) -> void:
 		p.drift_t += dt
 		if (not i_brake and st * p.drift < 0.12 and p.drift_t > 0.25) or p.v < 18.0 or p.air:
 			if p.drift_t > 0.8:
-				gain(minf(0.3, p.drift_t * 0.09), roundi(p.drift_t * 120.0), "Drift %s s" % ("%.1f" % p.drift_t).replace(".", ","))
+				gain(minf(0.3, p.drift_t * 0.09), roundi(p.drift_t * 120.0), "Drift %s s" % T.num(p.drift_t))
 				p.v += 5.0
 			p.drift = 0
 	if i_brake and p.drift == 0 and not p.air:
@@ -770,6 +802,8 @@ func drive(dt: float) -> void:
 		fx.skid(i, c, tr.basis.x * 0.14, sk)
 		if sk > 0.2 and randf() < dt * 55.0:
 			fx.smoke(c + Vector3(0, 0.15, 0), tx * p.v * 0.35, tz * p.v * 0.35, sk)
+	if (trk.th.rain > 0.0 or trk.th.ice > 0) and not p.air and p.v > 25.0 and randf() < dt * 26.0 * p.v / 77.0 and not trk.kind[int(p.s / trk.ds) % trk.n] in [1, 4]:   # Gischt oder Schneestaub
+		fx.smoke(trk.pos(p.s - 2.3, p.d + (-0.8 if randf() < 0.5 else 0.8)) + Vector3(0, 0.25, 0), tx * p.v * 0.55, tz * p.v * 0.55, 0.14 if trk.th.night > 0 else 0.32)
 	if p.dmg > 0.6 and randf() < dt * 14.0:
 		fx.smoke(tr * Vector3(0, 0.8, 1.4), tx * p.v * 0.6, tz * p.v * 0.6, 0.5, true)
 
@@ -811,9 +845,9 @@ func land(gy: float, rh: float) -> void:
 		message.emit("Wackelige Landung", "")
 		hurt(0.12)
 	elif n:
-		gain(0.3 * n, 500 * n * n, "%dfacher Salto!" % n if n > 1 else "Salto!", "big")
+		gain(0.3 * n, 500 * n * n, str(n) + T.t("facher Salto!") if n > 1 else T.t("Salto!"), "big")
 	elif (p.jump and p.at > 0.6) or p.at > 0.9:
-		gain(0.12, roundi(p.at * 20.0) * 10, "Sprung %d m" % roundi(p.at * p.v))
+		gain(0.12, roundi(p.at * 20.0) * 10, T.t("Sprung") + " %d m" % roundi(p.at * p.v))
 
 
 func burst(s: float, n: int, tx: float, tz: float) -> void:
@@ -943,7 +977,8 @@ func edge(e: Ent, dt: float) -> void:
 
 
 func cars(dt: float) -> void:
-	var n_on: int = D.cars + (int(p.prog / 1500.0) if mode == "endlos" else 0)
+	junction(dt)
+	var n_on: int = n_cars() + (int(p.prog / 1500.0) if mode == "endlos" else 0)
 	for e in traffic:
 		var on := e.i < n_on
 		if not e.active:
@@ -973,7 +1008,18 @@ func cars(dt: float) -> void:
 				var q := trk.rel(o.s, e.s) * e.dir
 				if q > 0.0 and q < 20.0:
 					vt = minf(vt, 0.0 if o.wreck else o.v - 1.0)
-		e.v = damp(e.v, maxf(0.0, vt), 2.0, dt)
+		var hold := false
+		if xst != "G" and xd < 1e8:   # rote Ampel: anhalten und in der Mitte eine Gasse lassen
+			var q := trk.rel(xs, e.s) * e.dir - 14.2
+			if q > -1.5 and q < 85.0:
+				hold = true
+				vt = minf(vt, maxf(0.0, q * 0.85))
+		if hold:
+			e.v = minf(e.v + 6.0 * dt, maxf(vt, e.v - 26.0 * dt))
+			if absf(hm) < 3.0:
+				hm = sg(hm) * 2.75
+		else:
+			e.v = damp(e.v, maxf(0.0, vt), 2.0, dt)
 		e.g.u("uBrake", 1.0 if vt < e.v - 1.0 else 0.0)
 		e.vd = damp(e.vd, 0.0, 1.6, dt)
 		var back := clampf((hm - e.d) * 1.1, -3.0, 3.0) if absf(e.vd) < 1.0 else 0.0
@@ -990,13 +1036,13 @@ func cars(dt: float) -> void:
 		if e.last > 0.0 and r2 <= 0.0 and not p.wreck and not over:
 			var g := absf(e.d - p.d)
 			if p.air and g < 2.0 and p.y - e.y > 1.4:
-				gain(0.12, 250, "Drübergeflogen!")
+				gain(0.12, 250, T.t("Drübergeflogen!"))
 			elif not p.air and g < 3.05 and g > 1.8 and p.v - e.v * e.dir > 18.0 and t - e.last_hit > 1.0:
 				snd.whoosh()
 				if e.dir < 0:
-					gain(0.14, 150, "Gegenverkehr!")
+					gain(0.14, 150, T.t("Gegenverkehr!"))
 				else:
-					gain(0.09, 80, "Haarscharf!")
+					gain(0.09, 80, T.t("Haarscharf!"))
 		e.last = r2
 	for e in act:
 		if not e.active:
@@ -1177,7 +1223,7 @@ func pick(dt: float) -> void:
 				message.emit("Druckwelle!", "big")
 				snd.hit(0.9, 0.4)
 				shake += 0.8
-				for o: Ent in traffic + act:
+				for o: Ent in traffic + act + crossing:
 					if o.active and not o.wreck:
 						var q := trk.rel(o.s, p.s)
 						if q > -25.0 and q < 70.0:
@@ -1196,6 +1242,217 @@ func pick(dt: float) -> void:
 				message.emit("Zeitlupe", "")
 
 
+# ---------------- Ampelkreuzungen ----------------
+## Ampeln: Ausleger über der Fahrbahn und Mast am Rand, für beide Richtungen
+func _make_lights() -> void:
+	lights.clear()
+	xi = -1
+	var steel := World.mat("plain", {"tint": Car.col(0x17191b), "rough": 0.5, "metal": 0.5})
+	var box := BoxMesh.new()
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.09
+	pole.bottom_radius = 0.13
+	pole.height = 1.0
+	pole.radial_segments = 10
+	var lens := SphereMesh.new()
+	lens.radius = 0.25
+	lens.height = 0.5
+	lens.radial_segments = 14
+	lens.rings = 7
+	var put := func(st: SurfaceTool, m: Mesh, r: Basis, pos: Vector3, size: Vector3) -> void:
+		st.append_from(m, 0, Transform3D(r, Vector3.ZERO) * Transform3D(Basis.from_scale(size), pos))
+	for c in trk.cross:
+		trk.at(c.s, _a)
+		var root := Node3D.new()
+		root.position = Vector3(_a.x, c.y, _a.z)
+		root.rotation.y = atan2(-_a.tx, -_a.tz)   # lokal: x = rechts, z = gegen die Fahrtrichtung
+		var body_ := SurfaceTool.new()
+		var glass: Array[SurfaceTool] = [SurfaceTool.new(), SurfaceTool.new(), SurfaceTool.new()]
+		for r: Basis in [Basis.IDENTITY, Basis(Vector3.UP, PI)]:
+			put.call(body_, pole, r, Vector3(11, 3.5, -10.6), Vector3(1.3, 7, 1.3))
+			put.call(body_, box, r, Vector3(6.3, 7.35, -10.6), Vector3(9.6, 0.16, 0.16))
+			put.call(body_, pole, r, Vector3(10.9, 1.7, 11.6), Vector3(1, 3.6, 1))
+			for q: Array in [[1.95, 5.9, -10.5, 1.45], [5.7, 5.9, -10.5, 1.45], [10.9, 4.1, 11.7, 1.25]]:
+				var k: float = q[3]
+				put.call(body_, box, r, Vector3(q[0], q[1], q[2]), Vector3(0.78 * k, 2.15 * k, 0.4))
+				for i in 3:
+					var y: float = q[1] + (1 - i) * 0.66 * k
+					put.call(glass[i], lens, r, Vector3(q[0], y, q[2] + 0.2), Vector3(k, k, 0.5))
+					put.call(body_, box, r, Vector3(q[0], y + 0.29 * k, q[2] + 0.36), Vector3(0.62 * k, 0.05, 0.36))
+		var m := MeshInstance3D.new()
+		m.mesh = body_.commit()
+		m.material_override = steel
+		root.add_child(m)
+		var set_: Array[ShaderMaterial] = []
+		for i in 3:
+			var g := MeshInstance3D.new()
+			g.mesh = glass[i].commit()
+			g.material_override = World.mat("plain", {"tint": Vector3.ONE * 0.02})
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(g)
+			set_.append(g.material_override)
+		props.add_child(root)
+		lights.append(set_)
+	for i in lights.size():
+		_set_light(i, "G")
+
+
+func _set_light(i: int, st: String) -> void:
+	for k in 3:
+		lights[i][k].set_shader_parameter("glow", [Vector3(1, 0.05, 0.03), Vector3(1, 0.55, 0.05), Vector3(0.08, 1, 0.32)][k] * (7.0 if "RYG"[k] == st else 0.08))
+
+
+func _hide(e: Ent) -> void:
+	e.active = false
+	e.g.visible = false
+
+
+func _cross_car(e: Ent, dir: int, d: float) -> void:
+	_reset(e, trk.wrap(xs - dir * (1.9 if rng.randf() < 0.5 else 5.5)), -dir * d, 14.0)
+	e.active = true
+	e.dir = 1
+	e.xdir = dir
+	e.xs = xs
+	e.xv = 13.0 + rng.randf() * 4.0
+	e.jumped = false
+	e.psi = dir * PI / 2
+
+
+func junction(dt: float) -> void:
+	if trk.cross.is_empty() or mode == "menu":
+		xst = "G"
+		xd = 1e9
+		for e in crossing:
+			_hide(e)
+		return
+	# Nächste Kreuzung; sie gilt, bis man 24 m dahinter ist
+	var bi := -1
+	var bd := 1e9
+	for i in trk.cross.size():
+		var r := trk.rel(trk.cross[i].s, p.s)
+		var d := r if r > -24.0 else r + trk.length
+		if d < bd:
+			bd = d
+			bi = i
+	if bi != xi:
+		xi = bi
+		xst = "G"
+		xt = 0.0
+		xhit = false
+		xdone = false
+		xfill = false
+		xred = rng.randf() < D.red
+		xsp = 0.0
+		for i in lights.size():
+			_set_light(i, "G")
+	var c := trk.cross[bi]
+	var st0 := xst
+	xd = bd
+	xs = c.s
+	# Phasen: Gelb, Rot und nach 7 s wieder Grün, die letzten Sekunden ist die Kreuzung schon frei. Wer warten will, kann warten.
+	if xred and bd > 0.0:
+		if st0 == "G" and xt == 0.0 and bd < 340.0:
+			xst = "Y"
+		elif st0 == "Y" and bd < 245.0:
+			xst = "R"
+		elif st0 == "R":
+			xt += dt
+			if xt > 7.0:
+				xst = "G"
+	if xst != st0:
+		_set_light(bi, xst)
+		if xst == "R" and not over:
+			message.emit("Rot! Querverkehr", "red")
+			snd.blip(0.7)
+		elif xst == "G":
+			message.emit("Grün", "")
+	if not xdone and bd <= 0.0:
+		xdone = true
+		if xst == "R" and not p.wreck and not xhit and not over:
+			gain(0.25, 300, T.t("Über Rot geflogen!" if p.air else "Rot überfahren!"), "big")
+	# Querverkehr rollt nur bei Rot, sonst wartet er an seiner Haltelinie
+	if bd < 420.0 and not xfill:
+		xfill = true
+		var f := 1 if rng.randf() < 0.5 else -1
+		var n := 0
+		for e in crossing:
+			if not e.active and n < 5:
+				_cross_car(e, f if n & 1 else -f, [13.0, 17.0, 33.0, 50.0, 67.0][n] + rng.randf() * 5.0)
+				e.v = 0.0
+				n += 1
+		xsp = 1.0
+	if xst == "R" and xt < 2.5:
+		xsp -= dt
+		if xsp <= 0.0:
+			xsp = 0.9 + rng.randf() * 0.8
+			for e in crossing:
+				if not e.active:
+					_cross_car(e, 1 if rng.randf() < 0.5 else -1, 84.0)
+					break
+	var yield_to := false   # Gegner lässt er durch, dich nicht
+	for o in act:
+		if o.active and not o.wreck:
+			var r := trk.rel(c.s, o.s)
+			yield_to = yield_to or (r > -8.0 and r < 75.0)
+	for e in crossing:
+		if not e.active:
+			continue
+		if e.wreck:
+			body(e, dt)
+			if e.wt > 5.0:
+				_hide(e)
+			continue
+		var mine := e.xs == xs
+		var q := e.d * e.xdir   # Weg quer zur Straße, 0 = Fahrbahnmitte
+		var go := e.xv
+		if q < -12.0 and (not mine or xst != "R" or xt > 4.0 or yield_to) and -12.0 - q > e.v * e.v / 56.0 - 0.1:   # anhalten, wer noch kann, sonst räumen
+			go = minf(go, maxf(0.0, (-12.6 - q) * 1.6)) if mine and xst == "R" and xt <= 4.0 else 0.0
+		for o in crossing:
+			if o != e and o.active and not o.wreck and o.xdir == e.xdir and absf(trk.rel(o.s, e.s)) < 2.0:
+				var a := o.d * o.xdir - q
+				if a > 0.0 and a < 13.0:
+					go = minf(go, maxf(0.0, (a - 6.0) * 2.0))
+		e.g.u("uBrake", 1.0 if go < e.v - 0.5 or e.v < 0.3 else 0.0)
+		e.v = minf(go, e.v + 9.0 * dt) if e.v < go else maxf(go, e.v - 28.0 * dt)
+		e.d += e.xdir * e.v * dt
+		if q > 86.0 or trk.rel(e.xs, p.s) < -120.0:
+			_hide(e)
+			continue
+		var cc := c
+		for k in trk.cross:
+			if k.s == e.xs:
+				cc = k
+		e.y = trk.cross_y(cc, e.d, trk.rel(e.s, e.xs)) + 0.02
+		place(e)
+		wheels(e, dt)
+		if absf(trk.rel(e.s, p.s)) < 3.15 and absf(e.d - p.d) < 3.2 and ghost <= 0.0:
+			if p.y - e.y > 1.5:
+				if not e.jumped and not p.wreck:
+					e.jumped = true
+					gain(0.12, 250, T.t("Drübergeflogen!"))
+				continue
+			var v := p.vs if p.wreck else p.v
+			xhit = true
+			wreck(e, v * 0.5, e.xdir * 8.0 + sg(e.d - p.d) * 5.0, 5.0 + v * 0.04)
+			shake += 0.6
+			if p.wreck:
+				p.vs *= 0.6
+			elif shield > 0.0 or p.inv > 0.0:
+				if shield > 0.0:
+					message.emit("Schild weg!", "")
+				shield = 0.0
+				p.v *= 0.8
+				p.inv = maxf(p.inv, 1.0)
+			else:
+				crash("Quer")
+			continue
+		for o in act:
+			if not e.wreck and o.active and not o.wreck and absf(trk.rel(e.s, o.s)) < 3.1 and absf(e.d - o.d) < 3.1:
+				var by := t - o.last_hit < 3.0
+				wreck(e, o.v * 0.4, e.xdir * 7.0, 6.0)
+				wreck(o, o.v * 0.5, e.xdir * 5.0, 6.0, by)
+
+
 # ---------------- Zeittore ----------------
 func next_gate() -> float:
 	var n := trk.gates.size()
@@ -1211,7 +1468,7 @@ func pass_gate() -> void:
 		return
 	var b := 14.0 if mode == "jagd" else (maxf(14.0, 16.5 - gi * 0.12) if mode == "endlos" else 15.8)
 	var c0 := clock
-	clock = maxf(c0, minf(c0 + roundf(b * D.time * 2.0) / 2.0, 22.5 * D.time))
+	clock = maxf(c0, minf(c0 + roundf(b * D.time * opt.time * 2.0) / 2.0, 22.5 * D.time * opt.time))
 	warn = 99
 	snd.blip(1.25)
 	time_added.emit(clock - c0)
@@ -1328,6 +1585,8 @@ func _camera(real: float) -> void:
 	cam.v_offset = 0.0
 	cut = first
 	if mode == "menu":
+		_inside(false)
+		kv = ""
 		var a := -1.02 + sin(t * 0.13) * 0.42
 		var g := p.g.position
 		cam.look_at_from_position(g + Vector3(cos(a) * 7.4, 1.15 + sin(t * 0.2) * 0.35, sin(a) * 7.4), g + Vector3(0, 0.75, 0))
@@ -1340,6 +1599,17 @@ func _camera(real: float) -> void:
 			cam.look_at_from_position(g + Vector3(cos(a) * 7.0, 2.1, sin(a) * 7.0), g + Vector3(0, -1.5, 0))
 		return
 	var f := p if p.wreck else focus
+	# Beim Salto geht die Kamera kurz nach draußen
+	if p.air and absf(p.flip) > 0.25:
+		out_t = 0.5
+	elif not p.air:
+		out_t = maxf(0.0, out_t - real)
+	var now := "crash" if f else ("nah" if view == "cockpit" and out_t > 0.0 else view)
+	if now != kv:
+		kv = now
+		first = true
+		cut = true
+	_inside(now == "cockpit")
 	if f:
 		var g := f.g.position
 		var tt := p.wt * 2.4 if p.wreck else focus_t
@@ -1359,6 +1629,10 @@ func _camera(real: float) -> void:
 		return
 	cam_target = null
 	var sp := p.v / VMAX
+	if now == "cockpit":
+		return _driver(real, sp, ar)
+	if now == "hoch":
+		return _high(real, sp, ar)
 	var z_to := 5.5 + sp * 0.55 + (0.75 if p.boosting else 0.0) - (0.5 if p.brake and not p.air else 0.0) + (1.6 if p.air else 0.0)
 	var f_to := 57.0 + sp * 13.0 + (13.0 if p.boosting else 0.0)
 	if first:
@@ -1375,7 +1649,7 @@ func _camera(real: float) -> void:
 	var yb := trk.pos(p.s, p.d).y
 	var c := trk.pos(p.s - cz, cd + cp * 1.7 * (-1.0 if p.drift else -0.6))
 	c.y += 1.72 + (cy - yb) * 0.85
-	var k := shake * 0.14 + (0.012 if p.boosting else 0.0) + maxf(0.0, sp - 0.8) * 0.012
+	var k: float = (shake * 0.14 + (0.012 if p.boosting else 0.0) + maxf(0.0, sp - 0.8) * 0.012) * opt.shake
 	c += Vector3(randf() - 0.5, randf() - 0.5, 0) * k
 	var l := trk.pos(p.s + 13.0, lerpf(cd, p.d, 0.7) + p.th * 3.0)
 	l.y += 0.55 + (cy - yb) * 0.78
@@ -1384,3 +1658,58 @@ func _camera(real: float) -> void:
 	cam.rotate_object_local(Vector3.BACK, -p.st_s * 0.022 * minf(1.0, sp) - _a.bank * 0.3)
 	cam.fov = minf(98.0, fov * 1.32) if ar < 1.0 else fov
 	first = false
+
+
+func _inside(on: bool) -> void:
+	if cockpit.visible != on:
+		cockpit.visible = on
+		p.g.set_inside(on)
+		inside_changed.emit(on)
+
+
+func _zoom(to: float, real: float, tall: float, ar: float) -> void:
+	fov = to if first else damp(fov, to, 3.6, real)
+	cam.fov = minf(98.0, fov * tall) if ar < 1.0 else fov
+	first = false
+
+
+func _soft(key: String, to: float, rate: float, real: float) -> float:
+	h[key] = to if first else damp(h[key], to, rate, real)
+	return h[key]
+
+
+## Fahrersitz: Der Kopf bewegt sich leicht mit, der Blick geht etwas in die Kurve
+func _driver(real: float, sp: float, ar: float) -> void:
+	var st := p.st_s
+	var hx := _soft("x", st * 0.035 * minf(1.0, sp * 1.5), 5.0, real)
+	var hz := _soft("z", 0.035 if p.brake and not p.air else (-0.035 if p.boosting else 0.0), 5.0, real)
+	var hy := _soft("y", -st * 0.09 + p.psi * (0.55 if p.drift else 0.3), 6.0, real)
+	var hp := _soft("p", 0.05 if p.air else 0.0, 4.0, real)
+	var q: float = (shake * 0.05 + (0.0025 if p.boosting else 0.0) + maxf(0.0, sp - 0.8) * 0.003) * opt.shake
+	var b := p.g.transform.basis.orthonormalized()
+	cam.transform = Transform3D(b * Basis.from_euler(Vector3(-0.10 - hp, PI + hy, -hx * 0.5)), p.g.transform * Vector3(0.36 + hx + (randf() - 0.5) * q, 0.985 + (randf() - 0.5) * q, -0.24 + hz))
+	_zoom(60.0 + sp * 3.0 + (6.0 if p.boosting else 0.0), real, 1.22, ar)
+	cockpit.update(self, real, ar < 1.0)
+
+
+## Übersicht: weit oben, über Toren und Ampeln. Vor Tunnel und Galerie sinkt sie rechtzeitig ab.
+func _high(real: float, sp: float, ar: float) -> void:
+	var low := 0.0
+	var u := -20.0
+	while u < 20.0 + p.v * 1.7:
+		if trk.kind[int(trk.wrap(p.s + u) / trk.ds) % trk.n] in [1, 4]:
+			low = 1.0
+		u += 6.0
+	low = _soft("low", low, 3.2, real)
+	var up := lerpf(10.2 + sp * 0.6, 3.9, low)
+	var back := lerpf(12.5 + sp * 1.2, 8.5, low)
+	cd = p.d if first else damp(cd, p.d, 6.0, real)
+	cy = p.y if first else damp(cy, p.y, 6.0, real)
+	var yb := trk.pos(p.s, p.d).y
+	var c := trk.pos(p.s - back, cd * 0.8)
+	c.y = maxf(c.y, yb - 2.0) + up + (cy - yb) * 0.6
+	c += Vector3(randf() - 0.5, randf() - 0.5, 0) * shake * 0.1 * opt.shake
+	var l := trk.pos(p.s + lerpf(17.0 + sp * 5.0, 16.0, low), cd * 0.8)
+	l.y += 0.6 + (cy - yb) * 0.4
+	cam.look_at_from_position(c, l)
+	_zoom(52.0 + sp * 5.0 + (7.0 if p.boosting else 0.0), real, 1.3, ar)

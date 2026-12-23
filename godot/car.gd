@@ -13,6 +13,7 @@ var wheels: Array[Node3D] = []
 var spins: Array[Node3D] = []
 var spec := {}
 var kind := ""
+var shade: MeshInstance3D   # wirft im Cockpit den Schatten der ganzen Karosserie
 
 
 static func col(hex: int) -> Vector3:
@@ -74,6 +75,19 @@ func _init(car_kind: String, color: int, o := {}) -> void:
 			wheels.append(h)
 			spins.append(sp)
 	rotation_order = EULER_ORDER_YXZ
+
+
+## Cockpit-Sicht: Nur Haube, Flanken und Spiegel bleiben sichtbar, der Schatten bleibt vollständig
+func set_inside(on: bool) -> void:
+	if not shade:
+		shade = MeshInstance3D.new()
+		shade.mesh = mesh.mesh
+		shade.material_override = mesh.material_override.duplicate()
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		body.add_child(shade)
+	shade.visible = on
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	(mesh.material_override as ShaderMaterial).set_shader_parameter("uCock", 1.0 if on else 0.0)
 
 
 func u(p: String, v: float) -> void:

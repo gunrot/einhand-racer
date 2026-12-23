@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 #include "surface.gdshaderinc"
 // Autolack: Fugen, Lichter, Scheiben, Streifen werden aus der Lage am Auto berechnet
-uniform int kind; uniform vec3 tint; uniform vec3 uCol2; uniform float base_rough = .36; uniform float base_metal = .55; uniform vec4 uAx; uniform vec4 uSide; uniform vec4 uRoof;
+uniform int kind; uniform vec3 tint; uniform vec3 uCol2; uniform float base_rough = .36; uniform float base_metal = .55; uniform vec4 uAx; uniform vec4 uSide; uniform vec4 uRoof; uniform float uCock = 0.;
 instance uniform float uBrake = 0.; instance uniform float uHead = 1.; instance uniform float uDamage = 0.; instance uniform float uSiren = 0.;
 varying vec3 vL; varying vec3 vNL; varying vec3 nw0; varying vec2 vU; varying float vPart;
 void vertex(){ { float k = uDamage * uDamage * (.012 + .055 * smoothstep(.9, 2.2, abs(VERTEX.z))); vec3 q = VERTEX * vec3(4.1, 5.3, 3.7); vL = VERTEX; VERTEX += k * vec3(sin(q.z + q.y * 1.3), sin(q.x * 1.2 + q.z * 1.7) - .5, sin(q.x + q.y * 1.9) - .6 * sign(VERTEX.z)); }
@@ -13,7 +13,8 @@ float line(float d, float t){ return cov(abs(d) - t); }
 float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)); }
 float sdTri(vec2 p, vec2 a, vec2 b, vec2 c){ vec2 e0=b-a,e1=c-b,e2=a-c,v0=p-a,v1=p-b,v2=p-c; vec2 q0=v0-e0*clamp(dot(v0,e0)/dot(e0,e0),0.,1.),q1=v1-e1*clamp(dot(v1,e1)/dot(e1,e1),0.,1.),q2=v2-e2*clamp(dot(v2,e2)/dot(e2,e2),0.,1.); float s=sign(e0.x*e2.y-e0.y*e2.x); vec2 d=min(min(vec2(dot(q0,q0),s*(v0.x*e0.y-v0.y*e0.x)),vec2(dot(q1,q1),s*(v1.x*e1.y-v1.y*e1.x))),vec2(dot(q2,q2),s*(v2.x*e2.y-v2.y*e2.x))); return -sqrt(d.x)*sign(d.y); }
 
-void fragment(){ vec3 gEmit = vec3(0.); float gRough = base_rough, gMetal = base_metal, gClear = 1.; vec3 outc;
+void fragment(){ if (uCock > .5 && vL.z < 1. && (abs(vL.x) < .80 || (vPart > .5 && vPart < 1.5))) discard; // Cockpit
+ vec3 gEmit = vec3(0.); float gRough = base_rough, gMetal = base_metal, gClear = 1.; vec3 outc;
 { vec3 p = vL; float ax = abs(p.x); vec3 col = tint; float black = 0., gloss = 0., lamp = 0.; int part = int(vPart + .5);
       float zr = uRoof.z, zf = uRoof.w;
       if (part == 0) {

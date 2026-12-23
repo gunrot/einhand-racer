@@ -7,7 +7,8 @@ const ORDER := ["costa", "staub", "wald", "wein", "alpen", "schnee", "stadt"]
 
 var id := ""
 var meta := {}
-var th := {}
+var base := {}           # Lichtwerte wie vorgesehen
+var th := {}             # nach Tageszeit, Wetter und Winter
 var n := 0
 var length := 1.0
 var ds := 4.0
@@ -22,6 +23,7 @@ var gr: PackedFloat32Array
 var kind: PackedInt32Array
 var gates: PackedFloat32Array
 var ramps: Array[Dictionary] = []
+var cross: Array[Dictionary] = []   # Ampelkreuzungen: {i, s, y}
 var bytes: PackedByteArray
 var height: PackedFloat32Array
 var grid := {}
@@ -49,12 +51,14 @@ func part(b: Array) -> PackedByteArray:
 	return bytes.slice(int(b[0]), int(b[0]) + int(b[1]))
 
 
-func load_track(track_id: String) -> void:
+func load_track(track_id: String, cond := {"time": "auto", "sky": "auto", "land": "auto"}) -> void:
 	id = track_id
 	var r := read(id)
 	meta = r[0]
 	bytes = r[1]
-	th = meta.theme
+	base = meta.theme
+	base.id = id
+	th = Mood.make(base, cond)
 	grid = meta.grid
 	var t: Dictionary = meta.track
 	n = int(t.N)
@@ -71,6 +75,7 @@ func load_track(track_id: String) -> void:
 	kind = PackedInt32Array(t.kind)
 	gates = PackedFloat32Array(t.gates)
 	height = part(meta.height).to_float32_array()
+	cross.assign(t.cross)
 	ramps.clear()
 	for q: Dictionary in t.ramps:
 		ramps.append({"s": float(q.s), "d": float(q.d), "big": bool(q.big), "len": float(q.L), "h": float(q.H), "w": float(q.w)})
@@ -108,6 +113,12 @@ var _p := P.new()
 func pos(s: float, d: float) -> Vector3:
 	var a := at(s, _p)
 	return Vector3(a.x - a.tz * d, a.y - a.bank * d, a.z + a.tx * d)
+
+
+## Höhe der Querstraße an einer Kreuzung, quer d, längs along
+func cross_y(c: Dictionary, d: float, along: float) -> float:
+	var i := int(c.i)
+	return c.y - bank[i] * clampf(d, -9.0, 9.0) + gr[i] * along * (1.0 - smoothstep(12.0, 45.0, absf(d)))
 
 
 func curve(s: float) -> float:

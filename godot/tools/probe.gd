@@ -51,7 +51,16 @@ func sim(a: PackedStringArray) -> void:
 
 
 func shot(a: PackedStringArray) -> void:
-	main.track.load_track(a[1])
+	# ER_COND=nacht,regen,winter  ER_VIEW=cockpit  ER_OUT=name  ER_LANG=en
+	var c := (OS.get_environment("ER_COND") + ",,").split(",")
+	main.opt.merge({"time": c[0] if c[0] else "auto", "sky": c[1] if c[1] else "auto", "land": c[2] if c[2] else "auto"}, true)
+	if OS.get_environment("ER_VIEW"):
+		main.opt.view = OS.get_environment("ER_VIEW")
+	main.apply_opt()
+	main.track.load_track(a[1], main.cond())
+	if OS.get_environment("ER_LANG"):
+		main.set_opt("lang", OS.get_environment("ER_LANG"))
+	main.world.lang = T.lang
 	main.world.build(main.track)
 	var g: Game = main.game
 	g.load_track()
@@ -82,12 +91,13 @@ func shot(a: PackedStringArray) -> void:
 			t += 1.0 / 60.0
 		await RenderingServer.frame_post_draw
 		if i == 0:
-			for k in 3:
+			main.game.cockpit.n = 1
+			for k in 5:
 				await RenderingServer.frame_post_draw
 		main.step(1.0 / 60.0)
 		main.hud.tick(1.0 / 60.0)
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/%s_%d.png" % [a[1] if a.size() < 6 else a[5], i])
+		get_viewport().get_texture().get_image().save_png("/tmp/%s_%d.png" % [OS.get_environment("ER_OUT") if OS.get_environment("ER_OUT") else (a[1] if a.size() < 6 else a[5]), i])
 		i += 1
 
 
@@ -180,3 +190,129 @@ func flow(_a: PackedStringArray) -> void:
 	print("Nochmal: ", m.hud.state, " Leben ", m.game.lives)
 	m.hud.action.emit("menu")
 	print("Menü: ", m.hud.state)
+	m.hud.action.emit("opt")
+	await wait.call(3)
+	print("Einstellungen: ", m.hud.state, " ", m.hud.cond.text)
+	m.hud.opt_btns["time/nacht"].pressed.emit()
+	m.hud.opt_btns["sky/regen"].pressed.emit()
+	m.hud.opt_btns["lang/en"].pressed.emit()
+	m.hud.opt_sliders["mus"][0].value = 65
+	await wait.call(3)
+	print("  ", m.hud.state, " ", m.hud.cond.text, " Musik ", m.opt.mus)
+	m.hud.action.emit("optx")
+	await wait.call(4)
+	while m.hud.state != "menu":
+		await get_tree().process_frame
+	print("  gebaut: ", m.built, " Regen ", m.track.th.rain, " ", m.hud.menu_text.text)
+	m.hud.action.emit("race")
+	m.game.count = 0.01
+	for v in 3:
+		key.call(KEY_C, true)
+		key.call(KEY_C, false)
+		await wait.call(3)
+		print("  Sicht ", m.game.view, " / ", m.game.kv, " / ", m.hud.msg)
+	key.call(KEY_F3, true)
+	key.call(KEY_F3, false)
+	await wait.call(4)
+	print("  Diagnose ", m.hud.diag.visible, " ", m.hud.diag.n)
+	m.hud.action.emit("opt")
+	await wait.call(3)
+	var s0: float = m.game.p.s
+	await wait.call(5)
+	print("  angehalten ", s0 == m.game.p.s, " ", m.hud.state, " nur Menü sichtbar: ", m.hud.opt_groups[0][0].visible)
+	key.call(KEY_ESCAPE, true)
+	key.call(KEY_ESCAPE, false)
+	await wait.call(3)
+	print("  zurück: ", m.hud.state, "   fehlende Texte: ", T.missing.keys())
+	m.set_opt("lang", "de")
+	for k: String in m.OPT0:
+		m.set_opt(k, m.OPT0[k])
+
+
+## -- opt x : Bild des Einstellungsfensters
+func opt(_a: PackedStringArray) -> void:
+	if OS.get_environment("ER_LANG"):
+		main.opt.lang = OS.get_environment("ER_LANG")
+		T.lang = main.opt.lang
+	await main.load_track("costa", true)
+	for q: String in ["menu", "opt"]:
+		if q == "opt":
+			main.set_opt("diag", "1")
+			main.open_opt()
+		for i in 3:
+			main.hud.tick(0.02)
+			main.hud.diag.frame(0.02, true)
+			await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/opt_%s.png" % q)
+	main.set_opt("diag", "0")
+
+
+## -- ampel stadt : Wer bei Rot wartet, darf nicht getroffen werden
+func ampel(a: PackedStringArray) -> void:
+	main.track.load_track(a[1], main.cond())
+	var g: Game = main.game
+	g.load_track()
+	var r := {"warten": 0, "Treffer": 0, "grün": 0, "fahren": 0, "Unfall": 0, "Verkehr hält": 0}
+	for k in 160:
+		g.setup("endlos")
+		g.count = 0.0
+		var c: Dictionary = main.track.cross[k % main.track.cross.size()]
+		g.p.s = main.track.wrap(c.s - 420.0)
+		g.p.prog = g.p.s
+		g.p.v = 72.0
+		g.junction(0.0)
+		g.xred = true
+		var wait := k % 2 == 0
+		var hit := [false]
+		var f := func(why: String, _l: int) -> void: hit[0] = hit[0] or why == "Quer"
+		g.crashed.connect(f)
+		var held := false
+		for i in 60 * 14:
+			g.clock = 20.0
+			g.p.dmg = 0.0
+			g.ghost = 0.0
+			var d: float = main.track.rel(c.s, g.p.s)
+			g.inp_brake = wait and g.xst != "G" and d < 130.0 and d > 14.0
+			g.inp_st = clampf((1.9 - g.p.d) * 0.4, -1, 1)
+			if wait and g.xst == "R" and d < 22.0 and d > 10.0:
+				g.p.v = 0.0
+			g.update(1.0 / 60.0)
+			for e in g.traffic:
+				held = held or (e.active and e.v < 0.6 and absf(main.track.rel(e.s, c.s)) < 60.0 and not e.wreck)
+			if OS.has_environment("ER_LOG") and not wait and d < 4.0 and d + g.p.v / 60.0 >= 4.0:
+				print(" ".join([snappedf(g.xt, 0.1), g.xst, g.p.wreck, roundi(g.p.v), snappedf(g.p.d, 0.1), g.crossing.filter(func(e: Game.Ent) -> bool: return e.active and e.xs == c.s).map(func(e: Game.Ent) -> String: return str(roundi(e.d * e.xdir)))]))
+			if g.xst == "G" and wait and g.xt > 7.0:
+				r["grün"] += 1
+				g.xt = 0.5
+			if d < -30.0 or hit[0]:
+				break
+		g.crashed.disconnect(f)
+		r["warten" if wait else "fahren"] += 1
+		if hit[0]:
+			r["Treffer" if wait else "Unfall"] += 1
+		if held:
+			r["Verkehr hält"] += 1
+	print(r)
+
+
+## -- pegel x : Lautstärke von Musik und Fahrgeräuschen bei Vollgas
+func pegel(_a: PackedStringArray) -> void:
+	main.track.load_track("costa", main.cond())
+	var g: Game = main.game
+	g.load_track()
+	g.setup("endlos")
+	g.auto = true
+	main.snd.start()
+	main.snd.music.seek(35.0)
+	var m := {"Musik": [], "Fahrt": [], "Master": []}
+	for i in 900:
+		g.p.inv = 9.0
+		g.clock = 20.0
+		g.update(1.0 / 60.0)
+		await get_tree().process_frame
+		if i > 400:
+			for b: String in m:
+				m[b].append(AudioServer.get_bus_peak_volume_left_db(AudioServer.get_bus_index(b), 0))
+	for b: String in m:
+		m[b].sort()
+		print(b, " mittlerer Spitzenpegel ", snappedf(m[b][m[b].size() / 2], 0.1), " dB")
