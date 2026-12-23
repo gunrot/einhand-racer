@@ -35,14 +35,15 @@ change it in the settings.
 
 ## Install as an app
 
-GitHub Pages can host this folder. The workflow `.github/workflows/pages.yml` publishes it after every push
-to `main` (once: Settings > Pages > Source "GitHub Actions"). Then open the address:
+GitHub Pages can host the game straight from the repository (once: Settings > Pages > Source "Deploy from a
+branch", branch `main`, folder `/ (root)`). Every push to `main` then updates it. The address in the root folder
+forwards to `web3d/`. Open it and install:
 
 - iPhone: Safari, Share, Add to Home Screen
 - Android and PC: Chrome or Edge, Install app
 
-`bereitstellen.sh <folder> <version>` assembles the site and lists all files in `sw.js`, so the game also runs
-offline after the first visit. A new version downloads on the next start and is active on the one after that.
+`sw.js` keeps a copy of the game, so it also runs offline after the first visit. With a connection, the latest
+version always loads.
 
 ## Sources and licenses
 
