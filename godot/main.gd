@@ -101,6 +101,8 @@ func set_opt(k: String, v: Variant) -> void:
 	_store("einstellungen", k, v)
 	apply_opt()
 	hud.sync()
+	if k in ["time", "sky", "land"] and hud.state == "menu":
+		load_track(track.id, true)
 	if k in ["fx", "eng"] and hud.state == "opt":
 		snd.test(k)
 	if k == "lang" and T.lang != v:   # Oberfläche neu aufbauen, die Schilder folgen beim Schließen
@@ -265,7 +267,7 @@ func _action(a: String) -> void:
 			hud.show_sheet("menu")
 		"reset":
 			for k: String in OPT0:
-				if k != "lang" and (opt_from == "menu" or k not in ["time", "sky", "land"]):
+				if k not in ["lang", "time", "sky", "land"]:
 					opt[k] = OPT0[k]
 					_store("einstellungen", k, OPT0[k])
 			apply_opt()
@@ -408,6 +410,7 @@ func step(dt: float) -> void:
 	_storm(dt)
 	world.env.adjustment_saturation = 1.0 - 0.7 * (1.0 - game.slow) if game.p.wreck else 1.0
 	if blur:
+		blur.ring = game.ring.visible
 		blur.car = game.p.g.global_transform
 		blur.reset = blur.reset or game.cut
 		blur.strength = clampf(0.62 / 60.0 / maxf(dt, 0.004), 0.2, 0.8) * float(opt.blur)

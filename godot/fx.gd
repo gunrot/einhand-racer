@@ -176,3 +176,15 @@ static func flame() -> MeshInstance3D:
 	m.material_override = World.mat("flame", {"k": 0.0})
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return m
+
+
+static func ring() -> MeshInstance3D:   # Schutzring, läuft mit der Restzeit ab
+	var m := MeshInstance3D.new()
+	var c := PlaneMesh.new()
+	c.size = Vector2(4.6, 7.4)
+	m.mesh = c
+	m.position.y = 0.07
+	m.material_override = World.mat("ring", {"k": 1.0})
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.visible = false
+	return m

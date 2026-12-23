@@ -16,8 +16,9 @@ const SHADE := Color(0.055, 0.047, 0.055, 0.66)
 ## Einstellungen: [Gruppe, nur im Hauptmenü, [[Schlüssel, Name, Auswahl oder null für Regler], …]]
 const VIEWS := {"nah": "Hinter dem Auto", "hoch": "Übersicht", "cockpit": "Cockpit"}
 const ONOFF := {"1": "An", "0": "Aus"}
+## Tageszeit, Wetter und Jahreszeit stehen im Hauptmenü und gelten für jede Szene
+const WORLD := [["time", "Tageszeit", Mood.TIMES], ["sky", "Wetter", Mood.SKIES], ["land", "Jahreszeit", Mood.LANDS]]
 const OPT := [
-	["Strecke", true, [["time", "Tageszeit", Mood.TIMES], ["sky", "Wetter", Mood.SKIES], ["land", "Landschaft", Mood.LANDS]]],
 	["Ton", false, [["all", "Gesamt", null], ["mus", "Musik", null], ["eng", "Motor", null], ["fx", "Geräusche", null]]],
 	["Fahren", false, [["cars", "Verkehr", {"0.5": "Wenig", "1": "Normal", "1.4": "Viel"}], ["tl", "Zeit bis zum Tor", {"1.4": "Entspannt", "1": "Normal", "0.85": "Knapp"}], ["steer", "Lenkung", {"0.7": "Ruhig", "1": "Normal", "1.35": "Direkt"}], ["view", "Kamera", VIEWS]]],
 	["Bild", false, [["gfx", "Qualität", {"auto": "Automatisch", "low": "Niedrig", "mid": "Mittel", "high": "Hoch"}], ["blur", "Bewegungsunschärfe", {"1": "An", "0.45": "Schwach", "0": "Aus"}], ["shake", "Kamerawackeln", ONOFF], ["mir", "Rückspiegel", ONOFF], ["diag", "Diagnose (F3)", ONOFF]]],
@@ -32,6 +33,7 @@ var opt_btns := {}
 var opt_sliders := {}
 var opt_hint := Label.new()
 var cond := Label.new()
+var world_btns := {}
 var cam_btn := Button.new()
 var gear_btn := Button.new()
 var diag := Diag.new()
@@ -281,6 +283,30 @@ func _menu() -> void:
 		c.pressed.connect(track_chosen.emit.bind(id))
 		h.add_child(c)
 		cards[id] = c
+	var w := HFlowContainer.new()
+	w.add_theme_constant_override("h_separation", 12)
+	w.add_theme_constant_override("v_separation", 6)
+	w.custom_minimum_size.x = 200
+	for e: Array in WORLD:
+		var q := HBoxContainer.new()
+		q.add_theme_constant_override("separation", 8)
+		var n := Label.new()
+		_style(n, f_md, 17, DIM)
+		n.text = T.t(e[1])
+		q.add_child(n)
+		var o := OptionButton.new()
+		for k: String in e[2]:
+			o.add_item(T.t(e[2][k]))
+		_style(o, f_sb, 19, INK)
+		for st: String in ["normal", "hover", "pressed", "hover_pressed"]:
+			o.add_theme_stylebox_override(st, _box(SHADE if st == "normal" else Color(0.235, 0.19, 0.165, 0.88)))
+		o.get_popup().add_theme_font_override("font", f_sb)
+		o.get_popup().add_theme_font_size_override("font_size", 19)
+		o.item_selected.connect(func(i: int) -> void: opt_set.emit(e[0], e[2].keys()[i]))
+		q.add_child(o)
+		w.add_child(q)
+		world_btns[e[0]] = o
+	v.add_child(w)
 	var m := HFlowContainer.new()
 	m.add_theme_constant_override("h_separation", 10)
 	m.add_theme_constant_override("v_separation", 8)
@@ -310,6 +336,7 @@ func _menu() -> void:
 	oh.add_theme_constant_override("separation", 14)
 	oh.add_child(ob)
 	_style(cond, f_md, 18, DIM)
+	cond.text = T.t("Ton, Bild, Fahren, Sprache")
 	oh.add_child(cond)
 	oh.add_child(_button("Abspann", "cred", SHADE, Color(0.235, 0.19, 0.165, 0.88)))
 	v.add_child(oh)
@@ -456,7 +483,7 @@ func _options() -> void:
 			box.add_child(_option(e))
 		opt_grid.add_child(box)
 		opt_groups.append([box, g[1]])
-	_label(v, opt_hint, f_md, 18, DIM).text = T.t("Tageszeit, Wetter, Landschaft und Sprache stellst du im Hauptmenü ein.")
+	_label(v, opt_hint, f_md, 18, DIM).text = T.t("Tageszeit, Wetter, Jahreszeit und Sprache stellst du im Hauptmenü ein.")
 	_row(v, [["Fertig", "optx"], ["Zurücksetzen", "reset"]])
 
 
@@ -533,11 +560,11 @@ func sync() -> void:
 	for k: String in opt_sliders:
 		opt_sliders[k][0].set_value_no_signal(opt[k])
 		opt_sliders[k][1].text = "%d %%" % opt[k]
-	var c: Array[String] = []
-	for q: Array in [["time", Mood.TIMES], ["sky", Mood.SKIES], ["land", Mood.LANDS]]:
-		if opt[q[0]] != "auto":
-			c.append(T.t(q[1][opt[q[0]]]))
-	cond.text = " · ".join(c) if c else T.t("Tageszeit, Wetter, Ton, Bild")
+	var own := Mood.own(game.trk.id if game and game.trk.id else "costa")
+	for e: Array in WORLD:   # „Vorgabe“ zeigt, was die Szene mitbringt
+		var b: OptionButton = world_btns[e[0]]
+		b.set_item_text(0, "%s (%s)" % [T.t(own[e[0]]), T.t("Vorgabe")])
+		b.select(maxi(0, e[2].keys().find(opt[e[0]])))
 
 
 func options(from_menu: bool) -> void:
@@ -556,7 +583,7 @@ func show_sheet(id: String) -> void:   # menu, result, pause, opt, load oder pla
 	for b: Button in [pause_btn, cam_btn, gear_btn]:
 		b.visible = id == "play"
 	if sheets.has(id):
-		var b: Button = sheets[id].find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return not x is Card and x.is_visible_in_tree())[0 if id != "opt" else -2]
+		var b: Button = sheets[id].find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return not x is Card and not x is OptionButton and x.is_visible_in_tree())[0 if id != "opt" else -2]
 		b.grab_focus.call_deferred()
 
 
@@ -731,12 +758,17 @@ func _draw_hud() -> void:
 		_text(f_big, Vector2(W - 28 - u, H - 72), str(roundi((absf(p.vs) if p.wreck else p.v) * 3.6)), 100, INK, true)
 	_bar(H - 60, bw, 10, p.boost, Color("fff1cf") if p.boosting else SAND)
 	_bar(H - 44, bw, 4, 1.0 - p.dmg, RED if p.dmg > 0.6 else DIM)
-	var x2 := W - 20 - _text(f_md, Vector2(W - 20, H - 20), T.t("Turbo / Zustand"), 15, DIM, true)
-	var act: Array[String] = []
-	for q: Array in [["Schild", g.shield], ["Geist", g.ghost], ["×2 Punkte", g.dbl], ["Zeitlupe", g.slow_g]]:
-		if q[1] > 0.0:
-			act.append("%s %d" % [T.t(q[0]), ceili(q[1])])
-	_text(f_sb, Vector2(x2 - 14, H - 20), " · ".join(act), 15, Color("9fd0f4"), true)
+	_text(f_md, Vector2(W - 20, H - 20), T.t("Turbo / Zustand"), 15, DIM, true)
+	# links: Schild, Geist und andere Extras mit Restzeit
+	var ey := 166.0
+	for e: Array in g.effects():
+		var c := Color(e[3], 0.35 if e[1] < 2.5 and fmod(e[1] * 3.0, 1.0) < 0.4 else 1.0)
+		draw_c.draw_rect(Rect2(20, ey, 196, 46), Color(0.05, 0.04, 0.04, 0.6))
+		draw_c.draw_rect(Rect2(20, ey, 4, 46), c)
+		_text(f_it, Vector2(34, ey + 25), T.t(e[0]), 24, c)
+		_text(f_it, Vector2(206, ey + 25), str(ceili(e[1])), 24, c, true)
+		draw_c.draw_rect(Rect2(34, ey + 34, 172 * clampf(e[1] / e[2], 0, 1), 5), c)
+		ey += 55
 	if thumb != Vector2.INF:
 		draw_c.draw_rect(Rect2(thumb.x - 62, thumb.y - 2, 124, 4), Color(1, 1, 1, 0.22))
 		var c: Color = {"b": SAND, "d": RED}.get(thumb_state, Color.WHITE)

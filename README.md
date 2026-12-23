@@ -7,11 +7,11 @@ Runs in the browser on PC and phone. The game is available in English and German
 
 ![Cockpit and overview camera](docs/cameras.jpg)
 
-- Seven tracks, from a coast at dusk to a rainy night city
+- Seven scenes: coast, desert, forest, vineyards, two mountain passes and a big city
 - Three modes: Race, Hunt and Endless
 - Time gates, traffic lights with cross traffic, ramps and flips, drifting, turbo, police, takedowns
 - Three cameras: behind the car, overview, and a cockpit with a working rear-view mirror
-- Any track at any time of day, in fog, rain, thunderstorm, sleet or snow
+- Any scene at any time of day, in summer or winter, in sunshine, fog, rain, thunderstorm, sleet or snow
 
 ![Night, winter night, thunderstorm and clear winter day](docs/weather.jpg)
 
@@ -47,7 +47,7 @@ The car accelerates on its own.
 | Folder | Contents |
 |---|---|
 | `web3d/` | The game, built with three.js. This is where new features go first |
-| `godot/` | A port to Godot 4.7 with the same cars, tracks, driving rules and settings, in English and German |
+| `godot/` | A port to Godot 4.7 with the same cars, scenes, driving rules and settings, in English and German |
 | `legacy/` | The first version, built with Godot 4 (git tag `godot-v1`). Its README is in German |
 
 To open a Godot version, choose *Import* in Godot and select `godot/project.godot` or `legacy/project.godot`.

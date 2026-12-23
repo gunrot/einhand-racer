@@ -12,7 +12,7 @@ Then open http://localhost:8000.
 
 | File | Contents |
 |---|---|
-| `js/themes.js` | All tracks: layout, light, colours, plants, buildings (new track = new entry), plus time of day, weather and winter |
+| `js/themes.js` | All scenes: layout, light, colours, plants, buildings (new scene = new entry), plus time of day, weather and winter |
 | `js/track.js` | Road layout, terrain height, ramps, time gates and crossings |
 | `js/light.js` | Sky, haze, baked shadows |
 | `js/world.js` | Terrain, road, water, plants, structures |

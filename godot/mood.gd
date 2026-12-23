@@ -3,10 +3,12 @@ extends RefCounted
 ## Tageszeit, Wetter und Winter: wandeln die Lichtwerte einer Strecke ab, der Verlauf bleibt gleich.
 ## Werte wie in web3d/js/themes.js.
 
-const TIMES := {"auto": "Wie vorgesehen", "morgen": "Morgen", "tag": "Tag", "abend": "Abend", "nacht": "Nacht"}
-const SKIES := {"auto": "Wie vorgesehen", "klar": "Klar", "nebel": "Nebel", "regen": "Regen", "gewitter": "Gewitter", "schneeregen": "Schneeregen", "schnee": "Schneefall"}
-const LANDS := {"auto": "Wie vorgesehen", "winter": "Winter"}
+const TIMES := {"auto": "Vorgabe", "morgen": "Morgen", "tag": "Tag", "abend": "Abend", "nacht": "Nacht"}
+const SKIES := {"auto": "Vorgabe", "klar": "Klar", "nebel": "Nebel", "regen": "Regen", "gewitter": "Gewitter", "schneeregen": "Schneeregen", "schnee": "Schneefall"}
+const LANDS := {"auto": "Vorgabe", "sommer": "Sommer", "winter": "Winter"}
 const OWN := {"costa": "abend", "staub": "tag", "wald": "morgen", "wein": "tag", "alpen": "tag", "schnee": "abend", "stadt": "nacht"}
+const OWN_SKY := {"schnee": "schnee", "stadt": "regen"}
+const OWN_LAND := {"schnee": "Winter", "wein": "Herbst"}
 const LIGHT := {
 	"morgen": {"el": 0.30, "turn": true, "sunCol": [1, 0.74, 0.52], "light": [1, 0.80, 0.62], "power": 4.3, "env": 0.88, "exp": 1.3, "fk": 1.7, "air": [[0.47, 0.51, 0.59], [0.98, 0.74, 0.60]], "sky": [[0.52, 0.56, 0.66], [0.17, 0.29, 0.52]], "cloud": [[0.42, 0.43, 0.51], [1.08, 0.86, 0.76]], "cloudAmt": 0.7},
 	"tag": {"el": 0.80, "sunCol": [1, 0.91, 0.76], "light": [1, 0.95, 0.86], "power": 5.0, "env": 0.95, "exp": 1.08, "fk": 0.8, "air": [[0.52, 0.62, 0.76], [0.86, 0.84, 0.80]], "sky": [[0.42, 0.56, 0.76], [0.07, 0.20, 0.48]], "cloud": [[0.52, 0.56, 0.63], [1.05, 1.02, 0.98]], "cloudAmt": 0.7},
@@ -29,14 +31,18 @@ static func _gray(a: Array, t: float, k := 1.0) -> Array:
 	return _mul(_mix(a, [l * 0.95, l, l * 1.06], t), k)
 
 
-## b = Strecke wie exportiert, o = {time, sky, land}
+## was „Vorgabe“ in dieser Szene heißt
+static func own(id: String) -> Dictionary:
+	return {"time": TIMES[OWN[id]], "sky": SKIES[OWN_SKY.get(id, "klar")], "land": OWN_LAND.get(id, "Sommer")}
+
+
+## b = Szene wie exportiert (nur der Ort), o = {time, sky, land}
 static func make(b: Dictionary, o: Dictionary) -> Dictionary:
 	var t := b.duplicate(true)
 	var time: String = o.time if LIGHT.has(o.time) and o.time != OWN[b.id] else ""
-	var sky: String = o.sky if o.sky != "auto" else ""
-	var own_ice: bool = b.get("ice", 0) > 0
-	var winter: bool = not own_ice and (o.land == "winter" or sky == "schnee")
-	t.merge({"time": time, "winter": winter, "storm": false, "night": b.get("night", 0), "ice": 1 if own_ice else 0, "head": 1.0 if b.get("night", 0) > 0 else 0.0, "rain": 1.0 if b.get("rain", 0) > 0 else 0.0, "flakes": 1.0 if b.get("flakes", 0) > 0 else 0.0, "wet": b.get("wet", 0.0), "grip": b.get("grip", 1.0), "disc": 1.0}, true)
+	var sky: String = o.sky if o.sky != "auto" else ("regen" if time and b.get("rain", 0) > 0 else "")
+	var winter: bool = o.land == "winter" or sky == "schnee" or (o.land != "sommer" and OWN_LAND.get(b.id, "") == "Winter")
+	t.merge({"time": time, "winter": winter, "storm": false, "night": b.get("night", 0), "ice": 0, "head": 1.0 if b.get("night", 0) > 0 else 0.0, "rain": 1.0 if b.get("rain", 0) > 0 else 0.0, "flakes": 1.0 if winter and OWN_SKY.get(b.id, "") == "schnee" else 0.0, "wet": b.get("wet", 0.0), "grip": b.get("grip", 1.0), "disc": 1.0}, true)
 	if time:
 		var l: Dictionary = LIGHT[time].duplicate(true)
 		var h := maxf(Vector2(b.sun[0], b.sun[2]).length(), 0.001)
@@ -75,7 +81,7 @@ static func make(b: Dictionary, o: Dictionary) -> Dictionary:
 			t.grip *= {"regen": 0.88, "gewitter": 0.86, "schneeregen": 0.8, "schnee": 0.95}.get(sky, 1.0)
 	if winter:
 		t.ice = 1
-		t.grip *= 0.8
+		t.grip *= 0.74 if b.get("bare", 0) > 0 else 0.8
 		var g: Dictionary = SNOW.duplicate(true)
 		g.rockA = _mul(b.g.rockA, 0.8)
 		g.rockB = _mul(b.g.rockB, 0.8)

@@ -194,7 +194,7 @@ func _material(m: Dictionary, g: Dictionary, night: float, ice: float, id: Strin
 	var th := track.th
 	var dusk: bool = night > 0.0 or th.power < 4.9
 	if key.begins_with("facade"):
-		return mat("facade", {"wall_a": Vector3(0.10, 0.10, 0.115) if night > 0.0 else Vector3(0.34, 0.35, 0.37), "wall_b": Vector3(0.20, 0.17, 0.15) if night > 0.0 else Vector3(0.58, 0.50, 0.42), "lamps": 1.0 if night > 0.0 else (0.12 if th.power > 3.0 else 0.55)})
+		return mat("facade", {"dim": 0.34 if night > 0.0 else 1.0, "lamps": 1.0 if night > 0.0 else (0.12 if th.power > 3.0 else 0.55)})
 	if key == "glowOff" and dusk:   # Laternen gehen bei Dämmerung an
 		m = m.duplicate()
 		m.merge({"c": [0, 0, 0], "e": [1.0, 0.434, 0.117], "ei": 5.0}, true)
@@ -209,6 +209,8 @@ func _material(m: Dictionary, g: Dictionary, night: float, ice: float, id: Strin
 		p.merge({"mode": 4, "t_rock": tex("rock"), "rockc": (v3(g.rockA) + v3(g.rockB)) * 0.5}, true)
 	elif key == "cac":
 		p.mode = 5
+	elif key == "snowb":   # Schneewall, im Sommer ein Grashang
+		p.merge({"tint": Vector3(0.485, 0.546, 0.672)} if th.winter else {"mode": 2, "t_p": tex("grass"), "tscale": 0.3, "tint": (v3(g.dry) + v3(g.grn)) * 0.5}, true)
 	elif key == "gla":   # dunkle Scheiben, nachts brennt in einem Teil Licht
 		p.merge({"mode": 6, "lit": 0.55 if night > 0.0 else (0.38 if th.storm or th.winter else 0.0)}, true)
 	elif key == "lit" and not dusk and not th.winter and th.time:

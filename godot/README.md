@@ -1,7 +1,7 @@
 # Einhand-Racer (Godot 4)
 
-A port of `web3d/` to Godot 4.7 with the same cars, tracks, textures, music, driving rules and settings, in English
-and German. The neon signs in Night City stay German.
+A port of `web3d/` to Godot 4.7 with the same cars, scenes, textures, music, driving rules and settings, in English
+and German. The neon signs in the city stay German.
 
 To open it, choose *Import* in Godot, select `godot/project.godot` and press F5. No add-ons needed.
 

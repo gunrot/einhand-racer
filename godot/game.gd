@@ -131,6 +131,8 @@ var max_lives := 3
 var combo := 1
 var combo_t := 0.0
 var ghost := 0.0
+var inv_max := 0.0
+var ring: MeshInstance3D
 var dbl := 0.0
 var shield := 0.0
 var dead := false
@@ -200,6 +202,8 @@ func _init(track: Track, camera: Camera3D, sound: Sound) -> void:
 		f.position = Vector3(x, 0.43, -2.36)
 		p.g.body.add_child(f)
 		flames.append(f)
+	ring = Fx.ring()
+	p.g.add_child(ring)
 	var kinds := ["SEDAN", "HATCH", "SUV", "VAN", "SEDAN", "HATCH", "TAXI", "SUV"]
 	for i in 28:
 		var k: String = kinds[i % 8]
@@ -687,10 +691,10 @@ func drive(dt: float) -> void:
 	# Längs
 	var top := VB if p.boosting else VMAX * (1.0 - 0.12 * p.dmg)
 	if p.v < top:
-		p.v += (34.0 if p.boosting else 19.0) * (1.0 - pow(p.v / top, 2.2)) * dt + (9.0 * dt if p.v < 25.0 else 0.0)
+		p.v += (34.0 if p.boosting else 19.0) * (1.0 - pow(maxf(0.0, p.v) / top, 2.2)) * dt + (9.0 * dt if p.v < 25.0 else 0.0)
 	else:
 		p.v = damp(p.v, top, 0.7, dt)
-	p.v -= _a.gr * 7.0 * dt
+	p.v = maxf(0.0, p.v - _a.gr * 7.0 * dt)
 	# Drift: Bremse antippen und lenken
 	if p.drift == 0 and i_brake and absf(st) > 0.3 and p.v > 24.0 and not p.air:
 		p.drift = int(sg(st))
@@ -744,7 +748,7 @@ func drive(dt: float) -> void:
 				hurt(im * 0.006)
 				if p.wreck:
 					return
-				p.v -= im * 0.55
+				p.v = maxf(0.0, p.v - im * 0.55)
 				p.vd = -s * im * 0.35
 				p.psi *= -0.3
 				p.th *= -0.3
@@ -754,7 +758,7 @@ func drive(dt: float) -> void:
 					if p.wreck:
 						return
 			else:
-				p.v -= (6.0 + p.v * 0.05) * dt
+				p.v = maxf(0.0, p.v - (6.0 + p.v * 0.05) * dt)
 				p.psi = damp(p.psi, -s * 0.02, 6.0, dt)
 			p.scrape = 1.0
 			if randf() < 0.7:
@@ -1235,7 +1239,7 @@ func hit(e: Ent) -> void:
 				crash("Frontal")
 		elif r > 0.0 and rv > 20.0:
 			wreck(e, p.v * 0.92 + 5.0, sd * (4.0 + rng.randf() * 7.0), 4.5 + rv * 0.09, true)
-			p.v -= rv * 0.32 * e.m
+			p.v = maxf(0.0, p.v - rv * 0.32 * e.m)
 			shake += 0.5
 			hurt(0.05 + rv * 0.0022 * e.m)
 			if rv > 62.0 and p.inv <= 0.0:
@@ -1581,6 +1585,37 @@ func finish() -> void:
 
 
 # ---------------- Takt ----------------
+func effects() -> Array:   # laufende Sonderzustände: Name, Restzeit, volle Zeit, Farbe, schützt
+	var l := []
+	if shield > 0.0:
+		l.append(["Schild", shield, 12.0, Color("6fc4ff"), true])
+	elif p.inv > 0.05 and not p.wreck:
+		l.append(["Unverwundbar", p.inv, maxf(inv_max, p.inv), Color("ffe9a8"), true])
+	if ghost > 0.0:
+		l.append(["Geist", ghost, 7.0, Color("c9a2ff"), true])
+	if dbl > 0.0:
+		l.append(["×2 Punkte", dbl, 12.0, Color("ffc34d"), false])
+	if slow_g > 0.0:
+		l.append(["Zeitlupe", slow_g, 5.0, Color("8df0c8"), false])
+	return l
+
+
+func guard() -> void:
+	var b := []
+	if not p.wreck and mode != "menu":
+		for e: Array in effects():
+			if e[4] and (b.is_empty() or e[1] > b[1]):
+				b = e
+	ring.visible = not b.is_empty()
+	if b.is_empty():
+		return
+	var m: ShaderMaterial = ring.material_override
+	var c: Color = b[3].srgb_to_linear()
+	m.set_shader_parameter("c", Vector3(c.r, c.g, c.b))
+	m.set_shader_parameter("k", b[1] / b[2])
+	m.set_shader_parameter("a", 0.25 if b[1] < 2.5 and fmod(b[1] * 3.0, 1.0) < 0.4 else 1.0)
+
+
 func update(real: float) -> void:
 	slow_t = maxf(0.0, slow_t - real)
 	slow = damp(slow, (0.22 if p.wreck else 0.30) if slow_t > 0.0 else (0.55 if slow_g > 0.0 else 1.0), 9.0, real)
@@ -1629,6 +1664,8 @@ func update(real: float) -> void:
 	ghost = maxf(0.0, ghost - dt)
 	dbl = maxf(0.0, dbl - dt)
 	slow_g = maxf(0.0, slow_g - real)
+	inv_max = maxf(inv_max, p.inv) if p.inv > 0.0 else 0.0
+	guard()
 	if combo_t > 0.0:
 		combo_t -= dt
 		if combo_t <= 0.0:

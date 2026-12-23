@@ -146,6 +146,22 @@ func abspann() -> void:
 	await get_tree().process_frame
 
 
+func wetter() -> void:   # Auswahl im Hauptmenü benutzen
+	main.hud.opt_set.emit("time", "nacht")
+	for i in 12:
+		await get_tree().process_frame
+	print("gewählt: ", main.opt.time, " geladen: ", main.track.th.time, " Blatt: ", main.hud.state)
+
+
+func schutz() -> void:   # Schild, doppelte Punkte
+	main.game.shield = 9.0
+	main.game.dbl = 7.0
+
+
+func geist() -> void:
+	main.game.ghost = 4.0
+
+
 func musik() -> void:   # Anzeige des Stücks
 	main.snd.start()
 	main.song_note()

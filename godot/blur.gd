@@ -5,18 +5,19 @@ extends CompositorEffect
 const CODE := """#version 450
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform sampler2D src; layout(set = 0, binding = 1) uniform sampler2D dep; layout(rgba16f, set = 0, binding = 2) uniform restrict writeonly image2D dst;
-layout(push_constant, std430) uniform P { vec4 r0, r1, r2, c0, c1, c2, tn, k; } p; // Sicht -> alte Sicht, Sicht -> Auto, Öffnungen, (nah, fern, Stärke, Turbo)
+layout(push_constant, std430) uniform P { vec4 r0, r1, r2, c0, c1, c2, tn, k; } p; // Sicht -> alte Sicht, Sicht -> Auto, Öffnungen, (nah, fern, Stärke + 10 bei Schutzring, Turbo)
 vec3 view(vec2 uv, float d){ float z = p.k.x * p.k.y / (p.k.x + d * (p.k.y - p.k.x)); return vec3((uv.x * 2. - 1.) * p.tn.x, (1. - uv.y * 2.) * p.tn.y, -1.) * z; }
-bool own(vec3 v){ vec4 q = vec4(v, 1.); vec3 c = abs(vec3(dot(p.c0, q), dot(p.c1, q) - .62, dot(p.c2, q))); return c.x < 1.12 && c.y < .62 && c.z < 2.52; }
+bool own(vec3 v){ vec4 q = vec4(v, 1.); if (p.k.z > 9. && abs(dot(p.c1, q)) < .3 && length(vec2(dot(p.c0, q) / 1.80, dot(p.c2, q) / 3.13)) < 1.) return true; vec3 c = abs(vec3(dot(p.c0, q), dot(p.c1, q) - .62, dot(p.c2, q))); return c.x < 1.12 && c.y < .62 && c.z < 2.52; }
 void main(){ ivec2 s = textureSize(src, 0), i = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(i, s))) return; vec2 uv = (vec2(i) + .5) / vec2(s); vec4 c = texelFetch(src, i, 0);
   if (p.k.z < 0.) { imageStore(dst, i, c); return; }
-  vec3 v = view(uv, texelFetch(dep, i, 0).r); if (!own(v)) { vec4 q = vec4(v, 1.); vec3 o = vec3(dot(p.r0, q), dot(p.r1, q), dot(p.r2, q)); vec2 u = o.z < -.05 ? vec2(o.x / (-o.z * p.tn.z), -o.y / (-o.z * p.tn.w)) * .5 + .5 : uv; vec2 m = (uv - u) * p.k.z, r = uv - .5; m += (uv - vec2(.5, .56)) * dot(r, r) * .11 * p.k.w; float l = length(m); m *= min(1., .045 / max(l, 1e-5));
+  vec3 v = view(uv, texelFetch(dep, i, 0).r); if (!own(v)) { vec4 q = vec4(v, 1.); vec3 o = vec3(dot(p.r0, q), dot(p.r1, q), dot(p.r2, q)); vec2 u = o.z < -.05 ? vec2(o.x / (-o.z * p.tn.z), -o.y / (-o.z * p.tn.w)) * .5 + .5 : uv; vec2 m = (uv - u) * mod(p.k.z, 10.), r = uv - .5; m += (uv - vec2(.5, .56)) * dot(r, r) * .11 * p.k.w; float l = length(m); m *= min(1., .045 / max(l, 1e-5));
     if (l > .0007) { float w = 1., n = fract(52.9829189 * fract(dot(vec2(i), vec2(.06711056, .00583715)))); vec3 a = c.rgb; for (int j = 1; j <= 8; j++) { vec2 t = clamp(uv - m * ((float(j) - n) / 8. - .35), vec2(0.), vec2(1.)); if (!own(view(t, textureLod(dep, t, 0.).r))) { a += textureLod(src, t, 0.).rgb; w += 1.; } } c.rgb = a / w; } }
   imageStore(dst, i, c); }
 """
 
 var strength := 0.5
 var boost := 0.0
+var ring := false
 var car := Transform3D()
 var prev := Transform3D()
 var prev_tan := Vector2.ONE
@@ -108,7 +109,7 @@ func _render_callback(_type: int, data: RenderData) -> void:
 		f.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_BIT
 		_tmp = _rd.texture_create(f, RDTextureView.new())
 		_size = size
-	var pc := PackedFloat32Array(_rows(prev.affine_inverse() * cam) + _rows(car.affine_inverse() * cam) + [tn.x, tn.y, prev_tan.x, prev_tan.y, 0.25, 9000.0, strength, boost]).to_byte_array()
+	var pc := PackedFloat32Array(_rows(prev.affine_inverse() * cam) + _rows(car.affine_inverse() * cam) + [tn.x, tn.y, prev_tan.x, prev_tan.y, 0.25, 9000.0, strength + (10.0 if ring else 0.0), boost]).to_byte_array()
 	var color := bufs.get_color_layer(0)
 	var depth := bufs.get_depth_layer(0)
 	for pass_ in 2:
