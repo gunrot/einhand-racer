@@ -78,6 +78,8 @@ class Ent:
 	var drift_t := 0.0
 	var inv := 0.0
 	var scrape := 0.0
+	var rub := 0.0        # wie lange schon an der Mauer
+	var rub_t := -99.0
 	var slip := 0.0
 	var st_s := 0.0
 	var flip := 0.0
@@ -88,6 +90,7 @@ class Ent:
 	var rh := 0.0
 	var ramp := {}
 	var brake_l := 0.0
+	var mine_w := false   # vom Spieler abgeräumt
 
 
 var trk: Track
@@ -439,6 +442,8 @@ func _reset(e: Ent, prog: float, d: float, v: float) -> void:
 	e.air = false
 	e.drift = 0
 	e.scrape = 0.0
+	e.rub = 0.0
+	e.rub_t = -99.0
 	e.slip = 0.0
 	e.flip = 0.0
 	e.rh = 0.0
@@ -492,6 +497,7 @@ func wreck(e: Ent, vs: float, vd: float, vy: float, by := false) -> void:
 	if e.wreck:
 		return
 	e.wreck = true
+	e.mine_w = by
 	e.wt = 0.0
 	e.vs = vs
 	e.vd = vd
@@ -700,6 +706,16 @@ func drive(dt: float) -> void:
 	p.slip = absf(p.psi) if p.drift else absf(st) * pm * 0.55 + (0.25 if i_brake else 0.0)
 	# Wand
 	p.scrape = maxf(0.0, p.scrape - dt * 5.0)
+	p.rub = minf(3.0, p.rub + dt) if p.scrape > 0.0 and not p.air else maxf(0.0, p.rub - dt * 0.5)
+	if p.rub > 0.7 and p.scrape > 0.0 and not over:   # kurz anlehnen ist frei, Dauerschleifen bremst und kostet Blech
+		var k := minf(1.0, (p.rub - 0.7) / 1.2)
+		p.v = maxf(16.0, p.v - 22.0 * k * dt)
+		hurt(0.055 * k * dt)
+		if t - p.rub_t > 6.0:
+			p.rub_t = t
+			message.emit("Weg von der Mauer!", "red")
+		if p.wreck:
+			return
 	if absf(p.d) > LIM:
 		var s := sg(p.d)
 		p.d = s * LIM
@@ -907,13 +923,20 @@ func ai(e: Ent, dt: float) -> void:
 		var near := absf(gap) < 7.0 and not p.wreck
 		var kc := signf(trk.curve(e.s + 60.0))
 		for d: float in [-5.8, -3.6, -1.9, 1.9, 3.6, 5.8]:
-			var c := absf(d - e.d) * 0.55 + (2.5 if d < 0.0 else 0.0) - kc * d * 0.18
+			var c := absf(d - e.d) * 0.55 + (14.0 if d < 0.0 else 0.0) - kc * d * 0.18
 			for o in traffic:
-				if o.active and absf(o.d - d) < 2.5:
-					var r := trk.rel(o.s, e.s)
-					var h := 190.0 if o.dir < 0 else 95.0
-					if r > -5.0 and r < h:
-						c += (h - r) * 0.25
+				if not o.active:
+					continue
+				var og := o.dir < 0
+				var r := trk.rel(o.s, e.s)
+				var cl := maxf(0.0, e.v - (o.vs if o.wreck else o.v * o.dir))
+				var h := 12.0 + cl * (3.4 if og else 2.6)
+				if r < -6.0 or r > h:
+					continue
+				if absf(o.d - d) < 2.5:
+					c += 25.0 + (h - r) / h * 40.0 if og else 4.0 + (h - r) / h * 18.0
+				elif (o.d - e.d) * (d - o.d) > 0.0 and r < 8.0 + cl * 1.1:
+					c += 30.0   # nicht vor jemandem quer rüber
 			for o in rivals:
 				if o != e and o.active and absf(o.d - d) < 2.3 and absf(trk.rel(o.s, e.s)) < 9.0:
 					c += 6.0
@@ -935,10 +958,12 @@ func ai(e: Ent, dt: float) -> void:
 				e.td = d
 	var br := false
 	for o in traffic:
-		if o.active and o.dir > 0 and absf(o.d - e.d) < 2.0:
+		if o.active and (o.dir > 0 or o.wreck) and absf(o.d - e.d) < 2.1:
 			var r := trk.rel(o.s, e.s)
-			if r > 0.0 and r < 26.0 and e.v > o.v:
-				vt = minf(vt, o.v + r * 0.7)
+			var ov := maxf(0.0, o.vs) if o.wreck else o.v
+			var dv := e.v - ov
+			if r > 0.0 and dv > 0.0 and r < 9.0 + dv * dv / 70.0:
+				vt = minf(vt, ov + sqrt(maxf(0.0, r - 7.0) * 70.0) * 0.9)
 				br = true
 	if e.v < vt:
 		e.v = minf(vt, e.v + (30.0 if e.cop else 21.0) * (1.0 - pow(e.v / 112.0, 2.0)) * dt)
@@ -1049,13 +1074,13 @@ func cars(dt: float) -> void:
 			e.g.visible = false
 		elif e.wreck:
 			body(e, dt)
-			if e.wt > 4.2:
+			if e.wt > (4.2 if e.cop or e.mine_w else 2.4):
 				if e.cop:
 					e.active = false
 					e.wreck = false
 					e.wait = 9.0 + rng.randf() * 8.0
 				else:
-					_reset(e, minf(e.prog, p.prog - 45.0), 1.9, 62.0)
+					_reset(e, minf(e.prog, p.prog - 45.0) if e.mine_w else e.prog, 1.9, 62.0)   # nur wen du abräumst, der fällt hinter dich
 		else:
 			ai(e, dt)
 	siren = 0.0

@@ -1,6 +1,7 @@
 extends Node
 ## Testläufe ohne Bedienung.
 ##   -- sim costa,wald race,jagd        Autopilot fährt, Ausgabe von Kennzahlen
+##      ER_HAND=0 lässt das Auto ohne jede Eingabe rollen, ER_DIFF=leicht wählt die Stufe
 ##   -- shot costa race 0.12 1.5,3 [f]  Bilder nach t Sekunden ab Streckenanteil 0.12, f = Funktionsname unten
 var main: Node
 
@@ -17,8 +18,10 @@ func sim(a: PackedStringArray) -> void:
 		main.game.load_track()
 		for m in a[2].split(","):
 			var g: Game = main.game
+			if OS.get_environment("ER_DIFF"):
+				g.diff = OS.get_environment("ER_DIFF")
 			g.setup(m)
-			g.auto = true
+			g.auto = OS.get_environment("ER_HAND") != "0"
 			g.bot_jump = true
 			var said := {}
 			var f := func(t: String, _s: String) -> void:

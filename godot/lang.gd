@@ -147,6 +147,7 @@ const EN := {
 	"TURBO": "TURBO",
 	"ZUSTAND": "CONDITION",
 	"Rot! Querverkehr": "Red! Cross traffic",
+	"Weg von der Mauer!": "Get off the wall!",
 	"Grün": "Green",
 	"Über Rot geflogen!": "Flew over a red light!",
 	"Rot überfahren!": "Ran the red light!",
