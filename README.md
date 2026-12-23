@@ -3,6 +3,8 @@
 A 3D arcade racer you can play with one hand ("Einhand" is German for "one hand").
 Runs in the browser on PC and phone. The game is available in English and German.
 
+**[Play it now in your browser](https://gunrot.github.io/einhand-racer/)**
+
 ![Cockpit and overview camera](docs/cameras.jpg)
 
 - Seven tracks, from a coast at dusk to a rainy night city
@@ -15,12 +17,16 @@ Runs in the browser on PC and phone. The game is available in English and German
 
 ## Play
 
-Browsers do not load JavaScript modules by double-click, so start a small local server:
+Open https://gunrot.github.io/einhand-racer/. On an iPhone, open it in Safari and choose
+Share, then Add to Home Screen, to install it as an app.
+
+To run your own copy, start a small local server
+(browsers do not load JavaScript modules by double-click):
 
     cd web3d
     python -m http.server 8000
 
-Then open http://localhost:8000. To install the game as an app on an iPhone, Android phone or PC,
+Then open http://localhost:8000. For installing on Android or PC,
 see [web3d/README.md](web3d/README.md).
 
 | Control | Keyboard | Touch |
