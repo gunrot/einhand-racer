@@ -29,3 +29,9 @@ tools/fuerth/*.gml
 tools/fuerth/6*.json
 tools/fuerth/osm.json
 tools/fuerth/runde.png
+
+# Quelldaten der Hickengrund-Karte
+tools/hickengrund/*.gz
+tools/hickengrund/*.png
+tools/hickengrund/profil.json
+tools/hickengrund/hickengrund.js

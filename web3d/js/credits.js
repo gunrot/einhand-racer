@@ -28,6 +28,8 @@ const LIST = [
     ['Island Tree 02', 'Rico Cilliers, Rob Tuytel', PH + 'island_tree_02'], ['Fir Tree 01', 'Rico Cilliers, Rob Tuytel', PH + 'fir_tree_01']], 'Poly Haven · CC0 1.0'],
   ['Karte von Fürth', [['Bayerische Vermessungsverwaltung', 'Häuser: Grundrisse, Höhen und Dächer, verändert', 'https://www.geodaten.bayern.de']], 'CC BY 4.0'],
   ['Karte von Fürth', [['© OpenStreetMap-Mitwirkende', 'Straßen, Bahn, Bäume und Grünflächen', 'https://www.openstreetmap.org/copyright']], 'ODbL 1.0'],
+  ['Karte vom Hickengrund', [['© OpenStreetMap-Mitwirkende', 'Straßen, Häuser, Wald, Bäche und Bahn, verändert', 'https://www.openstreetmap.org/copyright']], 'ODbL 1.0'],
+  ['Karte vom Hickengrund', [['Terrain Tiles', 'Höhen: EU-DEM, Copernicus-Daten, gefördert von der Europäischen Union; SRTM, U.S. Geological Survey', 'https://registry.opendata.aws/terrain-tiles/']], ''],
   ['Felsen', [['Rock 030', 'ambientCG', 'https://ambientcg.com/view?id=Rock030']], 'CC0 1.0'],
   ['Schrift', [['Barlow Condensed', 'The Barlow Project Authors', 'https://github.com/jpt/barlow']], 'SIL Open Font License 1.1'],
   ['3D-Technik', [['three.js', 'three.js authors', 'https://threejs.org']], 'MIT'],

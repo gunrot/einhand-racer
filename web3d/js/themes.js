@@ -39,14 +39,19 @@ export const THEMES = {
     base: 22, inner: FLAT, outer: FLAT, tunnels: [], bridges: [], gallery: [], village: null, villas: 0, bars: ['eisen', 'eisen'], lamps: [[0, 1]],
     sun: [.66, .56, .50], sunCol: [1, .88, .68], light: [1, .93, .80], power: 4.9, env: .95, exp: 1.12, fog: 1.1, air: [[.50, .58, .70], [.92, .84, .74]], sky: [[.44, .56, .74], [.09, .22, .49]], cloud: [[.50, .53, .60], [1.08, 1.0, .92]], cloudAmt: .7,
     g: { rockA: [.30, .27, .23], rockB: [.46, .42, .36], dry: [.22, .23, .09], grn: [.10, .17, .045], soil: [.26, .23, .19], sand: [.42, .39, .34], gmix: [.30, .62], slope: [.62, .45], snow: 9999 }, stone: [.62, .55, .45], plants: { oak: 1 }, far: null },
+  // Hickengrund: Verlauf, Gelände, Häuser, Wald und Bahn aus Kartendaten (js/hickengrund.js, erzeugt von tools/hickengrund), Aufbau in js/land.js
+  hicken: { name: 'Hickengrund', sub: 'Dörfer und Berge', diff: 'mittel', text: 'Einmal rum: Holzhausen, Dresselndorf, Lützeln, die Gambach runter, Burbach, Würgendorf und zurück. 19 Kilometer, eine Runde.', map: 2, laps: 1, extra: 3, clock: 1.1, flow: .8, ax: 1, az: 1, F: () => 1, Y: () => 22,
+    base: 60, inner: FLAT, outer: FLAT, tunnels: [], bridges: [], gallery: [], village: null, villas: 0, bars: ['rail', 'rail'], lamps: [],
+    sun: [.58, .60, .55], sunCol: [1, .89, .70], light: [1, .94, .82], power: 4.9, env: .95, exp: 1.12, fog: .85, air: [[.52, .61, .74], [.90, .85, .76]], sky: [[.42, .56, .76], [.08, .21, .48]], cloud: [[.50, .54, .61], [1.08, 1.02, .95]], cloudAmt: .75,
+    g: { rockA: [.21, .19, .16], rockB: [.36, .33, .28], dry: [.225, .235, .075], grn: [.095, .165, .038], soil: [.20, .155, .10], sand: [.34, .31, .25], gmix: [.30, .60], slope: [.70, .54], snow: 9999 }, stone: [.19, .185, .18], plants: { gra: 6, bush: 1.2, rock: .25, fir: 3.2, oak: 1.7 }, far: null },
 };
-export const ORDER = ['costa', 'staub', 'wald', 'wein', 'alpen', 'schnee', 'stadt', 'fuerth'];
+export const ORDER = ['costa', 'staub', 'wald', 'wein', 'alpen', 'schnee', 'stadt', 'fuerth', 'hicken'];
 export let TH = THEMES.costa;
 // ---------------- Tageszeit, Wetter, Winter: wandeln eine Strecke ab, der Verlauf bleibt gleich ----------------
 export const TIMES = { auto: 'Vorgabe', morgen: 'Morgen', tag: 'Tag', abend: 'Abend', nacht: 'Nacht' };
 export const SKIES = { auto: 'Vorgabe', klar: 'Klar', nebel: 'Nebel', regen: 'Regen', gewitter: 'Gewitter', schneeregen: 'Schneeregen', schnee: 'Schneefall' };
 export const LANDS = { auto: 'Vorgabe', sommer: 'Sommer', winter: 'Winter' };
-const OWN = { costa: 'abend', staub: 'tag', wald: 'morgen', wein: 'tag', alpen: 'tag', schnee: 'abend', stadt: 'nacht', fuerth: 'tag' }, OWNSKY = { schnee: 'schnee', stadt: 'regen' }, OWNLAND = { schnee: 'winter', wein: 'herbst' };
+const OWN = { costa: 'abend', staub: 'tag', wald: 'morgen', wein: 'tag', alpen: 'tag', schnee: 'abend', stadt: 'nacht', fuerth: 'tag', hicken: 'tag' }, OWNSKY = { schnee: 'schnee', stadt: 'regen' }, OWNLAND = { schnee: 'winter', wein: 'herbst' };
 export const own = id => ({ time: TIMES[OWN[id]], sky: SKIES[OWNSKY[id] || 'klar'], land: { winter: 'Winter', herbst: 'Herbst' }[OWNLAND[id]] || 'Sommer' }); // was „Vorgabe“ je Szene heißt
 const SNOW = { dry: [.62, .65, .72], grn: [.70, .73, .80], soil: [.55, .57, .62], sand: [.6, .62, .68], gmix: [.3, .6], slope: [.70, .52], snow: -999 };
 const LIGHT = {

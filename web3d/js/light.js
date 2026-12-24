@@ -1,6 +1,6 @@
 // Licht, Himmel, Dunst: ein gemeinsames Abendlicht für alle Materialien.
 import { THREE, rng } from './util.js';
-import { terrain, track as T, pos, CROSS } from './track.js';
+import { terrain, track as T, pos, CROSS, MAP } from './track.js';
 import { TH } from './themes.js';
 export const SUN = new THREE.Vector3(.6, .3, -.7).normalize(); const col = () => ({ value: new THREE.Color() });
 export const GRID = { nx: 416, nz: 320, c: 8, x0: -1664, z0: -1280 };
@@ -17,6 +17,7 @@ export function hAt(x, z) { // bilineare Höhe
   const u = fx - i, v = fz - j, o = j * G.nx + i; return (H[o] * (1 - u) + H[o + 1] * u) * (1 - v) + (H[o + G.nx] * (1 - u) + H[o + G.nx + 1] * u) * v;
 }
 export function bakeTerrain() {
+  const E = TH.map && MAP.F.ext; Object.assign(G, E ? { c: 16, x0: E[0], z0: E[1], nx: Math.ceil(E[2] / 16), nz: Math.ceil(E[3] / 16) } : { nx: 416, nz: 320, c: 8, x0: -1664, z0: -1280 }); U.uGrid.value.set(G.x0, G.z0, 1 / (G.nx * G.c), 1 / (G.nz * G.c)); // große Karte: gröberes Raster
   const n = G.nx * G.nz, cov = new Float32Array(n); H = new Float32Array(n); HN = new Float32Array(n); const B = new Uint8Array(n * 4);
   for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) { const r = terrain(G.x0 + (i + .5) * G.c, G.z0 + (j + .5) * G.c); H[j * G.nx + i] = r.h; HN[j * G.nx + i] = r.q; cov[j * G.nx + i] = r.cov || 0; }
   const dirs = []; for (let a = 0; a < 8; a++) dirs.push([Math.cos(a * Math.PI / 4), Math.sin(a * Math.PI / 4)]);
@@ -28,7 +29,7 @@ export function bakeTerrain() {
     B[o * 4] = Math.max(0, sh) * 255; B[o * 4 + 1] = ao * 255; B[o * 4 + 2] = 0; B[o * 4 + 3] = 255;
   }
   if (TH.night) { const g = new Float32Array(n); const extra = []; for (const c of CROSS) for (const d of [-78, -56, -34, -14, 0, 14, 34, 56, 78]) for (const o of d ? [-6, 6] : [0]) { const a = T; extra.push({ x: a.x[c.i] - a.tz[c.i] * d + a.tx[c.i] * o, z: a.z[c.i] + a.tx[c.i] * d + a.tz[c.i] * o }); } // Querstraßen mit ausleuchten
-    for (const l of [...lampSpots(), ...extra]) { const ci = (l.x - G.x0) / G.c - .5, cj = (l.z - G.z0) / G.c - .5; for (let j = Math.max(0, Math.floor(cj) - 3); j <= Math.min(G.nz - 1, cj + 4); j++) for (let i = Math.max(0, Math.floor(ci) - 3); i <= Math.min(G.nx - 1, ci + 4); i++) { const d = ((i - ci) ** 2 + (j - cj) ** 2) * 64; g[j * G.nx + i] += Math.exp(-d / 130); } } for (let i = 0; i < n; i++) B[i * 4 + 2] = Math.min(255, g[i] * 170); }
+    for (const l of [...lampSpots(), ...extra]) { const ci = (l.x - G.x0) / G.c - .5, cj = (l.z - G.z0) / G.c - .5; for (let j = Math.max(0, Math.floor(cj) - 3); j <= Math.min(G.nz - 1, cj + 4); j++) for (let i = Math.max(0, Math.floor(ci) - 3); i <= Math.min(G.nx - 1, ci + 4); i++) { const d = ((i - ci) ** 2 + (j - cj) ** 2) * G.c * G.c; g[j * G.nx + i] += Math.exp(-d / 130); } } for (let i = 0; i < n; i++) B[i * 4 + 2] = Math.min(255, g[i] * 170); }
   U.tBake.value?.dispose(); U.tHeight.value?.dispose(); const t = new THREE.DataTexture(B, G.nx, G.nz); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.tBake.value = t;
   const hf = new Uint16Array(n); for (let i = 0; i < n; i++) hf[i] = THREE.DataUtils.toHalfFloat(H[i] + cov[i]);
   const q = new THREE.DataTexture(hf, G.nx, G.nz, THREE.RedFormat, THREE.HalfFloatType); q.minFilter = q.magFilter = THREE.LinearFilter; q.needsUpdate = true; U.tHeight.value = q;
