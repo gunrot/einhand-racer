@@ -18,7 +18,8 @@ Runs in the browser on PC and phone. The game is available in English and German
 ## Play
 
 Open https://gunrot.github.io/einhand-racer/. On an iPhone, open it in Safari and choose
-Share, then Add to Home Screen, to install it as an app.
+Share, then Add to Home Screen, to install it as an app in full screen. On Android and iPad the game switches to full screen
+when you start driving; you can turn this off in the settings.
 
 To run your own copy, start a small local server
 (browsers do not load JavaScript modules by double-click):
