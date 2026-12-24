@@ -178,6 +178,6 @@ func update(g: Game, real: float) -> void:
 	_vol("skid", 0.0 if p.air or menu else clampf((p.slip - 0.12) * 1.1, 0.0, 0.32) * minf(1.0, p.v / 30.0), real)
 	_vol("scrape", p.scrape * 0.2, real)
 	_vol("turbo", 0.5 if p.boosting else 0.0, real)
-	_vol("rain", 0.0 if menu or g.trk.kind[int(p.s / g.trk.ds) % g.trk.n] in [1, 4] else g.trk.th.rain * 0.16, real)
+	_vol("rain", 0.0 if menu or g.trk.kind[int(p.s / g.trk.ds) % g.trk.n] in [1, 4, 6] else g.trk.th.rain * 0.16, real)
 	_vol("siren", g.siren * 0.09, real)
 	_mlp.cutoff_hz = Game.damp(_mlp.cutoff_hz, 480.0 if g.slow < 0.5 else 20000.0, 8.0, real)

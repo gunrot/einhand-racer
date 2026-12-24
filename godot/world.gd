@@ -129,7 +129,7 @@ func build(t: Track) -> void:
 	var gd := t.grid
 	set_g("g_grid", Vector4(gd.x0, gd.z0, 1.0 / (gd.nx * gd.c), 1.0 / (gd.nz * gd.c)))
 	set_g("t_bake", ImageTexture.create_from_image(Image.create_from_data(int(gd.nx), int(gd.nz), false, Image.FORMAT_RGBA8, t.part(t.meta.bakes[th.time] if th.time else t.meta.bake))))
-	set_g("t_height", ImageTexture.create_from_image(Image.create_from_data(int(gd.nx), int(gd.nz), false, Image.FORMAT_RF, t.part(t.meta.height))))
+	set_g("t_height", ImageTexture.create_from_image(Image.create_from_data(int(gd.nx), int(gd.nz), false, Image.FORMAT_RF, t.part(t.meta.map.cover if t.meta.get("map") else t.meta.height))))
 	sun.look_at_from_position(Vector3.ZERO, -sd, Vector3.UP if absf(sd.y) < 0.99 else Vector3.RIGHT)
 	sun.light_color = Color(th.light[0], th.light[1], th.light[2]).linear_to_srgb()
 	sun.light_energy = float(th.power) / PI
@@ -186,15 +186,32 @@ func _material(m: Dictionary, g: Dictionary, night: float, ice: float, id: Strin
 	if key == "terr":
 		var so := v3(g.soil)
 		var sa := v3(g.sand)
-		return mat("terrain", {"t_rock": tex("rock"), "t_rock_n": tex("rockN"), "t_grass": tex("grass"), "t_grass_n": tex("grassN"), "rock_a": v3(g.rockA), "rock_b": v3(g.rockB), "dry": v3(g.dry), "grn": v3(g.grn), "soil": so, "sand": sa, "gravel": so * 0.55 + sa * 0.3, "gmix": Vector2(g.gmix[0], g.gmix[1]), "slope": Vector2(g.slope[0], g.slope[1]), "snow": float(g.snow), "banded": 1.0 if g.get("strat") else 0.0, "ice": ice})
+		var t0 := mat("terrain", {"t_rock": tex("rock"), "t_rock_n": tex("rockN"), "t_grass": tex("grass"), "t_grass_n": tex("grassN"), "rock_a": v3(g.rockA), "rock_b": v3(g.rockB), "dry": v3(g.dry), "grn": v3(g.grn), "soil": so, "sand": sa, "gravel": so * 0.55 + sa * 0.3, "gmix": Vector2(g.gmix[0], g.gmix[1]), "slope": Vector2(g.slope[0], g.slope[1]), "snow": float(g.snow), "banded": 1.0 if g.get("strat") else 0.0, "ice": ice})
+		if track.meta.get("map"):
+			var gm: Dictionary = track.meta.map
+			t0.set_shader_parameter("map", 1.0)
+			t0.set_shader_parameter("t_green", ImageTexture.create_from_image(Image.create_from_data(int(gm.gw), int(gm.gh), false, Image.FORMAT_R8, track.part(gm.green))))
+		return t0
 	if key == "road":
-		return mat("road", {"t_as": tex("asph"), "t_as_n": tex("asphN"), "edge": v3(g.soil) * 0.5 + v3(g.sand) * 0.25, "wet": float(track.th.get("wet", 0.0)), "ice": ice, "night": night if track.th.get("city") else 0.0})
+		var r0 := mat("road", {"t_as": tex("asph"), "t_as_n": tex("asphN"), "edge": v3(g.soil) * 0.5 + v3(g.sand) * 0.25, "wet": float(track.th.get("wet", 0.0)), "ice": ice, "night": night if track.th.get("city") else 0.0})
+		var mp: Dictionary = track.meta.get("map") if track.meta.get("map") else {}
+		if not mp.is_empty():
+			var zo := PackedVector2Array()
+			for q: Array in mp.zones:
+				zo.append(Vector2(q[0], q[1]))
+			while zo.size() < 12:
+				zo.append(Vector2(-99, -98))
+			r0.set_shader_parameter("map", 1.0)
+			r0.set_shader_parameter("ped", Vector2(mp.ped[0], mp.ped[1]))
+			r0.set_shader_parameter("zones", zo)
+			r0.set_shader_parameter("dark", 0.5 if night > 0.0 else 1.0)
+		return r0
 	if key.begins_with("leaf"):
 		return mat("leaf", {"t_map": _map(m.map, id), "tint": c, "cut": float(m.cut), "ice": ice})
 	var th := track.th
 	var dusk: bool = night > 0.0 or th.power < 4.9
 	if key.begins_with("facade"):
-		return mat("facade", {"dim": 0.34 if night > 0.0 else 1.0, "lamps": 1.0 if night > 0.0 else (0.12 if th.power > 3.0 else 0.55)})
+		return mat("facade_map" if track.meta.get("map") else "facade", {"dim": 0.34 if night > 0.0 else 1.0, "lamps": 1.0 if night > 0.0 else (0.12 if th.power > 3.0 else 0.55)})
 	if key == "glowOff" and dusk:   # Laternen gehen bei Dämmerung an
 		m = m.duplicate()
 		m.merge({"c": [0, 0, 0], "e": [1.0, 0.434, 0.117], "ei": 5.0}, true)
@@ -202,7 +219,13 @@ func _material(m: Dictionary, g: Dictionary, night: float, ice: float, id: Strin
 	if key == "plas":
 		p.merge({"mode": 1, "t_p": tex("plaster")}, true)
 	elif key.begins_with("surf"):
-		p.merge({"mode": 2, "t_p": tex("roof" if key == "surf0.42" else "stone"), "tscale": float(key.substr(4))}, true)
+		p.merge({"mode": 2, "t_p": tex({"surf0.42": "roof", "surf0.3": "asph"}.get(key, "stone")), "tscale": float(key.substr(4))}, true)
+	elif key in ["neben", "platz"]:   # Asphalt der Nebenstraßen
+		p.merge({"mode": 2, "t_p": tex("asph"), "tscale": 0.3, "tint": Vector3(0.456, 0.503, 0.597) if ice > 0.0 else c, "rough": 0.35 if th.get("wet", 0.0) > 0.0 else 0.9}, true)
+	elif key == "warn":   # Warnleuchten an den Absperrungen
+		p.merge({"glow": v3(m.e) * (4.0 if night > 0.0 else 1.2)}, true)
+	elif key in ["uhr", "strschild"]:
+		p.merge({"glow": Vector3.ONE * night * (0.8 if key == "uhr" else 0.25)}, true)
 	elif key == "arch":
 		p.merge({"mode": 3, "t_p": tex("stone")}, true)
 	elif key == "rock":
@@ -222,7 +245,7 @@ func _material(m: Dictionary, g: Dictionary, night: float, ice: float, id: Strin
 		p.merge({"glow_map": key == "sign", "t_map": load(en) if lang == "en" else _map(m.map, id), "glow": (Vector3.ONE * 0.35 if key == "sign" else Vector3(0.254, 0.011, 0.007) * 0.8) * night}, true)
 	elif m.has("emissiveMap"):
 		p.merge({"glow_map": true, "t_map": _map(m.emissiveMap, id)}, true)
-	var r := mat("plain_ds" if m.ds > 0 else "plain", p)
+	var r := mat("plain_cut" if key in ["bauzaun", "hoehe", "uhr"] else ("plain_ds" if m.ds > 0 else "plain"), p)
 	if key == "chk":
 		r.render_priority = 0
 	return r

@@ -2,6 +2,7 @@ The same list is in the game: menu, "Credits" (German: "Abspann").
 
 Music: Umplix, "Super Wreck Roadway" (m1), CC0 1.0; Ragnar Random, "Rock City Ransom" (m2), "Hammer of the Berserker" (m3), CC0 1.0; Jason Shaw, Audionautix.com, "Bustin Loose W Lead" (m4), "Line Of Fire" (m5), "Rock Your World" (m6), CC BY 4.0; HoliznaCC0, "Punk" (m7), "Classic" (m8), "Grunge" (m9), "Jams" (m10), "Americana" (m11), CC0 1.0
 Textures (CC0): Poly Haven (Rob Tuytel, Amal Kumar, Charlotte Baglioni, Rico Cilliers), ambientCG
+Map of Fürth: buildings (c) Bayerische Vermessungsverwaltung, www.geodaten.bayern.de, CC BY 4.0, modified; streets, railway, trees and parks (c) OpenStreetMap contributors, ODbL 1.0
 Font: Barlow Condensed, SIL Open Font License (font/OFL.txt)
 Engine: Godot Engine, MIT License, https://godotengine.org/license
 Programmed with Claude by Anthropic

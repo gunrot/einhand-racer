@@ -3,7 +3,7 @@ extends RefCounted
 ## Streckendaten (aus der three.js-Fassung exportiert): Mittellinie, Tore, Rampen, Geländehöhe.
 ## Querlage d: + = rechts, - = links in Fahrtrichtung.
 
-const ORDER := ["costa", "staub", "wald", "wein", "alpen", "schnee", "stadt"]
+const ORDER := ["costa", "staub", "wald", "wein", "alpen", "schnee", "stadt", "fuerth"]
 
 var id := ""
 var meta := {}

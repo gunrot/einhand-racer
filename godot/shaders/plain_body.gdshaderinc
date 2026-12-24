@@ -5,6 +5,9 @@ uniform sampler2D t_p : filter_linear_mipmap_anisotropic, repeat_enable; uniform
 varying vec3 nw0;
 void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz; nw0 = MODEL_NORMAL_MATRIX * NORMAL; if (vc) COLOR.rgb *= 2.; }
 void fragment(){ vec3 n = normalize(nw0) * (FRONT_FACING ? 1. : -1.), c = tint * (mode == 6 ? vec3(1.) : COLOR.rgb), e = glow;
+#ifdef CUT
+  if (tx(t_map, UV).a < .3) discard;
+#endif
   if (has_map) c *= tx(t_map, UV).rgb; if (glow_map) e *= tx(t_map, UV).rgb;
   if (mode == 1) c *= (.35 + .85 * tx(t_p, vec2(wp.x + wp.z, wp.y) * .24).r) * (.78 + .4 * texture(t_noise, vec2((wp.x + wp.z) * .05, wp.y * .012)).r);
   else if (mode == 2) { float p = tx(t_p, UV * tscale).r; c *= .12 + 1.4 * p * p; if (ice > .5 && tscale > .4) c = mix(c, vec3(.60, .64, .76) * (.7 + .4 * p), smoothstep(.25, .6, n.y)); } else if (mode == 3) { float p = tx(t_p, vec2((wp.x + wp.z) * .7, wp.y) * .22).r; c *= .15 + 1.32 * p * p; }

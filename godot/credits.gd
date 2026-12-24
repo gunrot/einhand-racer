@@ -32,6 +32,8 @@ const LIST := [
 		["Shrub 04", "Rico Cilliers", PH + "shrub_04"],
 		["Island Tree 02", "Rico Cilliers, Rob Tuytel", PH + "island_tree_02"],
 		["Fir Tree 01", "Rico Cilliers, Rob Tuytel", PH + "fir_tree_01"]], "Poly Haven · CC0 1.0"],
+	["Karte von Fürth", [["Bayerische Vermessungsverwaltung", "Häuser: Grundrisse, Höhen und Dächer, verändert", "https://www.geodaten.bayern.de"]], "CC BY 4.0"],
+	["Karte von Fürth", [["© OpenStreetMap-Mitwirkende", "Straßen, Bahn, Bäume und Grünflächen", "https://www.openstreetmap.org/copyright"]], "ODbL 1.0"],
 	["Felsen", [["Rock 030", "ambientCG", "https://ambientcg.com/view?id=Rock030"]], "CC0 1.0"],
 	["Schrift", [["Barlow Condensed", "The Barlow Project Authors", "https://github.com/jpt/barlow"]], "SIL Open Font License 1.1"],
 	["3D-Technik", [["Godot Engine", "Juan Linietsky, Ariel Manzur, Godot Engine contributors", "https://godotengine.org/license"]], "MIT"],

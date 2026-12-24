@@ -261,11 +261,16 @@ func flow(_a: PackedStringArray) -> void:
 	print("Nochmal: ", m.hud.state, " Leben ", m.game.lives)
 	m.hud.action.emit("menu")
 	print("Menü: ", m.hud.state)
+	m.hud.cards["fuerth"].pressed.emit()
+	await wait.call(6)
+	for w: Array in [["time", "nacht"], ["sky", "regen"]]:   # Auswahl im Hauptmenü
+		var ob: OptionButton = m.hud.world_btns[w[0]]
+		ob.item_selected.emit((Mood.TIMES if w[0] == "time" else Mood.SKIES).keys().find(w[1]))
+	await wait.call(12)
+	print("Fürth: ", m.track.id, " ", m.track.th.time, " Regen ", m.track.th.rain, " Runden ", m.hud.race_laps)
 	m.hud.action.emit("opt")
 	await wait.call(3)
 	print("Einstellungen: ", m.hud.state, " ", m.hud.cond.text)
-	m.hud.opt_btns["time/nacht"].pressed.emit()
-	m.hud.opt_btns["sky/regen"].pressed.emit()
 	m.hud.opt_btns["lang/en"].pressed.emit()
 	m.hud.opt_sliders["mus"][0].value = 65
 	await wait.call(3)

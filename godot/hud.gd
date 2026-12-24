@@ -49,6 +49,7 @@ var sheets := {}
 var pause_btn := Button.new()
 var title := Label.new()
 var menu_text := Label.new()
+var race_laps := 2
 var res_head := Label.new()
 var song_lbl := Label.new()
 var song_t := 0.0
@@ -250,7 +251,7 @@ func _mode(title: String, sub: String, act: String, main_ := false) -> Button:
 	var col := Color(1, 1, 1, 0.9) if main_ else DIM
 	b.draw.connect(func() -> void:
 		b.draw_string(f_big, Vector2(20, 36), T.t(title), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, INK)
-		b.draw_string(f_md, Vector2(20, 60), T.t(sub), HORIZONTAL_ALIGNMENT_LEFT, b.size.x - 26, 17, col))
+		b.draw_string(f_md, Vector2(20, 60), T.t(sub if act != "race" else "%d Runden gegen fünf Gegner" % race_laps), HORIZONTAL_ALIGNMENT_LEFT, b.size.x - 26, 17, col))
 	return b
 
 
@@ -588,6 +589,7 @@ func show_sheet(id: String) -> void:   # menu, result, pause, opt, load oder pla
 
 
 func info(th: Dictionary, id: String, diff: String) -> void:
+	race_laps = int(th.get("laps", 2))
 	menu_text.text = T.t(th.text)
 	cards[id].set_pressed_no_signal(true)
 	for k: String in cards:

@@ -80,6 +80,8 @@ class Ent:
 	var scrape := 0.0
 	var rub := 0.0        # wie lange schon an der Mauer
 	var rub_t := -99.0
+	var idle := 0.0       # wie lange schon ohne jede Eingabe
+	var idle_t := -99.0
 	var slip := 0.0
 	var st_s := 0.0
 	var flip := 0.0
@@ -314,6 +316,7 @@ func _make_gates() -> void:
 		q.mesh = qm
 		q.material_override = sm
 		q.position = Vector3(0, 7.75, 0.37)
+		q.scale.y = -1.0   # der Shader liest Bilder von unten nach oben
 		g.add_child(q)
 		props.add_child(g)
 		gate_mats.append(lm)
@@ -388,6 +391,7 @@ func setup(m: String) -> void:
 	D = DIFF[diff]
 	t = 0.0
 	max_lives = D.lives
+	laps = int(trk.th.get("laps", 2))
 	lives = max_lives
 	combo = 1
 	combo_t = 0.0
@@ -451,6 +455,8 @@ func _reset(e: Ent, prog: float, d: float, v: float) -> void:
 	e.scrape = 0.0
 	e.rub = 0.0
 	e.rub_t = -99.0
+	e.idle = 0.0
+	e.idle_t = -99.0
 	e.slip = 0.0
 	e.flip = 0.0
 	e.rh = 0.0
@@ -689,7 +695,11 @@ func drive(dt: float) -> void:
 	if p.boosting:
 		p.boost = maxf(0.0, p.boost - dt * 0.2)
 	# Längs
-	var top := VB if p.boosting else VMAX * (1.0 - 0.12 * p.dmg)
+	p.idle = 0.0 if st_in != 0.0 or i_boost or i_brake or p.air or count > 0.0 or over else p.idle + dt
+	if p.idle > 10.0 and t - p.idle_t > 4.0:   # wer gar nichts tut, rollt aus
+		p.idle_t = t
+		message.emit("Hand ans Steuer!", "red")
+	var top := 20.0 if p.idle > 10.0 else (VB if p.boosting else VMAX * (1.0 - 0.12 * p.dmg))
 	if p.v < top:
 		p.v += (34.0 if p.boosting else 19.0) * (1.0 - pow(maxf(0.0, p.v) / top, 2.2)) * dt + (9.0 * dt if p.v < 25.0 else 0.0)
 	else:
@@ -760,6 +770,13 @@ func drive(dt: float) -> void:
 			else:
 				p.v = maxf(0.0, p.v - (6.0 + p.v * 0.05) * dt)
 				p.psi = damp(p.psi, -s * 0.02, 6.0, dt)
+				if s * ak < 0.0 and not over:   # in engen Kurven presst die Fliehkraft an die Mauer
+					var press := minf(2.0, maxf(0.0, absf(ak) * p.v * p.v / 26.0 - 1.0)) * minf(1.0, 0.15 + p.rub * 1.8)
+					if press > 0.0:
+						p.v = maxf(0.0, p.v - 50.0 * press * dt)
+						hurt(0.30 * press * dt)
+						if p.wreck:
+							return
 			p.scrape = 1.0
 			if randf() < 0.7:
 				burst(s, 3, tx, tz)
@@ -836,7 +853,7 @@ func drive(dt: float) -> void:
 		fx.skid(i, c, tr.basis.x * 0.14, sk)
 		if sk > 0.2 and randf() < dt * 55.0:
 			fx.smoke(c + Vector3(0, 0.15, 0), tx * p.v * 0.35, tz * p.v * 0.35, sk)
-	if (trk.th.rain > 0.0 or trk.th.ice > 0) and not p.air and p.v > 25.0 and randf() < dt * 26.0 * p.v / 77.0 and not trk.kind[int(p.s / trk.ds) % trk.n] in [1, 4]:   # Gischt oder Schneestaub
+	if (trk.th.rain > 0.0 or trk.th.ice > 0) and not p.air and p.v > 25.0 and randf() < dt * 26.0 * p.v / 77.0 and not trk.kind[int(p.s / trk.ds) % trk.n] in [1, 4, 6]:   # Gischt oder Schneestaub
 		fx.smoke(trk.pos(p.s - 2.3, p.d + (-0.8 if randf() < 0.5 else 0.8)) + Vector3(0, 0.25, 0), tx * p.v * 0.55, tz * p.v * 0.55, 0.14 if trk.th.night > 0 else 0.32)
 	if p.dmg > 0.6 and randf() < dt * 14.0:
 		fx.smoke(tr * Vector3(0, 0.8, 1.4), tx * p.v * 0.6, tz * p.v * 0.6, 0.5, true)
@@ -1818,7 +1835,7 @@ func _high(real: float, sp: float, ar: float) -> void:
 	var low := 0.0
 	var u := -20.0
 	while u < 20.0 + p.v * 1.7:
-		if trk.kind[int(trk.wrap(p.s + u) / trk.ds) % trk.n] in [1, 4]:
+		if trk.kind[int(trk.wrap(p.s + u) / trk.ds) % trk.n] in [1, 4, 6]:
 			low = 1.0
 		u += 6.0
 	low = _soft("low", low, 3.2, real)

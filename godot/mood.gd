@@ -6,7 +6,7 @@ extends RefCounted
 const TIMES := {"auto": "Vorgabe", "morgen": "Morgen", "tag": "Tag", "abend": "Abend", "nacht": "Nacht"}
 const SKIES := {"auto": "Vorgabe", "klar": "Klar", "nebel": "Nebel", "regen": "Regen", "gewitter": "Gewitter", "schneeregen": "Schneeregen", "schnee": "Schneefall"}
 const LANDS := {"auto": "Vorgabe", "sommer": "Sommer", "winter": "Winter"}
-const OWN := {"costa": "abend", "staub": "tag", "wald": "morgen", "wein": "tag", "alpen": "tag", "schnee": "abend", "stadt": "nacht"}
+const OWN := {"costa": "abend", "staub": "tag", "wald": "morgen", "wein": "tag", "alpen": "tag", "schnee": "abend", "stadt": "nacht", "fuerth": "tag"}
 const OWN_SKY := {"schnee": "schnee", "stadt": "regen"}
 const OWN_LAND := {"schnee": "Winter", "wein": "Herbst"}
 const LIGHT := {
