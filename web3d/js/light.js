@@ -10,15 +10,15 @@ export const U = { // gemeinsame Uniforms
   uGrid: { value: new THREE.Vector4(G.x0, G.z0, 1 / (G.nx * G.c), 1 / (G.nz * G.c)) }, uA0: col(), uA1: col(), uS0: col(), uS1: col(), uC0: col(), uC1: col(), uGr: col(), uCl: { value: 1 }, uFogK: { value: 1 }, uNight: { value: 0 }, uIce: { value: 0 }, uHeadP: { value: new THREE.Vector3() }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uHeadI: { value: 0 }, uCamV: { value: new THREE.Vector3() }, uIn: { value: 0 }, tSky: { value: null },
 };
 export function applyTheme() { SUN.set(...TH.sun).normalize(); const S = (k, a) => U[k].value.setRGB(...a); S('uSunCol', TH.sunCol); S('uA0', TH.air[0]); S('uA1', TH.air[1]); S('uS0', TH.sky[0]); S('uS1', TH.sky[1]); S('uC0', TH.cloud[0]); S('uC1', TH.cloud[1]); const g = TH.g.dry, k = TH.night ? .12 : .55; S('uGr', [g[0] * k, g[1] * k, g[2] * k]); U.uCl.value = TH.cloudAmt; U.uFogK.value = TH.fog; U.uNight.value = TH.night ? (TH.disc ? 2 : 1) : 0; /* 2 = Sterne */ U.uIce.value = TH.ice && !TH.sea ? 1 : 0; U.uHeadI.value = TH.head; }
-export function lampSpots() { const L = [], o = {}; for (const [a, b] of TH.lamps) for (let i = Math.round(a * T.N); i < b * T.N - 3; i += 7) { const j = (i + T.N) % T.N; if ([1, 4].includes(T.kind[j]) || CROSS.some(c => Math.abs(c.i - j) < 5)) continue; for (const s of [1, -1]) { const k = i + (s > 0 && !TH.night ? 3 : 0); pos(k * T.ds, s * 9.2, o); L.push({ i: k, s, x: o.x, z: o.z }); } } return L; }
+export function lampSpots() { const L = [], o = {}; for (const [a, b] of TH.lamps) for (let i = Math.round(a * T.N); i < b * T.N - 3; i += 7) { const j = (i + T.N) % T.N; if ([1, 4, 6].includes(T.kind[j]) || CROSS.some(c => Math.abs(c.i - j) < 5)) continue; for (const s of [1, -1]) { const k = i + (s > 0 && !TH.night ? 3 : 0); pos(k * T.ds, s * 9.2, o); L.push({ i: k, s, x: o.x, z: o.z }); } } return L; }
 export let H, HN;
 export function hAt(x, z) { // bilineare Höhe
   const fx = (x - G.x0) / G.c - .5, fz = (z - G.z0) / G.c - .5, i = Math.floor(fx), j = Math.floor(fz); if (i < 0 || j < 0 || i >= G.nx - 1 || j >= G.nz - 1) return -14;
   const u = fx - i, v = fz - j, o = j * G.nx + i; return (H[o] * (1 - u) + H[o + 1] * u) * (1 - v) + (H[o + G.nx] * (1 - u) + H[o + G.nx + 1] * u) * v;
 }
 export function bakeTerrain() {
-  const n = G.nx * G.nz; H = new Float32Array(n); HN = new Float32Array(n); const B = new Uint8Array(n * 4);
-  for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) { const r = terrain(G.x0 + (i + .5) * G.c, G.z0 + (j + .5) * G.c); H[j * G.nx + i] = r.h; HN[j * G.nx + i] = r.q; }
+  const n = G.nx * G.nz, cov = new Float32Array(n); H = new Float32Array(n); HN = new Float32Array(n); const B = new Uint8Array(n * 4);
+  for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) { const r = terrain(G.x0 + (i + .5) * G.c, G.z0 + (j + .5) * G.c); H[j * G.nx + i] = r.h; HN[j * G.nx + i] = r.q; cov[j * G.nx + i] = r.cov || 0; }
   const dirs = []; for (let a = 0; a < 8; a++) dirs.push([Math.cos(a * Math.PI / 4), Math.sin(a * Math.PI / 4)]);
   const hl = Math.hypot(SUN.x, SUN.z), sx = SUN.x / hl, sz = SUN.z / hl, st = SUN.y / hl;
   for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) {
@@ -30,7 +30,7 @@ export function bakeTerrain() {
   if (TH.night) { const g = new Float32Array(n); const extra = []; for (const c of CROSS) for (const d of [-78, -56, -34, -14, 0, 14, 34, 56, 78]) for (const o of d ? [-6, 6] : [0]) { const a = T; extra.push({ x: a.x[c.i] - a.tz[c.i] * d + a.tx[c.i] * o, z: a.z[c.i] + a.tx[c.i] * d + a.tz[c.i] * o }); } // Querstraßen mit ausleuchten
     for (const l of [...lampSpots(), ...extra]) { const ci = (l.x - G.x0) / G.c - .5, cj = (l.z - G.z0) / G.c - .5; for (let j = Math.max(0, Math.floor(cj) - 3); j <= Math.min(G.nz - 1, cj + 4); j++) for (let i = Math.max(0, Math.floor(ci) - 3); i <= Math.min(G.nx - 1, ci + 4); i++) { const d = ((i - ci) ** 2 + (j - cj) ** 2) * 64; g[j * G.nx + i] += Math.exp(-d / 130); } } for (let i = 0; i < n; i++) B[i * 4 + 2] = Math.min(255, g[i] * 170); }
   U.tBake.value?.dispose(); U.tHeight.value?.dispose(); const t = new THREE.DataTexture(B, G.nx, G.nz); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.tBake.value = t;
-  const hf = new Uint16Array(n); for (let i = 0; i < n; i++) hf[i] = THREE.DataUtils.toHalfFloat(H[i]);
+  const hf = new Uint16Array(n); for (let i = 0; i < n; i++) hf[i] = THREE.DataUtils.toHalfFloat(H[i] + cov[i]);
   const q = new THREE.DataTexture(hf, G.nx, G.nz, THREE.RedFormat, THREE.HalfFloatType); q.minFilter = q.magFilter = THREE.LinearFilter; q.needsUpdate = true; U.tHeight.value = q;
 }
 // kachelbares Rauschen: r,g = grob/fein, b,a = Wellen-Normalen

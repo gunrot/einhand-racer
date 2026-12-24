@@ -7,7 +7,7 @@ Runs in the browser on PC and phone. The game is available in English and German
 
 ![Cockpit and overview camera](docs/cameras.jpg)
 
-- Seven scenes: coast, desert, forest, vineyards, two mountain passes and a big city
+- Eight scenes: coast, desert, forest, vineyards, two mountain passes, a big city and the real town of Fürth in Bavaria, built from open map data
 - Three modes: Race, Hunt and Endless
 - Time gates, traffic lights with cross traffic, ramps and flips, drifting, turbo, police, takedowns
 - Three cameras: behind the car, overview, and a cockpit with a working rear-view mirror

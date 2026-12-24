@@ -34,14 +34,19 @@ export const THEMES = {
     base: 13, inner: { ...FLAT, lake: 230, lakeAt: [.36, .60] }, outer: { ...FLAT, r0: 260, r1: 480, h: 70, rh: 60 }, tunnels: [[.24, .275]], bridges: [[.44, .475]], gallery: [[.76, .795]], village: null, villas: 0, city: 1, bars: ['jersey', 'jersey'], lamps: [[0, 1]], night: 1,
     sun: [.45, .52, -.72], sunCol: [.30, .40, .62], light: [.45, .58, .95], power: .55, env: .62, exp: 1.5, fog: 1.7, air: [[.035, .045, .085], [.12, .075, .09]], sky: [[.05, .055, .10], [.008, .012, .035]], cloud: [[.028, .030, .05], [.11, .085, .11]], cloudAmt: .9,
     g: { rockA: [.12, .12, .13], rockB: [.22, .22, .23], dry: [.10, .105, .07], grn: [.05, .075, .035], soil: [.10, .09, .08], sand: [.14, .13, .12], gmix: [.3, .6], slope: [.7, .55], snow: 9999 }, wet: 1, stone: [.42, .42, .44], plants: { gra: 1, oak: .8 }, far: null, rain: 1 },
+  // Fürth: Verlauf, Häuser, Bahn und Bäume aus Kartendaten (js/fuerth.js, erzeugt von tools/fuerth), Aufbau in js/stadtplan.js
+  fuerth: { name: 'Fürth', sub: 'Kleeblattstadt', diff: 'schwer', text: 'Echte Straßen, echte Häuser, zwei Bahnunterführungen. In der Fußgängerzone bitte Schritttempo. Haha.', map: 1, city: 1, laps: 3, ax: 1, az: 1, F: () => 1, Y: () => 22,
+    base: 22, inner: FLAT, outer: FLAT, tunnels: [], bridges: [], gallery: [], village: null, villas: 0, bars: ['eisen', 'eisen'], lamps: [[0, 1]],
+    sun: [.66, .56, .50], sunCol: [1, .88, .68], light: [1, .93, .80], power: 4.9, env: .95, exp: 1.12, fog: 1.1, air: [[.50, .58, .70], [.92, .84, .74]], sky: [[.44, .56, .74], [.09, .22, .49]], cloud: [[.50, .53, .60], [1.08, 1.0, .92]], cloudAmt: .7,
+    g: { rockA: [.30, .27, .23], rockB: [.46, .42, .36], dry: [.22, .23, .09], grn: [.10, .17, .045], soil: [.26, .23, .19], sand: [.42, .39, .34], gmix: [.30, .62], slope: [.62, .45], snow: 9999 }, stone: [.62, .55, .45], plants: { oak: 1 }, far: null },
 };
-export const ORDER = ['costa', 'staub', 'wald', 'wein', 'alpen', 'schnee', 'stadt'];
+export const ORDER = ['costa', 'staub', 'wald', 'wein', 'alpen', 'schnee', 'stadt', 'fuerth'];
 export let TH = THEMES.costa;
 // ---------------- Tageszeit, Wetter, Winter: wandeln eine Strecke ab, der Verlauf bleibt gleich ----------------
 export const TIMES = { auto: 'Vorgabe', morgen: 'Morgen', tag: 'Tag', abend: 'Abend', nacht: 'Nacht' };
 export const SKIES = { auto: 'Vorgabe', klar: 'Klar', nebel: 'Nebel', regen: 'Regen', gewitter: 'Gewitter', schneeregen: 'Schneeregen', schnee: 'Schneefall' };
 export const LANDS = { auto: 'Vorgabe', sommer: 'Sommer', winter: 'Winter' };
-const OWN = { costa: 'abend', staub: 'tag', wald: 'morgen', wein: 'tag', alpen: 'tag', schnee: 'abend', stadt: 'nacht' }, OWNSKY = { schnee: 'schnee', stadt: 'regen' }, OWNLAND = { schnee: 'winter', wein: 'herbst' };
+const OWN = { costa: 'abend', staub: 'tag', wald: 'morgen', wein: 'tag', alpen: 'tag', schnee: 'abend', stadt: 'nacht', fuerth: 'tag' }, OWNSKY = { schnee: 'schnee', stadt: 'regen' }, OWNLAND = { schnee: 'winter', wein: 'herbst' };
 export const own = id => ({ time: TIMES[OWN[id]], sky: SKIES[OWNSKY[id] || 'klar'], land: { winter: 'Winter', herbst: 'Herbst' }[OWNLAND[id]] || 'Sommer' }); // was „Vorgabe“ je Szene heißt
 const SNOW = { dry: [.62, .65, .72], grn: [.70, .73, .80], soil: [.55, .57, .62], sand: [.6, .62, .68], gmix: [.3, .6], slope: [.70, .52], snow: -999 };
 const LIGHT = {

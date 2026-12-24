@@ -1,6 +1,6 @@
 // Abspann: alles, was nicht aus diesem Projekt stammt. Texte in Deutsch, englische Fassung in i18n.js.
 // Neue Quelle: hier und in ../CREDITS.txt ergänzen, für Godot in godot/credits.gd.
-import { tr } from './i18n.js';
+import { tr, known } from './i18n.js';
 const PH = 'https://polyhaven.com/a/';
 // Reihenfolge = Dateien audio/m1.mp3, m2.mp3 …
 export const SONGS = [
@@ -26,11 +26,13 @@ const LIST = [
     ['Asphalt 02', 'Rob Tuytel', PH + 'asphalt_02'], ['Plastered Wall', 'Amal Kumar', PH + 'plastered_wall'], ['Clay Roof Tiles 02', 'Amal Kumar', PH + 'clay_roof_tiles_02'],
     ['Old Stone Wall', 'Charlotte Baglioni', PH + 'old_stone_wall'], ['Leafy Grass', 'Charlotte Baglioni', PH + 'leafy_grass'], ['Shrub 04', 'Rico Cilliers', PH + 'shrub_04'],
     ['Island Tree 02', 'Rico Cilliers, Rob Tuytel', PH + 'island_tree_02'], ['Fir Tree 01', 'Rico Cilliers, Rob Tuytel', PH + 'fir_tree_01']], 'Poly Haven · CC0 1.0'],
+  ['Karte von Fürth', [['Bayerische Vermessungsverwaltung', 'Häuser: Grundrisse, Höhen und Dächer, verändert', 'https://www.geodaten.bayern.de']], 'CC BY 4.0'],
+  ['Karte von Fürth', [['© OpenStreetMap-Mitwirkende', 'Straßen, Bahn, Bäume und Grünflächen', 'https://www.openstreetmap.org/copyright']], 'ODbL 1.0'],
   ['Felsen', [['Rock 030', 'ambientCG', 'https://ambientcg.com/view?id=Rock030']], 'CC0 1.0'],
   ['Schrift', [['Barlow Condensed', 'The Barlow Project Authors', 'https://github.com/jpt/barlow']], 'SIL Open Font License 1.1'],
   ['3D-Technik', [['three.js', 'three.js authors', 'https://threejs.org']], 'MIT'],
   ['Selbst gemacht', [['Autos, Strecken, Häuser und Fahrgeräusche', 'erzeugt das Spiel selbst', '']], ''],
 ];
 export function creditsHTML() {
-  return `<h2>Einhand-Racer</h2>` + LIST.map(([h, rows, lic]) => `<section><h3>${tr(h)}</h3>${rows.map(([a, b, u]) => { const t = u ? `<a href="${u}" target="_blank" rel="noopener">${a}</a>` : tr(a); return `<div><b>${t}</b>${b ? `<span>${u ? b : tr(b)}</span>` : ''}</div>`; }).join('')}${lic ? `<small>${lic}</small>` : ''}</section>`).join('') + `<p>${tr('Danke an alle, die ihre Arbeit verschenken.')}</p><p>${tr('Und danke fürs Fahren. Mit einer Hand.')}</p>`;
+  return `<h2>Einhand-Racer</h2>` + LIST.map(([h, rows, lic]) => `<section><h3>${tr(h)}</h3>${rows.map(([a, b, u]) => { const t = u ? `<a href="${u}" target="_blank" rel="noopener">${a}</a>` : tr(a); return `<div><b>${t}</b>${b ? `<span>${known(b) ? tr(b) : b}</span>` : ''}</div>`; }).join('')}${lic ? `<small>${lic}</small>` : ''}</section>`).join('') + `<p>${tr('Danke an alle, die ihre Arbeit verschenken.')}</p><p>${tr('Und danke fürs Fahren. Mit einer Hand.')}</p>`;
 }
