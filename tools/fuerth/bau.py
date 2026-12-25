@@ -100,13 +100,15 @@ for h in hs:
 print('entfernt',rm,'bleibt',len(keep))
 for sd in(1,-1): 
     m=np.max([np.roll(need[sd],k) for k in range(-3,4)],0); need[sd]=gaussian_filter1d(m,2,mode='wrap')
-EV=None # das Eckhaus rückt als Ganzes
-for h in sorted(keep,key=lambda h:(h['id'] in eckhaus.IDS)*h['a']):
-    f=np.clip(1-(h['a']-25)/75,0,1); sh=max(h['own'],need[h['sd']][h['i']]*f); 
-    v=(h['c']-Q[h['i']])*0+np.array([-T[h['i'],1],T[h['i'],0]])*h['sd']*sh
-    if h['id'] in eckhaus.IDS:
-        if EV is None: EV=v; print('Eckhaus rückt',v.round(1),'Station',h['i'],'Abstand',round(h['a'],1))
-        v=EV
+def rueck(h):
+    f=np.clip(1-(h['a']-25)/75,0,1); return np.array([-T[h['i'],1],T[h['i'],0]])*h['sd']*max(h['own'],need[h['sd']][h['i']]*f)
+EV={} # vermessene Häuser rücken je Gruppe als Ganzes, so weit wie das Haus, das am meisten im Weg steht
+for h in keep:
+    k=eckhaus.VON.get(h['id'])
+    if k is not None: EV[k]=max(EV.get(k,np.zeros(2)),rueck(h),key=lambda v:np.hypot(*v))
+for k,v in EV.items(): print('Gruppe',eckhaus.GRUPPEN[k]['name'],'rückt',v.round(1))
+for h in keep:
+    v=EV[eckhaus.VON[h['id']]] if h['id'] in eckhaus.VON else rueck(h)
     h['q']=[np.c_[q[:,:2]+v,q[:,2]] for q in h['q']]; h['c']=h['c']+v
     ii,d=rel(np.vstack([q[:,:2] for q in h['q']])); h['a']=np.abs(d).min(); h['i']=int(ii[np.abs(d).argmin()])
 K2=[]
@@ -159,14 +161,17 @@ for hi_,h in enumerate(keep):
                 else:
                     for j in st.query(Point(*o)):
                         if j!=hi_ and keep[j]['u'].contains(Point(*o)) and keep[j]['top']>top-1.0: vis=0;break
-            if vis and h['id'] in eckhaus.IDS and eckhaus.ersetzt(p[:2]/10.,q[:2]/10.,g,EV,S): vis=0
+            if vis and h['id'] in eckhaus.VON and eckhaus.ersetzt(eckhaus.VON[h['id']],p[:2]/10.,q[:2]/10.,g,EV[eckhaus.VON[h['id']]],S): vis=0
             fl.append(vis)
         F.append((a,fl)); nv+=len(a); ne+=sum(fl)
     i,d=rel(h['c'])
     kind={'31001_1000':0,'31001_2000':1,'31001_3041':3}.get(h['f'],2)
     if h['n'] in SP: kind=4+SP.index(h['n'])
     rec.append((h,org,F,kind,int(i[0])))
-EH=[h for h in keep if h['id'] in eckhaus.IDS]; EY=float(np.mean([hg(np.array(g(f['o'][0]+200+f['a'][0]*x+f['a'][1]*4,f['o'][1]+300+f['a'][1]*x-f['a'][0]*4))+EV)[0] for f,l in zip(eckhaus.FRONT,(83,20)) for x in np.linspace(0,l,6)])); EF=eckhaus.fronten(g,EV,EY) if len(EH)==4 else []; print('Eckhaus Teile',[len(f['teile']) for f in EF],'Höhe',round(EY,1))
+EY={}; EF=[]; da={h['id'] for h in keep}
+for k in sorted(EV):
+    if not all('DEBY_LOD2_'+i in da for i in eckhaus.GRUPPEN[k]['ids']): print('FEHLT',eckhaus.GRUPPEN[k]['name']); continue
+    EY[k]=float(hg(eckhaus.gehweg(k,g,EV[k],S)).mean()); EF+=eckhaus.fronten(k,g,EV[k],EY[k]); print(eckhaus.GRUPPEN[k]['name'],'Höhe',round(EY[k],1))
 rec.sort(key=lambda r:r[4]); nl=0
 DACH=dict(zip(LU['roofid'].tolist(),LU['roof'].tolist()))
 def haus(h): # Dachfarbe, Baustil, Wandfarbe (0,0,0 = unbekannt), Merkmale (Gauben 0-3, Erker 4, bekannt 8)
@@ -175,7 +180,7 @@ def haus(h): # Dachfarbe, Baustil, Wandfarbe (0,0,0 = unbekannt), Merkmale (Gaub
     if l: st,wa,_,do,er=l; m=do|er<<2|8; nl+=1
     return struct.pack('<8B',*[int(np.clip(v,1,255)) for v in c],st,*[int(v) for v in wa],m)
 for h,org,F,kind,i in rec:
-    y=EY if h['id'] in eckhaus.IDS else float(hg(org.astype(float))[0]); out+=struct.pack('<hhhHBBH',org[0],org[1],round(y*10),h['i'],kind,len(F) if len(F)<256 else 255,min(65535,int(h['a']*10)))+haus(h)
+    y=EY[eckhaus.VON[h['id']]] if eckhaus.VON.get(h['id']) in EY else float(hg(org.astype(float))[0]); out+=struct.pack('<hhhHBBH',org[0],org[1],round(y*10),h['i'],kind,len(F) if len(F)<256 else 255,min(65535,int(h['a']*10)))+haus(h)
     for a,fl in F[:255]:
         out+=struct.pack('<B',len(a))
         for p,v in zip(a,fl): out+=struct.pack('<hhH',int(np.clip(p[0]-org[0]*10,-32000,32000)),int(np.clip(p[1]-org[1]*10,-32000,32000)),(max(0,int(p[2]))<<1)|v)
