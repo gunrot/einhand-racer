@@ -50,8 +50,8 @@ simplified, shading calculated, own materials. This game is not connected with t
 
 ### Map data
 
-- Fürth: buildings by Bayerische Vermessungsverwaltung, [geodaten.bayern.de](https://www.geodaten.bayern.de), CC BY 4.0, modified;
-  streets, railway, trees and green areas © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0
+- Fürth: buildings, roof colours, trees, terrain and ground picture (LoD2, DGM1, DOM20, DOP40) by Bayerische Vermessungsverwaltung, [geodaten.bayern.de](https://www.geodaten.bayern.de), CC BY 4.0, modified;
+  streets, railway and water © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0
 - Hickengrund: roads, buildings, forest, streams and railway © [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors, ODbL 1.0, modified; elevation from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/): Europe terrain
   data produced using Copernicus data and information funded by the European Union, EU-DEM layers; SRTM data courtesy of the

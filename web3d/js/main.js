@@ -42,7 +42,7 @@ const OPT = [
 const cond = () => ({ time: O.time, sky: O.sky, land: O.land });
 // Tageszeit, Wetter und Jahreszeit im Hauptmenü: gilt für jede Szene, „Vorgabe“ zeigt, was die Szene mitbringt
 const WORLD = [['time', 'Tageszeit', TIMES], ['sky', 'Wetter', SKIES], ['land', 'Jahreszeit', LANDS]]; let condT = 0;
-const CARS = { sport: 'Sportwagen', suv: 'SUV' }; async function useCar() { try { await game.setCar(O.car); } catch { O.car = 'sport'; await game.setCar('sport'); } const e = $('[data-c]'); if (e) e.value = O.car; }
+const CARS = { sport: 'Sportwagen: schnell', suv: 'SUV: robust' }; async function useCar() { try { await game.setCar(O.car); } catch { O.car = 'sport'; await game.setCar('sport'); } const e = $('[data-c]'); if (e) e.value = O.car; }
 function buildCond() { const d = own(TH.id); $('#welt').innerHTML = `<label><span>${tr('Auto')}</span><select data-c>${Object.entries(CARS).map(([v, l]) => `<option value="${v}">${tr(l)}</option>`).join('')}</select></label>` + WORLD.map(([k, n, L]) => `<label><span>${tr(n)}</span><select data-w="${k}">${Object.entries(L).map(([v, l]) => `<option value="${v}">${v === 'auto' ? tr(d[k]) + ' (' + tr('Vorgabe') + ')' : tr(l)}</option>`).join('')}</select></label>`).join(''); $('[data-c]').value = O.car; $('[data-c]').addEventListener('change', e => { O.car = e.target.value; saveOpt(); useCar(); }); document.querySelectorAll('[data-w]').forEach(e => { e.value = L0(e.dataset.w); e.addEventListener('change', () => { O[e.dataset.w] = e.value; saveOpt(); clearTimeout(condT); condT = setTimeout(async () => { await loadTrack(TH.id, true); $(`[data-w=${e.dataset.w}]`)?.focus({ preventScroll: true }); }, 350); }); }); }
 const L0 = k => (WORLD.find(w => w[0] === k)[2][O[k]] ? O[k] : 'auto');
 function buildOpt() {
