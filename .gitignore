@@ -35,3 +35,11 @@ tools/hickengrund/*.gz
 tools/hickengrund/*.png
 tools/hickengrund/profil.json
 tools/hickengrund/hickengrund.js
+
+# Quelldaten des SUV
+tools/suv/raw.*
+tools/suv/k.*
+tools/suv/*.bin
+tools/suv/*.npz
+tools/suv/node_modules/
+tools/suv/package*.json

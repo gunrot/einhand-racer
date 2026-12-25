@@ -17,7 +17,7 @@ const box = new THREE.BoxGeometry(1, 1, 1);
 export class Cockpit {
   constructor(ren, paint) {
     this.ren = ren; const g = this.g = new THREE.Group(); g.visible = false; this.t = 0; this.n = 0; this.on = false;
-    const soft = std(0x2b2b2f, .8, 0, 'a'), trim = std(0x5a4636, .78, 0, 'b'), alu = std(0xa7a9ac, .32, .9, 'c'), red = std(paint, .35, .3, 'd'), roof = std(0x3a393b, .95, 0, 'e');
+    this.dy = this.dz = 0; this.side = []; const soft = std(0x2b2b2f, .8, 0, 'a'), trim = std(0x5a4636, .78, 0, 'b'), alu = std(0xa7a9ac, .32, .9, 'c'), red = this.red = std(paint, .35, .3, 'd'), roof = std(0x3a393b, .95, 0, 'e');
     const add = (list, m, p = g) => { const o = new THREE.Mesh(merge(list), m); o.frustumCulled = false; p.add(o); return o; };
     // Armaturenbrett: gerundetes Profil, über die Breite leicht gewölbt, mit Hutze über den Instrumenten
     const prof = new THREE.CatmullRomCurve3([[1.10, .58], [1.04, .685], [.88, .722], [.70, .735], [.625, .722], [.60, .69], [.625, .645]].map(a => V(0, a[1], a[0])));
@@ -54,10 +54,12 @@ export class Cockpit {
     const sh = new THREE.Shape(), a = .108, b = .034, r = .02; sh.moveTo(-a + r, -b); sh.lineTo(a - r, -b); sh.quadraticCurveTo(a, -b, a, -b + r); sh.lineTo(a, b - r); sh.quadraticCurveTo(a, b, a - r, b); sh.lineTo(-a + r, b); sh.quadraticCurveTo(-a, b, -a, b - r); sh.lineTo(-a, -b + r); sh.quadraticCurveTo(-a, -b, -a + r, -b);
     add([{ g: new THREE.ExtrudeGeometry(sh, { depth: .012, bevelSize: .004, bevelThickness: .005, bevelSegments: 3 }), m: M(0, 0, .006) }, bar(V(0, .02, .02), V(0, .1, .02), .007)], soft, mir);
     const face = new THREE.PlaneGeometry(2 * a - .008, 2 * b - .008).rotateY(Math.PI), uv = face.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); this.glass = new THREE.Mesh(face, own(new THREE.MeshBasicMaterial({ map: this.rt.texture, color: new THREE.Color(.8, .83, .86), fog: false }), 'm')); this.glass.position.z = -.0005; mir.add(this.glass);
-    for (const s of [1, -1]) { const d = new THREE.CircleGeometry(1, 32).rotateY(Math.PI), u = d.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, (1 - u.getX(i)) * .34 + (s > 0 ? .02 : .64)); const o = new THREE.Mesh(d, this.glass.material); o.scale.set(.1, .053, 1); if (s > 0) o.position.set(.945, .89, .532); else o.position.set(-.912, .89, .552); o.rotation.y = s > 0 ? .45 : -.72; o.frustumCulled = false; g.add(o); }
+    for (const s of [1, -1]) { const d = new THREE.CircleGeometry(1, 32).rotateY(Math.PI), u = d.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, (1 - u.getX(i)) * .34 + (s > 0 ? .02 : .64)); const o = new THREE.Mesh(d, this.glass.material); o.scale.set(.1, .053, 1); if (s > 0) o.position.set(.945, .89, .532); else o.position.set(-.912, .89, .552); o.rotation.y = s > 0 ? .45 : -.72; this.side.push(o); o.frustumCulled = false; g.add(o); }
   }
+  // Sitzhöhe und Außenspiegel an das Auto anpassen
+  fit(suv) { this.dy = suv ? .38 : 0; this.dz = suv ? .17 : 0; this.red.color.set(suv ? 0x7e1220 : 0xa30d0d); const [a, b] = this.side; if (suv) { a.position.set(.945, .80, .405); b.position.set(-.945, .80, .405); a.scale.set(.098, .066, 1); b.scale.copy(a.scale); } else { a.position.set(.945, .89, .532); b.position.set(-.912, .89, .552); a.scale.set(.1, .053, 1); b.scale.copy(a.scale); } }
   update(p, game, dt, tall) {
-    this.t += dt; this.wheel.rotation.z = (p.stS || 0) * .95 + (p.drift ? -p.psi * .6 : 0); const k = p.v / 77, j = this.t * 47; this.g.position.set(Math.sin(j * 1.3) * .0006 * k, (Math.sin(j) + Math.sin(j * 1.7)) * .0008 * k + (p.scrape || 0) * Math.sin(j * 3) * .002, 0);
+    this.t += dt; this.wheel.rotation.z = (p.stS || 0) * .95 + (p.drift ? -p.psi * .6 : 0); const k = p.v / 77, j = this.t * 47; this.g.position.set(Math.sin(j * 1.3) * .0006 * k, this.dy + (Math.sin(j) + Math.sin(j * 1.7)) * .0008 * k + (p.scrape || 0) * Math.sin(j * 3) * .002, this.dz);
     this.mir.position.x = tall ? .20 : -.02; this.mir.rotation.y = tall ? -.14 : -.32;
     this.g.updateMatrixWorld(true); const a = this.arm; this.wrist.getWorldPosition(a.position); this.g.worldToLocal(a.position); q1.set(EX - .30, .44, -.28); a.quaternion.setFromUnitVectors(Z, q1.sub(a.position).normalize());
     const g = this.gear(p); this.rpm = damp(this.rpm || 0, g[1], 14, dt); if ((this.n = (this.n + 1) % 3) === 0) this.draw(p, game, g[0]);

@@ -41,6 +41,22 @@ Loudness matched and re-encoded.
 
 Resized and converted, plants cut out and rearranged.
 
+### 3D model
+
+The SUV, second car of the player (`web3d/models/suv.bin`): "Opel Grandland X" (https://skfb.ly/pPRLT) by
+[Nieve5677](https://sketchfab.com/3d-models/opel-grandland-x-9df13722a944446e80093c5edcc397cd),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: emblems, lettering, number plates and interior removed,
+simplified, shading calculated, own materials. This game is not connected with the maker of the real car, nor approved by it.
+
+### Map data
+
+- Fürth: buildings by Bayerische Vermessungsverwaltung, [geodaten.bayern.de](https://www.geodaten.bayern.de), CC BY 4.0, modified;
+  streets, railway, trees and green areas © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0
+- Hickengrund: roads, buildings, forest, streams and railway © [OpenStreetMap](https://www.openstreetmap.org/copyright)
+  contributors, ODbL 1.0, modified; elevation from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/): Europe terrain
+  data produced using Copernicus data and information funded by the European Union, EU-DEM layers; SRTM data courtesy of the
+  U.S. Geological Survey
+
 ### Font and software
 
 | What | Author | License |

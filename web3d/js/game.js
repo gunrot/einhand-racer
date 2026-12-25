@@ -9,7 +9,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), LANES = [1.9, 5.6], EDGE = [9
 const rel = (a, b) => { let d = (a - b) % LEN; if (d > LEN / 2) d -= LEN; if (d < -LEN / 2) d += LEN; return d; };
 const lim = e => (at(e.s, _l).kind === 1 ? EDGE[1] : EDGE[0]) - reach(e); // so weit darf die Wagenmitte zur Seite, je nach Breite und Schrägstellung
 const COL = [0x8b1a1a, 0x23405f, 0xb9b5a8, 0x2b3d33, 0x6f7174, 0x16181b, 0xa9713a, 0x4f6a78, 0x7a6d58, 0xd0cdc4];
-import { Cockpit } from './cockpit.js'; import { L, tr, known } from './i18n.js';
+import { Cockpit } from './cockpit.js'; import { makeSuv } from './suv.js'; import { L, tr, known } from './i18n.js';
 export const DIFF = { leicht: { red: .45, time: 1.2, lives: 5, cars: 15, dmg: .6, ai: -.03, pts: .7 }, normal: { red: .6, time: 1, lives: 3, cars: 21, dmg: 1, ai: 0, pts: 1 }, schwer: { red: .75, time: .9, lives: 2, cars: 28, dmg: 1.45, ai: .03, pts: 1.5 } };
 const rampY = (s, d, out) => { for (const q of RAMPS) { const u = rel(s, q.s); if (u >= 0 && u <= q.L && Math.abs(d - q.d) < q.w + .35) { if (out) out.r = q; const t = u / q.L; return q.H * t * (.55 + .45 * t); } } return 0; };
 export const RIVALS = [['Krawall-Kalle', 0x1c4fa0, 0xd9d9d9], ['Turbo-Trude', 0xd29a10, 0x17181a], ['Bleifuß-Bernd', 0x1f6b3a, 0xe6dfc6], ['Kurven-Kurt', 0xc9c9c6, 0x1d3c78], ['Schrott-Susi', 0x55307a, 0xd8b23a]];
@@ -26,6 +26,13 @@ export class Game {
     this.cockpit = new Cockpit(ren, 0xa30d0d); this.p.g.userData.body.add(this.cockpit.g); this.makeItems(); this.camP = V(0, 0, 0); this.cd = 1.9; this.cy = 0; this.sh = 0; this.fov = 62; this.load();
   }
   car(kind, color, o) { const g = makeCar(kind, color, o); g.rotation.order = 'YXZ'; const b = blob(); g.add(b); this.scene.add(g); return { box: solid(g.userData.S), g, kind, blob: b, u: g.userData.u, s: 0, d: 0, v: 0, y: 0, vy: 0, vd: 0, psi: 0, th: 0, roll: 0, pit: 0, dir: 1, st: 'drive', dmg: 0, lastHit: -9, spin: 0, m: 1, q: o.q }; }
+  // Fahrerauto wechseln: Karosserie, Räder, Umriss, Cockpit und Auspuffflammen
+  async setCar(id) {
+    const p = this.p, g = p.g; this.garage ||= { sport: g.userData }; this.want = id; if (id === 'suv' && !this.garage.suv) { const c = await makeSuv(0x7e1220, 0x2c0610); for (const w of c.wheels) g.add(w); g.add(c.body); c.body.visible = false; for (const w of c.wheels) w.visible = false; this.garage.suv = c; }
+    if (this.want !== id || g.userData === this.garage[id]) return; const old = g.userData, c = this.garage[id], suv = id === 'suv'; for (const o of [old.body, ...old.wheels]) o.visible = false; for (const o of [c.body, ...c.wheels]) o.visible = true;
+    for (const k of ['uBrake', 'uHead', 'uDamage', 'uSiren', 'uCock']) c.u[k].value = old.u[k].value; g.userData = c; p.u = c.u; p.box = solid(c.S); c.body.rotation.copy(old.body.rotation);
+    this.fl.forEach((f, i) => { c.body.add(f); f.position.set((i ? 1 : -1) * (suv ? .56 : .17), suv ? .34 : .43, suv ? -2.2 : -2.36); }); c.body.add(this.cockpit.g); this.cockpit.fit(suv); this.ring.scale.y = suv ? 1.3 : 1; this.eye = suv ? [.38, .17] : [0, 0]; this.first = true;
+  }
   makeItems() {
     const D = [['S', '#3f8fd0', 'M32 8 L54 16 V32 C54 46 44 54 32 58 C20 54 10 46 10 32 V16 Z'], ['R', '#4fae62', 'M26 10 H38 V26 H54 V38 H38 V54 H26 V38 H10 V26 H26 Z'], ['W', '#d8742a', 'M32 4 L38 22 L56 14 L46 30 L60 40 L42 42 L44 60 L32 46 L20 60 L22 42 L4 40 L18 30 L8 14 L26 22 Z'], ['B', '#e0b23a', 'M36 4 L12 36 H28 L22 60 L50 26 H33 Z'], ['G', '#c9c4e6', 'M12 56 V28 C12 4 52 4 52 28 V56 L44 48 L38 56 L32 48 L26 56 L20 48 Z M22 24 V32 H28 V24 Z M36 24 V32 H42 V24 Z'], ['D', '#e58fb0', 'M8 14 L18 24 L8 34 L14 40 L24 30 L34 40 L40 34 L30 24 L40 14 L34 8 L24 18 L14 8 Z M42 58 V52 L54 42 H42 V36 H62 V42 L52 52 H62 V58 Z'], ['Z', '#7fd0c4', 'M14 6 H50 V14 L36 32 L50 50 V58 H14 V50 L28 32 L14 14 Z']];
     this.imat = D.map(([k, c, path]) => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'); x.scale(2, 2); x.beginPath(); x.arc(32, 32, 30, 0, 7); x.fillStyle = 'rgba(10,14,18,.72)'; x.fill(); x.lineWidth = 3; x.strokeStyle = c; x.stroke(); x.save(); x.translate(32, 32); x.scale(.62, .62); x.translate(-32, -32); x.fillStyle = c; x.fill(new Path2D(path), 'evenodd'); x.restore(); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return new THREE.SpriteMaterial({ map: t, color: new THREE.Color(1.9, 1.9, 1.9), fog: false, transparent: true, depthWrite: false }); });
@@ -251,7 +258,7 @@ export class Game {
   driver(real, sp) {
     const p = this.p, c = this.cam, g = p.g, st = p.stS || 0, f = this.first, D = (k, v, r) => this[k] = f ? v : damp(this[k], v, r, real);
     D('hx', st * .035 * Math.min(1, sp * 1.5), 5); D('hz', p.brake && !p.air ? .035 : p.boosting ? -.035 : 0, 5); D('hy', -st * .09 + p.psi * (p.drift ? .55 : .3), 6); D('hp', p.air ? .05 : 0, 4);
-    g.updateMatrixWorld(true); const q = this.opt.shake * (this.sh * .05 + (p.boosting ? .0025 : 0) + Math.max(0, sp - .8) * .003); _c.set(.36 + this.hx + (Math.random() - .5) * q, .985 + (Math.random() - .5) * q, -.24 + this.hz); g.localToWorld(_c); c.position.copy(_c);
+    g.updateMatrixWorld(true); const q = this.opt.shake * (this.sh * .05 + (p.boosting ? .0025 : 0) + Math.max(0, sp - .8) * .003); _c.set(.36 + this.hx + (Math.random() - .5) * q, .985 + (this.eye?.[0] || 0) + (Math.random() - .5) * q, -.24 + (this.eye?.[1] || 0) + this.hz); g.localToWorld(_c); c.position.copy(_c);
     const e = this.he ||= new THREE.Euler(0, 0, 0, 'YXZ'), w = this.hq ||= new THREE.Quaternion(); e.set(-.10 - this.hp, Math.PI + this.hy, -this.hx * .5); c.quaternion.copy(g.quaternion).multiply(w.setFromEuler(e)); this.zoom(60 + sp * 3 + (p.boosting ? 6 : 0), real, 1.22); c.updateMatrixWorld();
     this.cockpit.update(p, this, real, c.aspect < 1);
   }

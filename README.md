@@ -10,6 +10,7 @@ Runs in the browser on PC and phone. The game is available in English and German
 - Nine scenes: coast, desert, forest, vineyards, two mountain passes, a big city, the real town of Fürth in Bavaria and a 19 km country lap through the real Hickengrund in the Siegerland, both built from open map data
 - Three modes: Race, Hunt and Endless
 - Time gates, traffic lights with cross traffic, ramps and flips, drifting, turbo, police, takedowns
+- Two cars to choose from, a sports car and an SUV
 - Three cameras: behind the car, overview, and a cockpit with a working rear-view mirror
 - Any scene at any time of day, in summer or winter, in sunshine, fog, rain, thunderstorm, sleet or snow
 
@@ -60,6 +61,6 @@ To open a Godot version, choose *Import* in Godot and select `godot/project.godo
 ## Credits
 
 Music by **Umplix**, **Ragnar Random**, **Jason Shaw** and **HoliznaCC0**.
-Textures from **Poly Haven** and **ambientCG**. Built with **three.js** and the **Godot Engine**.
+SUV model by **Nieve5677**. Textures from **Poly Haven** and **ambientCG**. Built with **three.js** and the **Godot Engine**.
 
 The full list with authors, links and licenses: **[CREDITS.md](CREDITS.md)**. It also runs as credits in the game menu.
