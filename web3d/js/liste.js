@@ -1,0 +1,56 @@
+// Zentrale Bestenliste. Den Dienst dazu enthält ../../bestenliste. Ist DIENST leer, gibt es im Spiel keine Bestenliste.
+import { L, tr } from './i18n.js'; import { THEMES, ORDER } from './themes.js'; import { VERSION } from './version.js';
+const DIENST = '', LOKAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const ORT = (LOKAL && new URLSearchParams(location.search).get('liste')) || DIENST; // ?liste=http://127.0.0.1:8787 nur beim Entwickeln
+export const GIBTS = !!ORT;
+const ARTEN = { race: 'Rennen', jagd: 'Jagd', endlos: 'Endlos' }, STUFEN = { leicht: 'Leicht', normal: 'Normal', schwer: 'Schwer' }, AUTOS = { sport: 'Sportwagen', suv: 'SUV' };
+const GRUND = { name: 'Bitte 2 bis 14 Buchstaben oder Ziffern.', wort: 'Dieser Name geht leider nicht.', langsam: 'Zu viele Anfragen. Bitte kurz warten.' };
+
+async function frage(weg, d) { // Fehler tragen den Grund des Dienstes, ohne Netz „netz“
+  const a = new AbortController(), t = setTimeout(() => a.abort(), 8000);
+  try { const r = await fetch(ORT + weg, { signal: a.signal, credentials: 'omit', referrerPolicy: 'no-referrer', ...(d && { method: 'POST', body: JSON.stringify(d), headers: { 'Content-Type': 'text/plain' } }) }), j = await r.json(); if (!r.ok) throw new Error(j.fehler || 'dienst'); return j; }
+  catch (e) { throw e instanceof TypeError || e instanceof SyntaxError || e.name === 'AbortError' ? new Error('netz') : e; } finally { clearTimeout(t); }
+}
+const el = (n, k, t) => { const e = document.createElement(n); if (k) e.className = k; if (t !== undefined) e.textContent = t; return e; };
+
+// store: Speicher im Browser, an(): Bestenliste eingeschaltet, fair(): Verkehr und Zeit unverändert
+export function bestenliste({ store, an, fair }) {
+  const $ = s => document.querySelector(s); let lauf = null, nr = 0, wahl = null;
+  const eigen = b => +store.get('ol_' + b) || 0;
+  // Plätze zeichnen. Ohne Liste stehen Platzhalter da, damit nichts verrutscht, wenn die Antwort kommt
+  function zeichne(o, liste, brett) {
+    const name = store.get('name'), mein = eigen(brett); o.replaceChildren(...Array.from({ length: 10 }, (_, i) => { const r = liste?.[i], z = el('li', r && r.punkte === mein && r.name === name ? 'ich' : ''); z.append(el('i', '', i + 1 + '.'), el('b', '', r ? r.name : '–'), el('small', '', r ? tr(AUTOS[r.auto] || '') : ''), el('span', '', r ? r.punkte.toLocaleString(L.loc) : '')); return z; }));
+  }
+  const sag = (e, t) => { e.textContent = t ? tr(t) : ''; };
+  return {
+    // Rennen beginnt: Startmarke holen, sie enthält nur Szene, Spielart und Schwierigkeit
+    beginn(szene, art, stufe) { nr++; lauf = null; if (!GIBTS || !an()) return; const l = lauf = { brett: [szene, art, stufe].join('.'), fair: fair(), m: null }; l.warten = frage('/start', { b: l.brett }).then(j => { l.m = j.m; }, () => {}); },
+    geaendert() { if (lauf && !fair()) lauf.fair = false; },
+    // Ergebnisbild: Liste und, wenn es sich lohnt, das Feld für den Namen
+    async ergebnis(r, auto) {
+      const o = $('#rl'), l = lauf, n = nr; o.hidden = !l; if (!l) return; const f = $('#ein'), h = $('#rl p'), ol = $('#rl ol'); f.hidden = true; sag(h, ''); zeichne(ol, null, l.brett); l.r = { punkte: r.score, zeit: r.time, auto };
+      const [j] = await Promise.all([frage('/liste?b=' + l.brett).catch(() => null), l.warten]); if (n !== nr) return; if (j) zeichne(ol, j.liste, l.brett);
+      if (!j || !l.m) sag(h, 'Die Bestenliste ist gerade nicht erreichbar.'); else if (!l.fair) sag(h, 'Zählt nicht für die Bestenliste, weil Verkehr oder Zeit in den Einstellungen geändert sind.'); else if (r.score <= eigen(l.brett)) sag(h, 'Dein Eintrag in der Bestenliste ist schon besser.');
+      else if (r.score >= 10 && r.time >= 5) { f.hidden = false; f.elements.name.placeholder = tr('Spitzname'); f.elements.name.value = store.get('name') || ''; f.elements.los.disabled = false; sag(h, 'Name, Punkte und Auto sind für alle sichtbar. Nimm einen Spitznamen.'); }
+    },
+    async eintragen() {
+      const l = lauf, n = nr, f = $('#ein'), h = $('#rl p'), name = f.elements.name.value.trim(); if (!l?.r || !l.m || f.elements.los.disabled) return; f.elements.los.disabled = true;
+      let id = store.get('id'); if (!id) { id = [...crypto.getRandomValues(new Uint8Array(16))].map(v => v.toString(16).padStart(2, '0')).join(''); store.set('id', id); }
+      try { const j = await frage('/eintrag', { m: l.m, id, name, ...l.r, v: VERSION }); store.set('name', j.name); if (j.rang) store.set('ol_' + l.brett, j.punkte); if (n !== nr) return; f.hidden = true; f.elements.name.blur(); zeichne($('#rl ol'), j.liste, l.brett); h.textContent = j.rang ? tr('Eingetragen. Dein Platz:') + ' ' + j.rang : tr('Für die besten 100 hat es noch nicht gereicht.'); }
+      catch (e) { if (n !== nr) return; f.elements.los.disabled = false; sag(h, GRUND[e.message] || (e.message === 'netz' || e.message === 'dienst' ? 'Hat nicht geklappt. Bitte noch einmal versuchen.' : 'Dieser Lauf wurde nicht angenommen.')); }
+    },
+    // Seite im Menü
+    async zeige(szene, art, stufe) {
+      wahl = { szene: szene || wahl.szene, art: art || wahl.art, stufe: stufe || wahl.stufe }; const w = wahl, b = [w.szene, w.art, w.stufe].join('.'), h = $('#bl p'), ol = $('#bl ol'), s = $('#bszene');
+      s.replaceChildren(...ORDER.map(k => { const e = el('option', '', tr(THEMES[k].name)); e.value = k; return e; })); s.value = w.szene;
+      for (const [q, M, k] of [['#bart', ARTEN, 'art'], ['#bstufe', STUFEN, 'stufe']]) $(q).replaceChildren(...Object.entries(M).map(([v, t]) => { const e = el('button', '', tr(t)); e.dataset[k === 'art' ? 'ba' : 'bs'] = v; e.setAttribute('aria-pressed', v === w[k]); return e; }));
+      const x = $('[data-a=bldel]'); x.hidden = !store.get('id'); x.textContent = tr('Meine Einträge löschen'); x.dataset.sicher = ''; zeichne(ol, null, b); sag(h, 'Wird geladen …');
+      try { const j = await frage('/liste?b=' + b); if (w !== wahl) return; zeichne(ol, j.liste, b); sag(h, j.liste.length ? '' : 'Noch kein Eintrag. Freie Bahn.'); } catch { if (w === wahl) sag(h, 'Die Bestenliste ist gerade nicht erreichbar.'); }
+    },
+    // Erster Druck fragt nach, zweiter löscht beim Dienst und vergisst Namen und Schlüssel
+    async loeschen() {
+      const x = $('[data-a=bldel]'), id = store.get('id'); if (!id) return; if (!x.dataset.sicher) { x.dataset.sicher = 1; x.textContent = tr('Wirklich alle löschen?'); return; }
+      try { await frage('/loeschen', { id }); store.weg(k => k === 'id' || k === 'name' || k.startsWith('ol_')); await this.zeige(); sag($('#bl p'), 'Deine Einträge sind gelöscht.'); } catch { x.dataset.sicher = ''; x.textContent = tr('Meine Einträge löschen'); sag($('#bl p'), 'Hat nicht geklappt. Bitte noch einmal versuchen.'); }
+    },
+  };
+}

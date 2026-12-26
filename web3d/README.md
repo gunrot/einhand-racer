@@ -29,6 +29,7 @@ Then open http://localhost:8000.
 | `js/fx.js`, `js/audio.js` | Effects and sound |
 | `js/main.js`, `index.html` | Menu, settings, display, controls |
 | `js/i18n.js` | English texts |
+| `js/liste.js` | Shared leaderboard, needs the service in [`bestenliste/`](../bestenliste/README.md) |
 | `js/version.js` | Version number and date on the start page |
 | `js/credits.js` | Credits and music titles (keep in step with `../CREDITS.md`) |
 | `js/diag.js` | Diagnostics overlay (F3): frame rate, stutters |

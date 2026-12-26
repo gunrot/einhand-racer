@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "einhand-racer-bestenliste",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  // Seiten, die eintragen dürfen, mit Komma getrennt
+  "vars": { "ERLAUBT": "https://gunrot.github.io" },
+  // Die Nummer der Datenbank nennt „wrangler d1 create“
+  "d1_databases": [{ "binding": "DB", "database_name": "einhand-racer", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  // Bremse je Anschluss: Anfragen je Minute
+  "ratelimits": [
+    { "name": "LESEN", "namespace_id": "4101", "simple": { "limit": 120, "period": 60 } },
+    { "name": "SCHREIBEN", "namespace_id": "4102", "simple": { "limit": 30, "period": 60 } }
+  ],
+  // Keine Protokolle, damit keine IP-Adressen gespeichert werden
+  "observability": { "enabled": false }
+}

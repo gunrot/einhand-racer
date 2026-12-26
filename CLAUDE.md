@@ -31,6 +31,7 @@ Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd we
 | `land.js` | baut den Hickengrund aus `hickengrund.js` (`TH.map === 2`) |
 | `car.js`, `suv.js`, `cockpit.js` | Autos und Cockpit |
 | `i18n.js` | Übersetzungen, der deutsche Text ist der Schlüssel |
+| `liste.js` | zentrale Bestenliste, spricht mit dem Dienst in `bestenliste/`. Leeres `DIENST` schaltet sie ab |
 | `version.js` | Versionsnummer und Datum für die Startseite |
 | `sw.js` | Offline-Speicher |
 
@@ -40,6 +41,7 @@ Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd we
 - `tools/fuerth/nachtrag.mjs` läuft nach jedem `bau.py`: ergänzt fehlende Wände, einzelne Häuser und Zäune (`zaun`) in `fuerth.js`. Bit 14 und 15 der Höhe gehören ihm.
 - Engstellen: `eng` in `themes.js` (Anteile der Runde), Breite `ENG` in `track.js`. `quer()` rückt Bauteile am Rand nach, `rueck()` Häuser und Zäune, `stauch()` in `game.js` die Spuren. Nicht auf Kreuzungen, Ecken, Unterführungen oder vermessene Fronten legen.
 - `stil.json` (Baustil, Geschosse, Farben, Muster, Läden je Haus) entsteht in `luft.py`; fehlen die Demo-Daten, gilt die vorhandene Datei.
+- `bestenliste/`: Cloudflare Worker mit D1 (Anleitung im README dort). Neue Szene, Spielart oder Schwierigkeit auch in `src/index.js` eintragen. Bringt etwas mehr Punkte, dort `SOCKEL` und `JE_SEKUNDE` prüfen. Das Geheimnis `GEHEIM` nie ins Repository.
 
 ## Testen
 - `index.html?shot&fix&t=fuerth` lädt eine Szene ohne Bildschleife. Fertig ist sie, wenn der Titel `ok` lautet. Weitere Kürzel stehen in `themes.js`.
@@ -50,7 +52,7 @@ Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd we
 
 ## Offene Punkte
 - Die Godot-Fassung kennt Hickengrund, SUV, Vollbild, SUV-Fahrgefühl und den neuen Ausbau von Fürth noch nicht.
-- Fürth auf „Normal“ ist mit dem SUV sehr schwer: In 7 automatischen Testfahrten kam nur eine ins Ziel. Vielleicht den Verkehr ausdünnen.
+- Fürth auf „Normal“ schafft der automatische Testfahrer fast nie. Der Nutzer hat es am 26.12.2026 gewonnen, mit 149.000 Punkten (Auto unbekannt). Der Testfahrer taugt dort also nicht als Maß für die Schwierigkeit.
 - Einmal brach ein Dauertest im Hickengrund mit einem Fehler in `game.update()` ab. In rund 800 weiteren Testrennen kam er nicht wieder, Ursache unbekannt.
 - In Fürth fehlt der Fachwerkgiebel einzelner Altstadthäuser (Muster 9 in `stil.json`).
 - Vollbild und Bildrate auf einem echten Handy sind noch nicht bestätigt.

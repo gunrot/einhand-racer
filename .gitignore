@@ -43,3 +43,8 @@ tools/suv/*.bin
 tools/suv/*.npz
 tools/suv/node_modules/
 tools/suv/package*.json
+
+# Bestenliste: Geheimnis und lokale Datenbank
+.dev.vars*
+.wrangler/
+bestenliste/node_modules/
