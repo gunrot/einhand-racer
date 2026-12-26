@@ -154,8 +154,6 @@ for h in hs:
     keep.append(h)
 print('Häuser',len(hs),'->',len(keep),collections.Counter(h['typ'] for h in keep),'verschoben',sum(h['own']>0 for h in keep),'Kirche Ndd',[(h['c'].round(),h['a'].round(),h['i']) for h in keep if h['typ']==9])
 # ---- Ampelkreuzungen: je eine in Burbach und Würgendorf
-kn=[h for h in keep if h['typ']==9][0]; blick=MultiPolygon([Polygon([p,q,kn['c']]).buffer(2) for p,q in zip(Q[262:296:2],Q[264:298:2])]).buffer(0) # freier Blick von der Straße auf die Kirche in Niederdresselndorf
-m0=len(keep); keep=[h for h in keep if h['typ']>5 or not h['P'].intersects(blick)]; print('für den Kirchenblick weggelassen',m0-len(keep))
 tr=STRtree([h['P'] for h in keep]); CR=[]
 for lo,hi in((st(-900,3420)-0,st(700,3850)+60),(st(-2420,2150)-160,st(-1950,2700))):
     be=(1e9,)
