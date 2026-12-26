@@ -15,6 +15,7 @@
 #load{position:fixed;inset:0;display:grid;place-content:center;gap:14px;background:#17120f;z-index:9;text-align:center;padding:24px}#load i{display:block;width:min(280px,70vw);height:3px;background:rgba(255,255,255,.14)}#load b{display:block;height:100%;width:3%;background:var(--sand);transition:width .25s}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;touch-action:manipulation}button:focus-visible{outline:2px solid var(--sand);outline-offset:3px}
 .sheet{position:fixed;inset:0;display:flex;flex-direction:column;padding:var(--t) var(--r) calc(var(--b) + 14px) calc(var(--l) + 14px);background:linear-gradient(75deg,rgba(14,10,10,.78),rgba(14,10,10,.28) 46%,transparent 68%);z-index:5;overflow:auto}
+#ver{position:absolute;right:var(--r);top:var(--t);font-size:16px;line-height:1;padding:5px 9px 6px;background:var(--shade)}@media (max-width:560px){#ver{position:static;align-self:flex-end;margin-bottom:10px}}
 h1,h2{margin-top:auto;font-style:italic;font-weight:700;line-height:.88;letter-spacing:-.01em;text-wrap:balance}h1{font-size:clamp(52px,8.4vw,104px)}h2{font-size:clamp(54px,9vw,104px)}.sheet p{max-width:34em;color:var(--dim);margin:12px 0 20px}.pts{font-size:26px;font-variant-numeric:tabular-nums;color:var(--ink)!important}
 .modes{display:flex;flex-wrap:wrap;gap:10px;max-width:760px}.modes button{flex:1 1 190px;text-align:left;padding:13px 18px 14px;background:var(--shade);border-left:3px solid var(--sand);transition:background .15s}.modes button:first-child{background:var(--red);border-color:var(--ink)}.modes button:hover{background:rgba(60,48,42,.85)}.modes button:first-child:hover{background:#ea5340}.modes b{display:block;font:italic 700 30px/1 "Barlow Condensed","Arial Narrow",sans-serif}.modes span{color:var(--dim);font-size:17px}.modes button:first-child span{color:rgba(255,255,255,.88)}
 #tracks{display:flex;gap:8px;overflow-x:auto;margin:0 calc(-1*var(--r)) 10px calc(-1*var(--l) - 14px);padding:3px var(--r) 5px calc(var(--l) + 14px);scrollbar-width:none;flex:none}#tracks::-webkit-scrollbar{display:none}#tracks button{flex:0 0 148px;text-align:left;padding:46px 11px 8px;position:relative;color:#fff;background:linear-gradient(var(--a),var(--b) 40%,var(--c) 41%,var(--d) 60%,rgba(14,10,10,.92) 61%);filter:brightness(.78);transition:filter .15s}#tracks button:hover{filter:none}#tracks [aria-pressed=true]{filter:none;box-shadow:0 0 0 2px var(--ink)}#tracks b{display:block;font:italic 700 22px/1 "Barlow Condensed","Arial Narrow",sans-serif;padding-top:6px}#tracks span{font-size:15px;color:var(--dim);line-height:1.1;display:block}
@@ -55,7 +56,7 @@ body:not(.play) #song,body:not(.play) #dash,body:not(.play) #pos,body:not(.play)
   <div id="dash"><span id="spd">0</span><small>km/h</small><div class="bar" id="bst"><i></i></div><div class="bar" id="dmg"><i></i></div><div class="lbl"><span>Turbo / Zustand</span></div></div>
 </div>
 <section class="sheet" id="menu" hidden>
-  <h1>Einhand-Racer</h1>
+  <small id="ver"></small><h1>Einhand-Racer</h1>
   <p></p>
   <div id="tracks" role="group" aria-label="Szene"></div>
   <div id="welt" role="group" aria-label="Tageszeit, Wetter und Jahreszeit"></div>
