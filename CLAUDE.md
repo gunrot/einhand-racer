@@ -36,6 +36,7 @@ Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd we
   Die großen Quelldaten sind nicht im Repository.
 - Hausdatensatz in `fuerth.js`: `haus()` in `tools/fuerth/bau.py` schreibt ihn, `stadtplan.js` liest ihn. Immer beide zusammen ändern.
 - `tools/fuerth/nachtrag.mjs` läuft nach jedem `bau.py`: ergänzt fehlende Wände, einzelne Häuser und Zäune (`zaun`) in `fuerth.js`. Bit 14 und 15 der Höhe gehören ihm.
+- Engstellen: `eng` in `themes.js` (Anteile der Runde), Breite `ENG` in `track.js`. `quer()` rückt Bauteile am Rand nach, `rueck()` Häuser und Zäune, `stauch()` in `game.js` die Spuren. Nicht auf Kreuzungen, Ecken, Unterführungen oder vermessene Fronten legen.
 - `stil.json` (Baustil, Geschosse, Farben, Muster, Läden je Haus) entsteht in `luft.py`; fehlen die Demo-Daten, gilt die vorhandene Datei.
 
 ## Testen

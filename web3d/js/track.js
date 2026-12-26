@@ -2,7 +2,7 @@
 // Querlage d: + = rechts (Außenseite), - = links (Innenseite).
 import { clamp, lerp, smooth, fbm, ridged, noise2 } from './util.js';
 import { TH } from './themes.js';
-export const HALF = 8, WALL = 9.35, DS = 4;
+export const HALF = 8, WALL = 9.35, DS = 4, RAND = 9.4, ENG = 2.2;
 export const track = {}; export let LEN = 1; const T = track; export const GATES = [], CROSS = []; export let RAMPS = [];
 export const MAP = { F: null }; // Kartendaten der Szene (js/fuerth.js), lädt main.js bei Bedarf
 const BS = (t, o) => { const q = 1 - t; o[0] = q * q * q / 6; o[1] = (3 * t * t * t - 6 * t * t + 4) / 6; o[2] = (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6; o[3] = t * t * t / 6; }, BA = [0, 0, 0, 0], BB = [0, 0, 0, 0];
@@ -29,13 +29,15 @@ export function buildTrack() {
   // kurze Wellen und Kuppen für Leben in der Fahrt
   R.forEach((p, i) => { const w = i / N * Math.PI * 2; p[1] += 1.5 * Math.sin(w * 11) + .9 * Math.sin(w * 25 + 2); for (const c of [.135, .465, .715]) { const u = (i - c * N) * DS / 15; p[1] += Math.exp(-u * u); } });
   }
-  Object.assign(T, { N, x: new Float32Array(N), y: new Float32Array(N), z: new Float32Array(N), tx: new Float32Array(N), tz: new Float32Array(N), k: new Float32Array(N), bank: new Float32Array(N), gr: new Float32Array(N), kind: new Uint8Array(N) });
+  Object.assign(T, { N, x: new Float32Array(N), y: new Float32Array(N), z: new Float32Array(N), tx: new Float32Array(N), tz: new Float32Array(N), k: new Float32Array(N), bank: new Float32Array(N), eng: new Float32Array(N), gr: new Float32Array(N), kind: new Uint8Array(N) });
   let len = 0; for (let i = 0; i < N; i++) { const b = R[(i + 1) % N]; len += Math.hypot(b[0] - R[i][0], b[2] - R[i][2]); } T.len = LEN = len; T.ds = len / N;
   for (let i = 0; i < N; i++) { const a = R[(i + N - 1) % N], b = R[(i + 1) % N], h = Math.hypot(b[0] - a[0], b[2] - a[2]); T.x[i] = R[i][0]; T.y[i] = R[i][1]; T.z[i] = R[i][2]; T.tx[i] = (b[0] - a[0]) / h; T.tz[i] = (b[2] - a[2]) / h; T.gr[i] = (b[1] - a[1]) / h; }
   for (let i = 0; i < N; i++) { const a = (i + N - 3) % N, b = (i + 3) % N; T.k[i] = (T.tx[a] * T.tz[b] - T.tz[a] * T.tx[b]) / (6 * T.ds); } // + = Rechtskurve
   for (let i = 0; i < N; i++) { let s = 0; for (let m = -9; m <= 9; m++) s += T.k[(i + m + N) % N]; T.bank[i] = clamp(s / 19 * 14, -.085, .085); }
   // Stadtkurs: Ecken (Kreuzungsflächen) und Einmündungen, dort stehen Absperrungen statt Geländer. T.sp[0] = rechts, T.sp[1] = links
   T.corner = new Uint8Array(N); T.sp = [new Uint8Array(N), new Uint8Array(N)]; if (F) { for (let i = 0; i < N; i++) T.bank[i] *= F.land ? .7 : .3; const eck = new Uint8Array(N).fill(F.land ? 0 : 1); if (F.land) for (const [w, q] of F.ways) if (w === 9) for (let k = 0; k < q.length; k += 2) { let b = 0, d = 1e9; for (let i = 0; i < N; i++) { const e = (T.x[i] - q[k]) ** 2 + (T.z[i] - q[k + 1]) ** 2; if (e < d) { d = e; b = i; } } for (let m = -3; m <= 3; m++) eck[(b + m + N) % N] = 1; } /* auf dem Land nur Abzweigungen, nicht jede Kurve */ for (let i = 0; i < N; i++) if (eck[i] && Math.abs(T.k[i]) > .0065) for (let m = -5; m <= 5; m++) T.corner[(i + m + N) % N] = 1; }
+  // Engstellen: T.eng = um so viele Meter rückt der Fahrbahnrand je Seite nach innen, an den Enden weich über 56 m
+  for (const [a, b] of TH.eng || []) for (let i = Math.round(a * N), e = Math.round(b * N), k = i; k <= e; k++) T.eng[k % N] = ENG * smooth(0, 14, Math.min(k - i, e - k));
   // Abschnitte: 1 = Tunnel, 2 = Brücke, 3 = Dorf, 4 = Galerie, 6 = Bahnunterführung
   const mark = (r, v) => { if (r) for (let i = Math.round(r[0] * N); i < Math.round(r[1] * N); i++) T.kind[(i + N) % N] = v; };
   TH.tunnels.forEach(r => mark(r, 1)); TH.bridges.forEach(r => mark(r, 2)); TH.gallery.forEach(r => mark(r, 4)); if (F) F.uf.forEach(r => mark(r, 6)); T.ort = new Uint8Array(N); if (F?.land) { for (const [a, b] of F.br) for (let i = a; i < b; i++) T.kind[(i + N) % N] = 2; for (const [a, b] of F.ort) for (let i = a; i < b; i++) T.ort[i % N] = 1; TH.lamps = F.ort.map(([a, b]) => [a / N, b / N]); } mark(TH.village, 3); mark(TH.village2, 3);
@@ -54,7 +56,7 @@ export function buildTrack() {
 export const wrap = s => ((s % LEN) + LEN) % LEN;
 export function at(s, o = {}) {
   const f = wrap(s) / T.ds, i = Math.floor(f) % T.N, j = (i + 1) % T.N, t = f - Math.floor(f);
-  for (const k of ['x', 'y', 'z', 'tx', 'tz', 'k', 'bank', 'gr']) o[k] = T[k][i] + (T[k][j] - T[k][i]) * t; o.kind = T.kind[i]; return o;
+  for (const k of ['x', 'y', 'z', 'tx', 'tz', 'k', 'bank', 'eng', 'gr']) o[k] = T[k][i] + (T[k][j] - T[k][i]) * t; o.kind = T.kind[i]; return o;
 }
 const tmp = {};
 export function pos(s, d, out) { const a = at(s, tmp); out.x = a.x - a.tz * d; out.z = a.z + a.tx * d; out.y = a.y = a.y - a.bank * d; return a; } // Rückgabe wie at(), y aber an der Stelle d, die Straße liegt in Kurven schräg
@@ -62,6 +64,13 @@ export function nearest(x, z) {
   let i = T.grid ? T.grid.g[clamp(Math.floor((z - T.grid.z0) / T.grid.c), 0, T.grid.nz - 1) * T.grid.nx + clamp(Math.floor((x - T.grid.x0) / T.grid.c), 0, T.grid.nx - 1)] : T.near[Math.floor((Math.atan2(z, x) / (Math.PI * 2) + 1) % 1 * 1440) % 1440]; const D = q => { const a = x - T.x[q], b = z - T.z[q]; return a * a + b * b; };
   let best = i, bd = D(i); for (let st = 64; st >= 1; st >>= 1) for (let g = 0; g < 6; g++) { let m = 0; for (const e of [st, -st]) { const q = (best + e + T.N) % T.N, d = D(q); if (d < bd) { bd = d; m = 1; best = q; } } if (!m) break; }
   const dx = x - T.x[best], dz = z - T.z[best]; return { i: best, d: Math.sqrt(bd), side: -dx * T.tz[best] + dz * T.tx[best] };
+}
+// Querlage an Station j in einer Engstelle: Die Fahrbahn wird gestaucht, alles daneben rückt nach
+export const quer = (j, d) => { const w = T.eng[j]; return !w ? d : Math.abs(d) <= RAND ? d * (1 - w / RAND) : d - Math.sign(d) * w; };
+// Häuser und Zäune rücken an Engstellen mit, das Eineinhalbfache des Rands. Ab 70 m Abstand bleibt alles an seinem Platz
+export function rueck(x, z) {
+  const n = nearest(x, z), i = n.i; if (n.d > 70) return [x, z]; const u = clamp(((x - T.x[i]) * T.tx[i] + (z - T.z[i]) * T.tz[i]) / T.ds, -1, 1), w = lerp(T.eng[i], T.eng[(i + Math.sign(u) + T.N) % T.N], Math.abs(u)); if (!w) return [x, z];
+  const s = Math.sign(n.side) * 1.5 * w * (1 - smooth(20, 70, n.d)); return [x + T.tz[i] * s, z - T.tx[i] * s];
 }
 export const crossY = (c, d, along) => c.y - T.bank[c.i] * clamp(d, -9, 9) + T.gr[c.i] * along * (1 - smooth(12, 45, Math.abs(d))); // Höhe der Querstraße
 function flank(S, e, x, z, yr, w1, f) { // eine Straßenseite: sanfte Wellen, Anstieg, Felsen, See
