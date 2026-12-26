@@ -39,6 +39,7 @@ Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd we
 - `fuerth.js`, `hickengrund.js`, `tex/fuerth.jpg`, `tex/hickengrund.jpg` und `models/suv.bin` werden erzeugt. Nicht von Hand ändern, sondern über `tools/` (je Ordner ein README).
   Die großen Quelldaten sind nicht im Repository.
 - Hausdatensatz in `fuerth.js`: `haus()` in `tools/fuerth/bau.py` schreibt ihn, `stadtplan.js` liest ihn. Immer beide zusammen ändern.
+- Fachwerk in Fürth: Muster 8 (ganzes Haus) und 9 (nur Giebel) in `stil.json`, gebaut in `fachwand()` und `fachgiebel()` in `stadtplan.js`. Bis 60 m neben der Strecke Balken mit Tiefe, weiter weg flach.
 - `tools/fuerth/nachtrag.mjs` läuft nach jedem `bau.py`: ergänzt fehlende Wände, einzelne Häuser und Zäune (`zaun`) in `fuerth.js`. Bit 14 und 15 der Höhe gehören ihm.
 - Hickengrund: nach jedem `bau.py` erst `tools/hickengrund/nachtrag.mjs` (Häuser am Kirchplatz, Hof der Tankstelle `hof`, Haustyp 10 = Tankstelle, 11 = Apotheke, Aussehen einzelner Häuser nach freien Fotos `BILD` und Schilder ohne echte Namen `SCHILD`, zusammen als `vor`, Giebel, Türme und Vordächer `BAU` als `bau`, dazu `bunker`, gebaut in `anbau()` und in `laeden()` in `land.js`; Kirchenformen `KIRCHE`, Industriegleis, Friedhöfe, Haltestellen, Tore, Flughafen, Ehrenmal, Freibad `BAD`, Salzsilos, Ruine, Stromleitung, Parkplätze, Hecken und Lücken in den Mauern `frei` als `zier`, gebaut in `kirchen()`, `zierde()` und `freizeit()`), dann `tools/hickengrund/luft.mjs`: Kahlflächen (Art 7), Nadelwald (8), Bäume, Dachfarben (`dach`, `dachf`), Haushöhen und das Bodenbild aus amtlichen Luftbildern. Zuletzt `tools/hickengrund/friedhof.mjs` (ohne Zusatzdaten): Wege, Grabreihen, Hecke, Trauerhalle, Ehrenmal und Bäume des Friedhofs als `grab`.
 - Jahreszeiten: `mood()` in `themes.js` setzt `spring`, `autumn` oder `ice`, das geht in jeder Szene. Laub und Blüten färbt `laubFarbe()` in `world.js`. Sie ändern nur das Aussehen, allein der Winter senkt die Haftung. Zufallszahlen in jeder Jahreszeit gleich oft ziehen, sonst stehen Bäume und Häuser woanders. Eigene Sommerfarben einer Szene stehen unter `gruen`.
@@ -59,6 +60,4 @@ Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd we
 ## Offene Punkte
 - Die Godot-Fassung kennt Hickengrund, SUV, Vollbild, SUV-Fahrgefühl und den neuen Ausbau von Fürth noch nicht.
 - Fürth auf „Normal“ schafft der automatische Testfahrer fast nie. Der Nutzer hat es am 26.12.2026 gewonnen, mit 149.000 Punkten (Auto unbekannt). Der Testfahrer taugt dort also nicht als Maß für die Schwierigkeit.
-- Einmal brach ein Dauertest im Hickengrund mit einem Fehler in `game.update()` ab. In rund 800 weiteren Testrennen kam er nicht wieder, Ursache unbekannt.
-- In Fürth fehlt der Fachwerkgiebel einzelner Altstadthäuser (Muster 9 in `stil.json`).
 - Vollbild und Bildrate auf einem echten Handy sind noch nicht bestätigt.
