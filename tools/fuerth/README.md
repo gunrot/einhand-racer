@@ -25,4 +25,15 @@
    `python3 karte.py` (finds the lap and draws a map), `python3 zuschnitt.py <folder with the .tif folders>` (crops the tiles),
    `python3 luft.py` (measures roofs and trees, writes the ground picture), `python3 bau.py` (writes `web3d/js/fuerth.js`).
 
+6. `node nachtrag.mjs osm_nachtrag.json` runs last, after every `bau.py`. It changes `web3d/js/fuerth.js` in place and can be run again:
+   it closes missing house walls, adds large houses next to the road that the building model lacks, and adds fences and walls.
+   School grounds that are partly fenced on the map get a closed fence; those pieces are a guess, not map data.
+   Without a file only the house walls are redone. `osm_nachtrag.json` is the raw data of this query (© OpenStreetMap contributors, ODbL):
+
+   ```
+   [out:json][timeout:90][bbox:49.460,10.970,49.486,11.020];
+   (way[building];way[barrier];way[amenity=school];);
+   out geom tags;
+   ```
+
 The floor plan is enlarged by 30 %, tight corners are widened and houses next to the road are moved outwards.

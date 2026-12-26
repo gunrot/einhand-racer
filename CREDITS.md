@@ -52,7 +52,7 @@ simplified, shading calculated, own materials. This game is not connected with t
 
 - Fürth: buildings, roof colours, trees, terrain and ground picture (LoD2, DGM1, DOM20, DOP40) by Bayerische Vermessungsverwaltung, [geodaten.bayern.de](https://www.geodaten.bayern.de), CC BY 4.0, modified;
   facts on listed houses from the BLfD monument list via German Wikipedia, [Liste der Baudenkmäler in Fürth](https://de.wikipedia.org/wiki/Liste_der_Baudenkm%C3%A4ler_in_F%C3%BCrth), CC BY-SA 4.0;
-  streets, railway, water and shops © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0
+  streets, railway, water, shops, fences and some houses © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0
 - Hickengrund: roads, buildings, forest, streams and railway © [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors, ODbL 1.0, modified; elevation from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/): Europe terrain
   data produced using Copernicus data and information funded by the European Union, EU-DEM layers; SRTM data courtesy of the
