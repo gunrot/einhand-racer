@@ -1,5 +1,5 @@
 # Genau vermessene Fronten aus Gunnars Fürth-Demo, in m: Eckhaus Fichtenstraße 43/43a mit Benno-Mayer-Straße 6/8 und das lange Haus daneben,
-# die Comödie (1906) und die Malzböden der Brauerei Humbser an der Schwabacher Straße.
+# die Comödie (1906), das Sudhaus und die Malzböden der Brauerei Humbser an der Schwabacher Straße.
 # Teile je Front: [Art, x0, x1, y0, y1, Merkmal]; W Fenster, L Loggia, O Öffnung, V Lüftung, P fliederfarbene Fläche, T Treppenhaus, D Tür, C Vordach, R Fallrohr
 # X Durchfahrt (Merkmal: Tiefe in cm); G Steinband, H Band in Wandfarbe (Merkmal: cm nach vorn); A Bogenleiste (Merkmal: Breite in cm); E Eckerker auf der Traufe; bei P ist das Merkmal die Farbe: 0 flieder, 1 dunkel, 2 hell, 3 grau
 # Merkmal sonst: 16 Rundbogen, 32 alte Sprossenfenster mit Steinrahmen, 64 Tür; 1 Geländer, 2 Trennwand, 4 rechts offen, 8 Boden 0,9 m unter der Brüstung
@@ -50,6 +50,19 @@ for i in range(16): x=min(max(5.22*i,.45),77.85); malz+=[['G',x-.42,x+.42,.95,14
 malz+=[['H',x-.13,x+.13,14.1,14.55,26] for x in np.arange(.3,78,.6)] # Konsolen
 for i in range(15):
     for d in(-1.15,1.15): x=78.3/15*(i+.5)+d; malz+=[bogen(x,1.45,1.5,4.7),bogen(x,1.45,6.4,9.5),bogen(x,1.15,11.1,13.2)]
+# Sudhaus (1911): graue Pfeiler, hohe Stahlfenster in Gruppen, ringsum gleich
+def sud(L):
+    h=L/2; o=[['G',-.28,L+.28,-1,2,28],['G',-.32,L+.32,2,2.16,34],['G',-.4,L+.4,12.7,13.1,50],['G',-.35,L+.35,16.45,16.75,40],['G',-.8,L+.8,16.75,17.02,85]]
+    for x,b in((.62,1.25),(h,1.35),(L-.62,1.25)): o+=[['G',x-b/2,x+b/2,2.16,12.7,26],['G',x-b/2-.08,x+b/2+.08,12.25,12.7,42],['G',x-b*.3,x+b*.3,13.75,16.4,14]]
+    n=4 if L>16 else 3
+    for m in(h-L/4,h+L/4):
+        for i in range(n): x=m+(i-(n-1)/2)*1.42; o+=[['W',x-.52,x+.52,4.35,11.2,96],['W',x-.4,x+.4,2.55,3.45,96],['W',x-.42,x+.42,14.35,15.55,96]]
+    return o
+def sudseiten():
+    o=np.array((-620.95,-730.2)); a=np.array((-.9978,.0657)); out=[]
+    for k,L in enumerate((17.4,14.2,17.4,14.2)):
+        out.append(dict(farbe=[.56,.49,.33],alt=1,stein=[.34,.32,.275],o=tuple(o),a=tuple(a),tief=-.8,von=-.4,bis=L+.4,teile=sud(L),wand=[[0,L,0,-5,17]],**(dict(laterne=[8.7,-7.1,27.5]) if k==0 else {}))); n=np.array([a[1],-a[0]]); o=o+a*L; a=-n
+    return out
 # Farben linear. wand: x0, x1, Versatz nach vorn, von, bis (Höhe über Gehweg); tief: wie weit zurück Wandkanten des Hausmodells ersetzt werden
 NEU=dict(farbe=[.70,.685,.62])
 GRUPPEN=[
@@ -61,7 +74,8 @@ GRUPPEN=[
  dict(name='Comödie',ids=['2973409'],fronten=[dict(farbe=[.52,.33,.095],alt=1,stein=[.40,.40,.385],o=(-528.22,-315.47),a=(.23,.9732),tief=-.6,von=-.5,bis=26.6,teile=com,wand=[[0,26.17,0,-5,16.4]]),
   dict(farbe=[.52,.33,.095],alt=1,o=(-547.64+.971*3.4,-310.72-.238*3.4),a=(.971,-.238),tief=9,von=0,bis=0,teile=[],wand=[],giebel=[16.6,16.4,25.8]),
   dict(farbe=[.52,.33,.095],alt=1,o=(-522.08,-289.91),a=(-.977,.213),tief=9,von=0,bis=0,teile=[],wand=[],giebel=[16.5,16.4,25.8])]),
- dict(name='Malzböden',ids=['2972403'],fronten=[dict(farbe=[.235,.092,.062],alt=1,ziegel=1,stein=[.42,.335,.225],o=(-629.2,-822.5),a=(.0690,.9976),tief=-.6,von=-.5,bis=78.8,teile=malz,wand=[[0,78.3,0,-5,15.5]])])]
+ dict(name='Malzböden',ids=['2972403'],fronten=[dict(farbe=[.235,.092,.062],alt=1,ziegel=1,stein=[.42,.335,.225],o=(-629.2,-822.5),a=(.0690,.9976),tief=-.6,von=-.5,bis=78.8,teile=malz,wand=[[0,78.3,0,-5,15.5]])]),
+ dict(name='Sudhaus',ids=['2972404'],fronten=sudseiten())]
 VON={'DEBY_LOD2_'+i:k for k,g_ in enumerate(GRUPPEN) for i in g_['ids']}
 def lage(f,karte,v): return np.array(karte(f['o'][0]+200,f['o'][1]+300))+v,np.array([f['a'][0],-f['a'][1]]),np.array([f['a'][1],f['a'][0]])
 def gehweg(k,karte,v,S): # Punkte 4 m vor den Fronten
@@ -72,7 +86,7 @@ def gehweg(k,karte,v,S): # Punkte 4 m vor den Fronten
 def fronten(k,karte,v,hoehe): # -> Spielkoordinaten
     r=lambda q,n=2:[round(float(x),n) for x in q]; out=[]
     for f in GRUPPEN[k]['fronten']:
-        o,a,n=lage(f,karte,v); out.append(dict(o=r(o),a=r(a,4),n=r(n,4),y=round(hoehe,2),w=f['farbe'],wand=f['wand'],teile=[[t[0]]+r(t[1:5])+[t[5]] for t in f['teile']],**{q:f[q] for q in('alt','ziegel','giebel','stein') if q in f}))
+        o,a,n=lage(f,karte,v); out.append(dict(o=r(o),a=r(a,4),n=r(n,4),y=round(hoehe,2),w=f['farbe'],wand=f['wand'],teile=[[t[0]]+r(t[1:5])+[t[5]] for t in f['teile']],**{q:f[q] for q in('alt','ziegel','giebel','stein','laterne') if q in f}))
     return out
 def ersetzt(k,p,q,karte,v,S): # Gehört die Wandkante p-q (Spiel) zu einer dieser Fronten?
     for f in GRUPPEN[k]['fronten']:

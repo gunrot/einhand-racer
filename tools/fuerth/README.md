@@ -16,9 +16,10 @@
    ```
 3. Roof colours, trees, terrain and ground: from the same site the tiles 643–645 / 5480–5482 of DGM1 (terrain), DOM20 (surface)
    and DOP40 (aerial picture), in folders `dgm1/`, `dom20/` and `dop40/`.
-4. `stil.json` holds the building style per house and what is known about single houses (wall colour, storeys, oriels), by Gunnar.
+4. `stil.json` holds the building style per house and what is known about single houses (wall colour, storeys, oriels, balconies, tint of the ground floor), by Gunnar,
+   with facts from the monument list (see CREDITS.md) and where there is a shop (OpenStreetMap).
    `eckhaus.py` holds measured fronts, also by Gunnar: the corner building Fichtenstraße 43/43a and Benno-Mayer-Straße 6/8 with the long
-   house beside it, the Comödie and the Malzböden of the Humbser brewery.
+   house beside it, the Comödie, the brewhouse and the Malzböden of the Humbser brewery.
 5. `pip install numpy scipy shapely matplotlib opencv-python-headless`, then in this folder:
    `python3 auszug.py <folder with the .gml files> 642_5480 642_5482 644_5480 644_5482`,
    `python3 karte.py` (finds the lap and draws a map), `python3 zuschnitt.py <folder with the .tif folders>` (crops the tiles),

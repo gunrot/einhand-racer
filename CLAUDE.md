@@ -1,0 +1,52 @@
+# Einhand-Racer: Hinweise für Claude Code
+
+3D-Arcade-Racer, der sich mit einer Hand spielen lässt. Antworten auf Deutsch und knapp.
+README auf Englisch, Commit-Nachrichten auf Deutsch, das Spiel auf Deutsch und Englisch.
+
+## Regeln
+- Committen und pushen erst nach einem ausdrücklichen Ja. Ein Push auf `main` stellt das Spiel sofort auf GitHub Pages online.
+- Dateien einzeln stagen, nie `git add -A`. Nicht mit committen: `godot/project.godot`, `legacy/project.godot` (lokale Änderungen durch Godot)
+  und die unversionierten Addons unter `legacy/addons/`.
+- Nur selbst angelegte Dateien löschen. Vom Nutzer gestartete Programme nicht beenden.
+- Neues kommt zuerst in `web3d/` (three.js). `godot/` ist die Portierung und wird später nachgezogen.
+- Benachbarte Demo-Projekte sind nur Quelle: Daten und Modelle daraus übernehmen, dort nichts ändern, keinen Code kopieren.
+- Karten nur aus offenen Daten mit Quellenangabe, keine Daten aus Google Maps oder Street View.
+- Fremdes Material immer an allen Stellen eintragen: `CREDITS.md`, `web3d/CREDITS.txt`, `web3d/js/credits.js` (mit Übersetzung in `i18n.js`).
+- Keine Markennamen, Embleme oder echten Ladennamen im Spiel. Das zweite Auto heißt nur „SUV“.
+- Neue Musik hört der Nutzer zuerst an.
+- Ein wichtiges Merkmal des Spiels sind die Zeittore. Wer weder Turbo noch Bremse benutzt, soll auch auf „Leicht“ nicht gewinnen.
+
+## Aufbau von `web3d/`
+Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd web3d && python -m http.server 8000`.
+
+| Datei | Inhalt |
+|---|---|
+| `main.js` | Menü, Einstellungen, Start, Bildschleife |
+| `game.js` | Fahren, Verkehr, Unfälle, Spielarten. `FEEL` ist das Fahrgefühl je Auto |
+| `themes.js` | Szenen, Tageszeit, Wetter |
+| `track.js`, `world.js`, `light.js` | Strecke und Gelände, Umgebung und Materialien, Licht und Lampen |
+| `stadtplan.js` | baut Fürth aus `fuerth.js` (`TH.map === 1`) |
+| `eckhaus.js` | einzeln vermessene Fronten in Fürth |
+| `land.js` | baut den Hickengrund aus `hickengrund.js` (`TH.map === 2`) |
+| `car.js`, `suv.js`, `cockpit.js` | Autos und Cockpit |
+| `i18n.js` | Übersetzungen, der deutsche Text ist der Schlüssel |
+| `sw.js` | Offline-Speicher |
+
+- `fuerth.js`, `hickengrund.js`, `tex/fuerth.jpg` und `models/suv.bin` werden erzeugt. Nicht von Hand ändern, sondern über `tools/` (je Ordner ein README).
+  Die großen Quelldaten sind nicht im Repository.
+- Hausdatensatz in `fuerth.js`: `haus()` in `tools/fuerth/bau.py` schreibt ihn, `stadtplan.js` liest ihn. Immer beide zusammen ändern.
+- `stil.json` (Baustil, Geschosse, Farben, Muster, Läden je Haus) entsteht in `luft.py`; fehlen die Demo-Daten, gilt die vorhandene Datei.
+
+## Testen
+- `index.html?shot&fix&t=fuerth` lädt eine Szene ohne Bildschleife. Fertig ist sie, wenn der Titel `ok` lautet. Weitere Kürzel stehen in `themes.js`.
+- Danach ist das Spiel als `__g` erreichbar: `__g.setup('race' | 'jagd' | 'endlos')`, `__g.setCar('suv' | 'sport')`, `__g.inp`, `__g.update(1/60)`; `__f(1/60)` zeichnet ein Bild.
+  So lassen sich Rennen im Schnelldurchlauf mit einem automatischen Fahrer testen, etwa mit Playwright.
+- Nach Änderungen prüfen: keine Seitenfehler, kein NaN, Zeichenaufrufe und Dreiecke etwa wie vorher, Bilder bei Tag, Nacht und Winter, auch eine andere Szene.
+- F3 zeigt im Spiel Bildrate und Ruckler.
+
+## Offene Punkte
+- Die Godot-Fassung kennt Hickengrund, SUV, Vollbild, SUV-Fahrgefühl und den neuen Ausbau von Fürth noch nicht.
+- Fürth auf „Normal“ ist mit dem SUV sehr schwer: In 7 automatischen Testfahrten kam nur eine ins Ziel. Vielleicht den Verkehr ausdünnen.
+- Einmal brach ein Dauertest im Hickengrund mit einem Fehler in `game.update()` ab. In rund 800 weiteren Testrennen kam er nicht wieder, Ursache unbekannt.
+- In Fürth fehlt der Fachwerkgiebel einzelner Altstadthäuser (Muster 9 in `stil.json`).
+- Vollbild und Bildrate auf einem echten Handy sind noch nicht bestätigt.

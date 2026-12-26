@@ -134,6 +134,13 @@ print('für Kreuzungen entfernt',len(rmv)); keep=[h for k,h in enumerate(keep) i
 st=STRtree([h['u'] for h in keep]); out=bytearray(); nv=ne=0
 def tri_area(q): return abs(Polygon(q[:,:2]).area)
 rec=[]
+def dach_bei(h,o): # Dachhöhe des Nachbarn genau an dieser Stelle: nur dann verdeckt er die Wand
+    z=-1.
+    for q in h['q']:
+        if len(q)<3 or not Polygon(q[:,:2]).buffer(.05).contains(Point(*o)): continue
+        c=q.mean(0); _,_,v=np.linalg.svd(q-c); n=v[2]
+        if abs(n[2])>.05: z=max(z,c[2]-((o-c[:2])@n[:2])/n[2])
+    return z
 for hi_,h in enumerate(keep):
     qs=[]
     for q in h['q']:
@@ -160,7 +167,7 @@ for hi_,h in enumerate(keep):
                 if h['u'].buffer(-.05).contains(Point(*o)): vis=1 # Stufe im Dach
                 else:
                     for j in st.query(Point(*o)):
-                        if j!=hi_ and keep[j]['u'].contains(Point(*o)) and keep[j]['top']>top-1.0: vis=0;break
+                        if j!=hi_ and keep[j]['u'].contains(Point(*o)) and keep[j]['top']>top-1.0 and dach_bei(keep[j],o)>min(p[2],q[2])/10.-1.0: vis=0;break
             if vis and h['id'] in eckhaus.VON and eckhaus.ersetzt(eckhaus.VON[h['id']],p[:2]/10.,q[:2]/10.,g,EV[eckhaus.VON[h['id']]],S): vis=0
             fl.append(vis)
         F.append((a,fl)); nv+=len(a); ne+=sum(fl)
@@ -174,11 +181,11 @@ for k in sorted(EV):
     EY[k]=float(hg(eckhaus.gehweg(k,g,EV[k],S)).mean()); EF+=eckhaus.fronten(k,g,EV[k],EY[k]); print(eckhaus.GRUPPEN[k]['name'],'Höhe',round(EY[k],1))
 rec.sort(key=lambda r:r[4]); nl=0
 DACH=dict(zip(LU['roofid'].tolist(),LU['roof'].tolist()))
-def haus(h): # Dachfarbe, Baustil, Wandfarbe (0,0,0 = unbekannt), Merkmale (Gauben 0-3, Erker 4, bekannt 8)
+def haus(h): # Dachfarbe, Baustil, Wandfarbe (0,0,0 = unbekannt), Gauben 0-3 | Farbe bekannt 8, Geschosse, Tönung|Akzent, Muster|Zutaten, Bits (siehe luft.py)
     global nl
-    c=DACH.get(h['id'],(150,140,135)); st,_=STIL['row'].get(h['id'],(2,0)); wa=(0,0,0); m=0; l=STIL['look'].get(h['id'])
-    if l: st,wa,_,do,er=l; m=do|er<<2|8; nl+=1
-    return struct.pack('<8B',*[int(np.clip(v,1,255)) for v in c],st,*[int(v) for v in wa],m)
+    c=DACH.get(h['id'],(150,140,135)); st,ge=STIL['row'].get(h['id'],(2,0)); wa=(0,0,0); m=0; l=STIL['look'].get(h['id']); b,ak,mu,zu,bi=STIL['merk'].get(h['id'],(0,0,0,0,0))
+    if l: st,wa,g2,do,er=l; ge=g2 or ge; m=do|8; nl+=1
+    return struct.pack('<12B',*[int(np.clip(v,1,255)) for v in c],st,*[int(v) for v in wa],m,min(ge,30),b|ak<<4,mu|(zu&15)<<4,bi)
 for h,org,F,kind,i in rec:
     y=EY[eckhaus.VON[h['id']]] if eckhaus.VON.get(h['id']) in EY else float(hg(org.astype(float))[0]); out+=struct.pack('<hhhHBBH',org[0],org[1],round(y*10),h['i'],kind,len(F) if len(F)<256 else 255,min(65535,int(h['a']*10)))+haus(h)
     for a,fl in F[:255]:
