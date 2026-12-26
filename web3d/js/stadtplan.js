@@ -214,9 +214,8 @@ export function buildMap(scene, { facadeMat, surfMat, plasterMat, textTex, tex, 
   // Straßenschilder und Ortsschild
   function schilder() {
     const pole = [], pm = W(new THREE.MeshStandardMaterial({ color: 0x8d8f90, roughness: .5, metalness: .6 }), null, 'mast');
-    const put = (i, s, w, h, t, y) => { const j = ((i % N) + N) % N, d = quer(j, s * 11.2), m = new THREE.Matrix4().makeBasis(V(-T.tz[j], 0, T.tx[j]), V(0, 1, 0), V(-T.tx[j], 0, -T.tz[j])); m.setPosition(T.x[j] - T.tz[j] * d, T.y[j] + y - T.bank[j] * s * 9, T.z[j] + T.tx[j] * d); m.multiply(M(0, 0, 0, 0, s * -.25)); add(new THREE.PlaneGeometry(w, h).applyMatrix4(m), W(new THREE.MeshStandardMaterial({ map: t, roughness: .45, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: TH.night ? .25 : 0 }), null, 'strschild'), 420, false); for (const x of w > 2.5 ? [-w * .38, w * .38] : [0]) pole.push({ g: new THREE.BoxGeometry(1, 1, 1), m: m.clone().multiply(M(x, -y / 2 + h / 4, -.08, 0, 0, 0, .09, y + h / 2, .09)) }); };
-    for (const [n, i] of F.names) put(i, 1, 4.6, .84, textTex(n, { w: 704, h: 128, bg: '#1b3f86', fg: '#f4f2ea', font: 'bold 84px Barlow Condensed, Arial Narrow, sans-serif' }), 3.3);
-    put(12, 1, 3.6, 2.4, textTex('Fürth\nBayern', { w: 768, h: 512, bg: '#e2b51c', fg: '#17181a', font: 'bold 150px Barlow Condensed, Arial Narrow, sans-serif' }), 2.9);
+    const put = (i, s, w, h, t, y) => { const j = ((i % N) + N) % N, d = quer(j, s * 11.2), m = new THREE.Matrix4().makeBasis(V(-T.tz[j], 0, T.tx[j]), V(0, 1, 0), V(-T.tx[j], 0, -T.tz[j])); m.setPosition(T.x[j] - T.tz[j] * d, T.y[j] + y - T.bank[j] * s * 9, T.z[j] + T.tx[j] * d); m.multiply(M(0, 0, 0, 0, s * -.25)); add(new THREE.PlaneGeometry(w, h).applyMatrix4(m), W(new THREE.MeshStandardMaterial({ map: t, roughness: .45, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: TH.night ? .25 : 0 }), null, 'strschild'), 420, false); pole.push({ g: new THREE.CylinderGeometry(.05, .05, 1, 10), m: m.clone().multiply(M(0, -y / 2 + h / 4 + .04, -.07, 0, 0, 0, 1, y + h / 2 + .08, 1)) }); }; // Straßennamen stehen auf einem Pfosten
+    for (const [n, i] of F.names) put(i, 1, 3.2, .58, textTex(n, { w: 704, h: 128, bg: '#1b3f86', fg: '#f4f2ea', font: 'bold 84px Barlow Condensed, Arial Narrow, sans-serif' }), 3.3);
     add(merge(pole), pm, 420);
   }
 }
