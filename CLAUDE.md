@@ -35,10 +35,11 @@ Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd we
 | `version.js` | Versionsnummer und Datum für die Startseite |
 | `sw.js` | Offline-Speicher |
 
-- `fuerth.js`, `hickengrund.js`, `tex/fuerth.jpg` und `models/suv.bin` werden erzeugt. Nicht von Hand ändern, sondern über `tools/` (je Ordner ein README).
+- `fuerth.js`, `hickengrund.js`, `tex/fuerth.jpg`, `tex/hickengrund.jpg` und `models/suv.bin` werden erzeugt. Nicht von Hand ändern, sondern über `tools/` (je Ordner ein README).
   Die großen Quelldaten sind nicht im Repository.
 - Hausdatensatz in `fuerth.js`: `haus()` in `tools/fuerth/bau.py` schreibt ihn, `stadtplan.js` liest ihn. Immer beide zusammen ändern.
 - `tools/fuerth/nachtrag.mjs` läuft nach jedem `bau.py`: ergänzt fehlende Wände, einzelne Häuser und Zäune (`zaun`) in `fuerth.js`. Bit 14 und 15 der Höhe gehören ihm.
+- `tools/hickengrund/luft.mjs` läuft nach jedem `bau.py` des Hickengrunds: Kahlflächen (Art 7), Nadelwald (8), Bäume, Dachfarben (`dach`, `dachf`), Haushöhen und das Bodenbild aus amtlichen Luftbildern.
 - Engstellen: `eng` in `themes.js` (Anteile der Runde), Breite `ENG` in `track.js`. `quer()` rückt Bauteile am Rand nach, `rueck()` Häuser und Zäune, `stauch()` in `game.js` die Spuren. Nicht auf Kreuzungen, Ecken, Unterführungen oder vermessene Fronten legen.
 - `stil.json` (Baustil, Geschosse, Farben, Muster, Läden je Haus) entsteht in `luft.py`; fehlen die Demo-Daten, gilt die vorhandene Datei.
 - `bestenliste/`: Cloudflare Worker mit D1 (Anleitung im README dort). Neue Szene, Spielart oder Schwierigkeit auch in `src/index.js` eintragen. Bringt etwas mehr Punkte, dort `SOCKEL` und `JE_SEKUNDE` prüfen. Das Geheimnis `GEHEIM` nie ins Repository.

@@ -56,7 +56,8 @@ simplified, shading calculated, own materials. This game is not connected with t
 - Hickengrund: roads, buildings, forest, streams and railway © [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors, ODbL 1.0, modified; elevation from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/): Europe terrain
   data produced using Copernicus data and information funded by the European Union, EU-DEM layers; SRTM data courtesy of the
-  U.S. Geological Survey
+  U.S. Geological Survey; ground picture, clearings, trees, roof colours and house heights from aerial pictures (DOP) and the
+  object height model (nDOM) by [Geobasis NRW](https://www.opengeodata.nrw.de/produkte/geobasis/), Datenlizenz Deutschland – Zero – 2.0, modified
 
 ### Font and software
 

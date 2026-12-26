@@ -41,7 +41,7 @@ export const occ = { g: null, x0: -1700, z0: -1300, nx: 850, nz: 650, // belegt:
   init(E) { [this.x0, this.z0] = E || [-1700, -1300]; this.nx = E ? Math.ceil(E[2] / 4) : 850; this.nz = E ? Math.ceil(E[3] / 4) : 650; this.g = new Uint8Array(this.nx * this.nz); } };
 // Bodenbild aus dem Luftbild (reines Blau = Wasser) und gemessene Bäume: [x, z, Höhe, Kronenradius] in m
 export function bodenTex() { const t = new THREE.TextureLoader().load('tex/fuerth.jpg'); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.flipY = false; return t; }
-export function mapTrees() { const a = new Int16Array(bytes(MAP.F.trees).buffer), L = [], n = MAP.F.land ? 2 : 4, k = MAP.F.land ? .2 : .1; for (let i = 0; i < a.length; i += n) L.push([...a.subarray(i, i + n)].map(v => v * k)); return L; }
+export function mapTrees() { const a = new Int16Array(bytes(MAP.F.trees).buffer), L = [], n = MAP.F.land ? 3 : 4, k = .1; for (let i = 0; i < a.length; i += n) L.push([...a.subarray(i, i + n)].map((v, j) => v * (MAP.F.land && j < 2 ? .2 : k))); return L; }
 
 export function buildMap(scene, { facadeMat, surfMat, plasterMat, textTex, tex, SEC }) {
   const F = MAP.F, R = rng(4711), out = [], near = {}, roof = {}, N = T.N;
