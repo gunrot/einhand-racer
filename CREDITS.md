@@ -53,11 +53,13 @@ simplified, shading calculated, own materials. This game is not connected with t
 - Fürth: buildings, roof colours, trees, terrain and ground picture (LoD2, DGM1, DOM20, DOP40) by Bayerische Vermessungsverwaltung, [geodaten.bayern.de](https://www.geodaten.bayern.de), CC BY 4.0, modified;
   facts on listed houses from the BLfD monument list via German Wikipedia, [Liste der Baudenkmäler in Fürth](https://de.wikipedia.org/wiki/Liste_der_Baudenkm%C3%A4ler_in_F%C3%BCrth), CC BY-SA 4.0;
   streets, railway, water, shops, fences and some houses © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL 1.0
-- Hickengrund: roads, buildings, forest, streams and railway © [OpenStreetMap](https://www.openstreetmap.org/copyright)
+- Hickengrund: roads, buildings, forest, streams, railway, cemeteries, bus stops, sports pitches, hedges, car parks, power line and runway lights © [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors, ODbL 1.0, modified; elevation from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/): Europe terrain
   data produced using Copernicus data and information funded by the European Union, EU-DEM layers; SRTM data courtesy of the
   U.S. Geological Survey; ground picture, clearings, trees, roof colours and house heights from aerial pictures (DOP) and the
-  object height model (nDOM) by [Geobasis NRW](https://www.opengeodata.nrw.de/produkte/geobasis/), Datenlizenz Deutschland – Zero – 2.0, modified
+  object height model (nDOM) by [Geobasis NRW](https://www.opengeodata.nrw.de/produkte/geobasis/), Datenlizenz Deutschland – Zero – 2.0, modified;
+  timber framing, slate and wall colours of 29 houses, the theatre, three churches, a war memorial and a small bunker modelled after photos on [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Burbach_(Siegerland)) by Otto Domes (CC BY-SA 4.0),
+  Lutz (CC BY-SA 4.0), Thariama (CC BY-SA 4.0), Sabine Röhrig (CC BY-SA 3.0), Dbawwsnrw (CC BY 3.0) and Jan-Torben Becker (CC BY-SA 2.0 DE); the photos themselves are not part of the game
 
 ### Font and software
 

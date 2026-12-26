@@ -12,7 +12,7 @@ Runs in the browser on PC and phone. The game is available in English and German
 - Time gates, traffic lights with cross traffic, ramps and flips, drifting, turbo, police, takedowns
 - Two cars to choose from, a sports car and an SUV
 - Three cameras: behind the car, overview, and a cockpit with a working rear-view mirror
-- Any scene at any time of day, in summer or winter, in sunshine, fog, rain, thunderstorm, sleet or snow
+- Any scene at any time of day, in spring, summer, autumn or winter, in sunshine, fog, rain, thunderstorm, sleet or snow
 
 ![Night, winter night, thunderstorm and clear winter day](docs/weather.jpg)
 

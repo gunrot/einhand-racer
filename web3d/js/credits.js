@@ -33,6 +33,7 @@ const LIST = [
   ['Karte vom Hickengrund', [['© OpenStreetMap-Mitwirkende', 'Straßen, Häuser, Wald, Bäche und Bahn, verändert', 'https://www.openstreetmap.org/copyright']], 'ODbL 1.0'],
   ['Karte vom Hickengrund', [['Terrain Tiles', 'Höhen: EU-DEM, Copernicus-Daten, gefördert von der Europäischen Union; SRTM, U.S. Geological Survey', 'https://registry.opendata.aws/terrain-tiles/']], ''],
   ['Karte vom Hickengrund', [['Geobasis NRW', 'Boden, Kahlflächen, Bäume, Dachfarben und Haushöhen aus Luftbild und Höhenmodell, verändert', 'https://www.opengeodata.nrw.de/produkte/geobasis/']], 'Datenlizenz Deutschland – Zero – 2.0'],
+  ['Karte vom Hickengrund', [['Otto Domes, Lutz, Thariama, Sabine Röhrig, Dbawwsnrw, Jan-Torben Becker', 'Fotos auf Wikimedia Commons als Vorlage für Häuser, Kirchen, Theater und Denkmal', 'https://commons.wikimedia.org/wiki/Category:Burbach_(Siegerland)']], 'CC BY-SA 4.0, CC BY-SA 3.0, CC BY-SA 2.0 DE, CC BY 3.0'],
   ['Felsen', [['Rock 030', 'ambientCG', 'https://ambientcg.com/view?id=Rock030']], 'CC0 1.0'],
   ['Schrift', [['Barlow Condensed', 'The Barlow Project Authors', 'https://github.com/jpt/barlow']], 'SIL Open Font License 1.1'],
   ['3D-Technik', [['three.js', 'three.js authors', 'https://threejs.org']], 'MIT'],

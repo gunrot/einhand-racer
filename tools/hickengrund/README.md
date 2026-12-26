@@ -18,12 +18,25 @@
 3. `pip install numpy scipy shapely matplotlib pillow`, then in this folder:
    `python3 route.py` (finds the lap), `python3 karte.py` (draws a map),
    `python3 bau.py 62 ../../web3d/js/hickengrund.js` (writes the game data).
-4. Buildings in the centre of Niederdresselndorf, the petrol station and the pharmacy: run this query at https://overpass-turbo.eu, export the
+4. Buildings in the centre of Niederdresselndorf, the petrol station, the pharmacy, shop signs and houses modelled after photos: run this query at https://overpass-turbo.eu, export the
    raw data as `osm_nachtrag.json` and run `node nachtrag.mjs osm_nachtrag.json` after every `bau.py`, before `luft.mjs`:
 
    ```
-   [out:json][timeout:60][bbox:50.7195,8.128,50.7295,8.147];way[building];out geom;
+   [out:json][timeout:180][bbox:50.670,8.060,50.775,8.205];
+   (way[building];way[landuse=cemetery];way[leisure=pitch];way[railway=rail][service=spur];way(83626579);
+   way[power=line];way[amenity=parking];way[leisure=playground];way[barrier~"hedge|fence|retaining_wall"];way[historic=ruins];
+   node[highway=bus_stop];node[aeroway=navigationaid];node[historic=memorial];);out geom;
    ```
+   Two tables in `nachtrag.mjs` are kept by hand, with the building number in OpenStreetMap as key: `BILD` (style, colour, slate gable,
+   height) follows free photos on Wikimedia Commons, `SCHILD` holds the kind of shop. Signs never show real names.
+   Both end up as `vor` in `hickengrund.js`.
+   `BAU` holds gables, towers and canopies of single houses, measured in the aerial picture and the object height model (`bau`),
+   `BUNKER` the small bunker in Würgendorf (`bunker`: station and distance, moved outwards with the wider road).
+   `zier` collects what stands next to the houses: shape of four churches (`KIRCHE`), the industrial track in Würgendorf, cemeteries,
+   bus stops, goals, the war memorial, runway lights, fence and caravans at the airfield, and the gaps in the roadside walls (`frei`).
+   It also holds the outdoor pool in Burbach (`BAD`, traced from the aerial picture), salt silos and log piles (`TANK`, `STAPEL`), a ruin,
+   the 110 kV power line, tennis courts, playgrounds, car parks (`park`) and hedges, fences and walls around the plots (`hecke`).
+   Rows of graves, the windsock, parked cars, playground equipment and the height of the ruin's walls are made up, the rest follows the map, the aerial picture or photos.
 5. Aerial data by Geobasis NRW (Datenlizenz Deutschland – Zero – 2.0, no key needed). Store in one folder:
    - `rgb.png` and `nir.png`: WMS `https://www.wms.nrw.de/geobasis/wms_nw_dop`, layers `nw_dop_rgb` and `nw_dop_nir`, EPSG:25832,
      box 433700,5617728,440804,5624280, 3552 x 3276 pixels, PNG
@@ -36,4 +49,5 @@
 
 The lap keeps its real length of 19 km. Tight corners are widened to a radius of about 60 m, houses next to the road are
 moved outwards because the road is wider than in reality. Houses are only left out where the wider road or a junction with
-traffic lights needs the space. Roof shapes and wall colours are not in the data; the game makes them up.
+traffic lights needs the space. Roof shapes and wall colours are not in the data; except for
+the houses in `BILD`, the game makes them up.
