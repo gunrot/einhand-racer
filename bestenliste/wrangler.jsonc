@@ -6,7 +6,7 @@
   // Seiten, die eintragen dürfen, mit Komma getrennt
   "vars": { "ERLAUBT": "https://gunrot.github.io" },
   // Die Nummer der Datenbank nennt „wrangler d1 create“
-  "d1_databases": [{ "binding": "DB", "database_name": "einhand-racer", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "einhand-racer", "database_id": "5279188b-d3c6-461e-822c-bb6d588dfefd" }],
   // Bremse je Anschluss: Anfragen je Minute
   "ratelimits": [
     { "name": "LESEN", "namespace_id": "4101", "simple": { "limit": 120, "period": 60 } },

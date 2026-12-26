@@ -1,6 +1,6 @@
 // Zentrale Bestenliste. Den Dienst dazu enthält ../../bestenliste. Ist DIENST leer, gibt es im Spiel keine Bestenliste.
 import { L, tr } from './i18n.js'; import { THEMES, ORDER } from './themes.js'; import { VERSION } from './version.js';
-const DIENST = '', LOKAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const DIENST = 'https://einhand-racer-bestenliste.gunrot.workers.dev', LOKAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const ORT = (LOKAL && new URLSearchParams(location.search).get('liste')) || DIENST; // ?liste=http://127.0.0.1:8787 nur beim Entwickeln
 export const GIBTS = !!ORT;
 const ARTEN = { race: 'Rennen', jagd: 'Jagd', endlos: 'Endlos' }, STUFEN = { leicht: 'Leicht', normal: 'Normal', schwer: 'Schwer' }, AUTOS = { sport: 'Sportwagen', suv: 'SUV' };
