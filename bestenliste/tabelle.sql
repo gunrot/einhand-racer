@@ -1,4 +1,4 @@
--- Bestenliste: je Spieler und Brett (Szene.Spielart.Schwierigkeit) nur der beste Lauf
+-- Bestenliste: je Spieler, Brett (Szene.Spielart.Schwierigkeit) und Auto nur der beste Lauf
 CREATE TABLE IF NOT EXISTS eintrag (
   nr INTEGER PRIMARY KEY AUTOINCREMENT,
   brett TEXT NOT NULL,
@@ -10,6 +10,6 @@ CREATE TABLE IF NOT EXISTS eintrag (
   fassung INTEGER NOT NULL,
   lauf TEXT NOT NULL UNIQUE, -- jeder Lauf zählt nur einmal
   tag TEXT NOT NULL,
-  UNIQUE (spieler, brett)
+  UNIQUE (spieler, brett, auto)
 );
 CREATE INDEX IF NOT EXISTS rang ON eintrag (brett, punkte DESC, nr);

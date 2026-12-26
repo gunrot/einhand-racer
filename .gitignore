@@ -48,3 +48,4 @@ tools/suv/package*.json
 .dev.vars*
 .wrangler/
 bestenliste/node_modules/
+bestenliste/sicherung/

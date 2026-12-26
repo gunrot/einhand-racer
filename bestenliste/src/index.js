@@ -42,13 +42,13 @@ async function eintragen(env, d, jetzt) {
   const zeile = [brett, wer, name, d.punkte, Math.round(d.zeit), d.auto, d.v, lauf, new Date(jetzt).toISOString().slice(0, 10)];
   const fremd = await env.DB.prepare('SELECT 1 FROM eintrag WHERE lauf = ? AND spieler <> ?').bind(lauf, wer).first(); if (fremd) throw new Fehler(409, 'lauf');
   await env.DB.batch([
-    // Der alte Eintrag weicht nur einem besseren und nur, wenn der neue Lauf noch nicht gezählt wurde
-    env.DB.prepare('DELETE FROM eintrag WHERE spieler = ? AND brett = ? AND punkte < ? AND NOT EXISTS (SELECT 1 FROM eintrag WHERE lauf = ?)').bind(wer, brett, d.punkte, lauf),
+    // Je Auto ein Eintrag. Der alte weicht nur einem besseren und nur, wenn der neue Lauf noch nicht gezählt wurde
+    env.DB.prepare('DELETE FROM eintrag WHERE spieler = ? AND brett = ? AND auto = ? AND punkte < ? AND NOT EXISTS (SELECT 1 FROM eintrag WHERE lauf = ?)').bind(wer, brett, d.auto, d.punkte, lauf),
     env.DB.prepare('INSERT OR IGNORE INTO eintrag (brett, spieler, name, punkte, zeit, auto, fassung, lauf, tag) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(...zeile),
     env.DB.prepare('UPDATE eintrag SET name = ? WHERE spieler = ? AND name <> ?').bind(name, wer, name),
     env.DB.prepare('DELETE FROM eintrag WHERE brett = ? AND nr NOT IN (SELECT nr FROM eintrag WHERE brett = ? ORDER BY punkte DESC, nr LIMIT ?)').bind(brett, brett, BEHALTEN),
   ]);
-  const alle = await beste(env, brett, BEHALTEN), i = alle.findIndex(r => r.spieler === wer);
+  const alle = await beste(env, brett, BEHALTEN), i = alle.findIndex(r => r.spieler === wer && r.auto === d.auto);
   return { name, rang: i + 1, punkte: i < 0 ? 0 : alle[i].punkte, liste: alle.slice(0, ZEIGEN).map(reihe) };
 }
 
