@@ -13,6 +13,9 @@ const mapH = (x, z) => { const g = MAP.F.hg; if (g.b) return hill(g, x, z); cons
 export const railAt = x => { const r = MAP.F.rail, u = clamp((x - r.x[0]) / 20, 0, r.x.length - 1.001), i = Math.floor(u), t = u - i; return [lerp(r.lo[i], r.lo[i + 1], t), lerp(r.hi[i], r.hi[i + 1], t)]; }; // Bahndamm: Nord- und Südkante
 export const RAIL = 5.3; // Höhe des Bahndamms über Gelände
 export { mapH };
+// Freibad und Tennisplätze liegen auf ebenem Boden: Hang angeschnitten und aufgefüllt, ringsum eine Böschung 1 : 3
+let EBEN = null, EBENF = null; const ebenen = () => { const Z = MAP.F.zier || {}; if (EBENF !== MAP.F) { EBENF = MAP.F; EBEN = [Z.bad?.boden, ...(Z.tennis || [])].filter(Boolean).map((p, k) => { const X = p.map(a => a[0]), Y = p.map(a => a[1]), cx = X.reduce((a, b) => a + b) / p.length, cz = Y.reduce((a, b) => a + b) / p.length; let s = 0; for (const [x, z] of p) s += mapH(x, z) + mapH((x + cx) / 2, (z + cz) / 2); return { p, rand: k ? 17 : 9 /* Platz mit Auslauf, dazu das grobe Geländenetz */, y: s / p.length / 2, cx, cz, r: Math.max(...p.map(a => Math.hypot(a[0] - cx, a[1] - cz))) + 45 }; }); } return EBEN; };
+const plan = (x, z, h) => { for (const e of ebenen()) { if (Math.hypot(x - e.cx, z - e.cz) > e.r) continue; let d = 1e9, inn = false; for (let i = 0, j = e.p.length - 1; i < e.p.length; j = i++) { const [ax, az] = e.p[i], [bx, bz] = e.p[j], vx = bx - ax, vz = bz - az, t = clamp(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz), 0, 1); d = Math.min(d, Math.hypot(x - ax - vx * t, z - az - vz * t)); if ((az > z) !== (bz > z) && x < vx * (z - az) / vz + ax) inn = !inn; } const w = inn ? 0 : Math.max(0, d - e.rand) * .34; h = clamp(h, e.y - w, e.y + w); } return h; };
 export function buildTrack() {
   let R = [], N = 0; const F = TH.map && MAP.F;
   if (F?.hg.b && !F.hg.v) F.hg.v = Float32Array.from(new Int16Array(bytes(F.hg.b).buffer), v => v / 10);
@@ -82,7 +85,7 @@ function flank(S, e, x, z, yr, w1, f) { // eine Straßenseite: sanfte Wellen, An
 export function terrain(x, z) {
   const n = nearest(x, z), q = n.side > 0 ? n.d : -n.d, yr = lerp(T.y[n.i], TH.base, smooth(90, 420, TH.sea ? -q : n.d)), kind = T.kind[n.i], w1 = fbm(x * .006 + 7, z * .006, 4), w2 = noise2(x * .03, z * .03);
   let h, cov = 0; const f = n.i / T.N;
-  if (TH.map) { h = mapH(x, z); if (MAP.F.land) { /* Bahn liegt auf eigenem Damm */ } else { const r = railAt(x); if (z > r[0] && z < r[1]) cov = RAIL; } } else
+  if (TH.map) { h = mapH(x, z); if (MAP.F.land) h = plan(x, z, h); /* Bahn liegt auf eigenem Damm */ else { const r = railAt(x); if (z > r[0] && z < r[1]) cov = RAIL; } } else
   if (q > 0 && TH.sea) { const shore = 24 + 78 * w1 * w1 * 1.6 + (yr < 14 ? 12 : 0), t = smooth(9, shore + yr * .35, q); h = lerp(yr + 1.2 * (w2 - .5) * smooth(10, 20, q), -14, t) + 7 * (ridged(x * .02, z * .02, 4) - .35) * Math.sin(t * Math.PI) * clamp(yr / 22, .25, 1.6); }
   else h = flank(q > 0 ? TH.outer : TH.inner, n.d, x, z, yr, w1, f);
   const o = TH.sea ? q : n.d;

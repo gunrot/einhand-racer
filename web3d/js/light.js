@@ -63,7 +63,11 @@ C.aomap_fragment = ao0 + /* glsl */`
 #ifdef STANDARD
 { vec2 g = (vWP.xz - uGrid.xy) * uGrid.zw; vec3 bk = texture2D(tBake, g).rgb; vec2 b = bk.rg; float hh = texture2D(tHeight, g).r; float lift = clamp((vWP.y - hh) * .05, 0., 1.);
   b.r = mix(b.r, 1., lift * .6); b.g = mix(b.g, 1., lift);
-  gTun = smoothstep(4., 8., hh - vWP.y); b.r *= 1. - gTun; b.g *= 1. - .93 * gTun; gBake = b;
+  gTun = smoothstep(4., 8., hh - vWP.y);
+  #ifdef TUNNEL
+  gTun = max(gTun, smoothstep(2., 16., min(vQ.x - uTun.x, uTun.y - vQ.x)));
+  #endif
+  b.r *= 1. - gTun; b.g *= 1. - .93 * gTun; gBake = b;
   float s = smoothstep(.0, .75, b.r);
   reflectedLight.directDiffuse *= s; reflectedLight.directSpecular *= s;
   reflectedLight.indirectDiffuse *= b.g; reflectedLight.indirectSpecular *= mix(b.g, 1., .25) * (1. - .8 * gTun);
@@ -81,7 +85,10 @@ export function W(m, patch, key) { const old = m.onBeforeCompile, ok = m.customP
 export const SKY_GLSL = /* glsl */`
 uniform vec3 uS0, uS1, uC0, uC1, uGr; uniform float uCl, uNight;
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6.-15.)+10.); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+// Zufall je Gitterpunkt nur mit ganzen Zahlen: h21 springt dort je nach Grafikkarte durch Rundung und zog Kanten durch die Wolken
+float md(float x){ return floor(mod(x + .5, 289.)); }
+float hi(vec2 i){ float a = md(md(i.x) * 34. * md(i.x) + md(i.x)); a = md(a + md(i.y)); a = md((a * 34. + 1.) * a); return fract((a + .5) * .02439); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6.-15.)+10.); return mix(mix(hi(i), hi(i+vec2(1,0)), f.x), mix(hi(i+vec2(0,1)), hi(i+vec2(1,1)), f.x), f.y); }
 float fb(vec2 p){ float a = .5, s = 0.; for(int i = 0; i < 7; i++){ s += a * vn(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.1; a *= .5; } return s; }
 float dens(vec2 p){ float b = fb(p * .55 + 3.); return smoothstep(.50, .86, fb(p + 1.3 * b) * .72 + b * .42); }
 vec3 sky(vec3 d){ float y = max(d.y, 0.), s = max(dot(d, uSun), 0.);

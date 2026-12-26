@@ -1,6 +1,12 @@
 // Kleine Helfer: Zufall, Kurven, Netze zusammenfügen.
 import * as THREE from '../vendor/three.min.js';
 export { THREE };
+// Bodenbild der Karten: einmal laden und behalten, erst danach wird die Strecke gebaut
+export const BODEN = {};
+export async function ladeBoden(n) {
+  if (BODEN[n]?.ok) return; let t, ok = true; try { t = await new THREE.TextureLoader().loadAsync('tex/' + n + '.jpg'); } catch { ok = false; t = new THREE.DataTexture(new Uint8Array([96, 104, 72, 255]), 1, 1); }
+  t.ok = ok; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.flipY = false; t.needsUpdate = true; BODEN[n] = t;
+}
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
