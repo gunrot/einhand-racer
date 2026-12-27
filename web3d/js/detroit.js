@@ -13,7 +13,7 @@ export const schlacke = (x, z) => { if (ZT !== T.x) { ZT = T.x; ZON = []; for (c
 export const kahl = (i, d) => { const a = Math.abs(d); return im(TH.halle, i) || im(TH.hoch, i) && a < 15 || im(TH.schrott, i) && a < 34 || im(TH.bahnhof, i) && d < 0 && a < 40 || im(TH.werk, i) && a < 90 && noise2(i * .9 + 7, d * .21) < .72; }; // hier wächst nichts oder wenig
 
 // ---------------- Oberflächen: Rost, Beton, Ziegel, Wellblech, Holz ----------------
-const HASH = `float md(float x){ return floor(mod(x + .5, 289.)); } float hi(vec2 i){ float a = md(md(i.x) * 34. * md(i.x) + md(i.x)); a = md(a + md(i.y)); a = md((a * 34. + 1.) * a); return fract((a + .5) * .02439); }
+export const HASH = `float md(float x){ return floor(mod(x + .5, 289.)); } float hi(vec2 i){ float a = md(md(i.x) * 34. * md(i.x) + md(i.x)); a = md(a + md(i.y)); a = md((a * 34. + 1.) * a); return fract((a + .5) * .02439); }
 float fuge(vec2 f, vec2 w, vec2 b){ vec2 m = min(f, 1. - f); return 1. - min(smoothstep(b.x, b.x + w.x, m.x), smoothstep(b.y, b.y + w.y, m.y)); }
 float spross(float x, float b){ float w = fwidth(x), m = min(fract(x), 1. - fract(x)); return (1. - smoothstep(b, b + w, m)) * (1. - smoothstep(.3, .8, w)); }`;
 const FLAECHE = {
@@ -213,8 +213,8 @@ export function bauwerke({ add, frame, neig, ribbon, frei: raeum, tex, W, col, t
   return MAT.beton;
 }
 // ---------------- Rauch, Dampf, Flammen und Funken: weiche Karten, im Shader bewegt ----------------
-export function leben(g, { U, FOG_GLSL }) {
-  const n = RAUCH.length; if (!n) return; const b = new THREE.InstancedBufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); b.setIndex([0, 1, 2, 0, 2, 3]); const F = f => new THREE.InstancedBufferAttribute(new Float32Array(RAUCH.flatMap(f)), 4); b.setAttribute('a', F(q => q.slice(0, 4))); b.setAttribute('b', F(q => q.slice(4))); b.instanceCount = n;
+export function leben(g, { U, FOG_GLSL }, L = RAUCH) {
+  const n = L.length; if (!n) return; const b = new THREE.InstancedBufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); b.setIndex([0, 1, 2, 0, 2, 3]); const F = f => new THREE.InstancedBufferAttribute(new Float32Array(L.flatMap(f)), 4); b.setAttribute('a', F(q => q.slice(0, 4))); b.setAttribute('b', F(q => q.slice(4))); b.instanceCount = n;
   const m = new THREE.Mesh(b, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: `attribute vec4 a, b; varying vec2 u; varying vec3 w; varying vec4 k; uniform float uTime; void main(){ u = position.xy; float art = b.w, t; vec3 p = a.xyz; float s; float ph = fract(sin(dot(a.xz, vec2(12.98, 78.23)) + a.w * 37.) * 4375.5);
       if (art > 2.5) { t = fract(uTime * (.55 + .5 * ph) + a.w); float r = ph * 6.283; p += vec3(cos(r), 0., sin(r)) * t * (1.5 + 4. * fract(ph * 7.)); p.y += (2. + 6. * fract(ph * 13.)) * t - 7. * t * t; s = b.y * (1. - .6 * t); k = vec4(1. - t, t, ph, art); }
