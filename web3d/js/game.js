@@ -247,7 +247,7 @@ export class Game {
       if (this.clock <= 0 && !this.over) { this.clock = 0; this.timeout = true; this.ui.crash(null); this.say('Zeit abgelaufen!', 1, 'big'); this.finish(); } this.gl.forEach((m, i) => m.emissiveIntensity = i === this.gi % GATES.length ? 5 + 2.5 * Math.sin(this.t * 7) : .25);
       if (p.v > 60) this.score += dt * 10 * this.combo; }
     { const a = at(p.s, _e), y = Math.atan2(a.tx, a.tz) - p.psi; U.uHeadP.value.set(p.g.position.x + Math.sin(y) * 2, p.g.position.y + .75, p.g.position.z + Math.cos(y) * 2); U.uHeadD.value.set(Math.sin(y), -.045 + a.gr, Math.cos(y)).normalize(); U.uCamV.value.set(a.tx * p.v, a.gr * p.v, a.tz * p.v).multiplyScalar(p.st === 'drive' && !p.menu ? 1 : .1); }
-    p.menu = this.mode === 'menu'; p.dead = p.st === 'wreck'; p.siren = this.siren; p.wetSky = [1, 4, 6].includes(at(p.s, _e).kind) ? 0 : TH.rain;
+    p.menu = this.mode === 'menu'; p.dead = p.st === 'wreck'; p.siren = this.siren; p.wetSky = [1, 4, 6].includes(at(p.s, _e).kind) ? 0 : TH.rain; p.wild = TH.dschungel && !TH.ice && _e.kind !== 1 ? TH.night ? 2 : 1 : 0; p.fall = TH.dschungel && !TH.ice ? Math.max(0, 1 - Math.abs(wrap(p.s - TH.fluss[0][0] * LEN)) / 190) : 0;
     if ((TH.rain || TH.ice) && p.st === 'drive' && !p.air && p.v > 25 && !p.menu && Math.random() < dt * 26 * p.v / 77 && ![1, 4, 6].includes(at(p.s, _e).kind)) { const a = pos(p.s - 2.3, p.d + (Math.random() < .5 ? -.8 : .8), _f); this.fx.smoke(_f.x, _f.y + .25, _f.z, a.tx * p.v * .55, a.tz * p.v * .55, TH.night ? .14 : .32); } /* Gischt oder Schneestaub */
     this.snd.update(p, real, this.slow); this.camera(real, dt);
   }
@@ -275,7 +275,7 @@ export class Game {
   }
   // Übersicht: weit oben, über Toren und Ampeln. Vor Tunnel und Galerie sinkt sie rechtzeitig ab.
   high(real, sp) {
-    const p = this.p, c = this.cam, f = this.first; let low = false; for (let u = -20; u < 20 + p.v * 1.7; u += 6) { const k = at(p.s + u, _t).kind; if (k === 1 || k === 4 || k === 6) low = true; }
+    const p = this.p, c = this.cam, f = this.first; let low = false; for (let u = -20; u < 20 + p.v * 1.7; u += 6) { const k = at(p.s + u, _t).kind; if (k === 1 || k === 4 || k === 6 || TH.tor && Math.abs(wrap(p.s + u) / LEN - TH.tor) < .003) low = true; }
     this.hl = f ? +low : damp(this.hl, +low, 3.2, real); const H = lerp(10.2 + sp * .6, 3.9, this.hl), B = lerp(12.5 + sp * 1.2, 8.5, this.hl); this.cd = f ? p.d : damp(this.cd, p.d, 6, real); this.cy = f ? p.y : damp(this.cy, p.y, 6, real);
     const yb = pos(p.s, p.d, _a).y; pos(p.s - B, this.cd * .8, _c); _c.y = Math.max(_c.y, yb - 2) + H + (this.cy - yb) * .6; const q = this.sh * .1 * this.opt.shake; _c.x += (Math.random() - .5) * q; _c.y += (Math.random() - .5) * q; c.position.copy(_c);
     pos(p.s + lerp(17 + sp * 5, 16, this.hl), this.cd * .8, _d); c.up.set(0, 1, 0); c.lookAt(_d.x, _d.y + .6 + (this.cy - yb) * .4, _d.z); this.zoom(52 + sp * 5 + (p.boosting ? 7 : 0), real, 1.3);

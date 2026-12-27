@@ -29,6 +29,7 @@ Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd we
 | `stadtplan.js` | baut Fürth aus `fuerth.js` (`TH.map === 1`) |
 | `eckhaus.js` | einzeln vermessene Fronten in Fürth |
 | `land.js` | baut den Hickengrund aus `hickengrund.js` (`TH.map === 2`) |
+| `urwald.js` | Pflanzen, Bauwerke und Tiere im Lianental (`TH.dschungel`) |
 | `friedhof.js` | Friedhof an der Straße nach Lützeln (`F.grab`) |
 | `car.js`, `suv.js`, `cockpit.js` | Autos und Cockpit |
 | `i18n.js` | Übersetzungen, der deutsche Text ist der Schlüssel |
@@ -44,6 +45,7 @@ Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd we
 - `tools/fuerth/nachtrag.mjs` läuft nach jedem `bau.py`: ergänzt fehlende Wände, einzelne Häuser und Zäune (`zaun`) in `fuerth.js`. Bit 14 und 15 der Höhe gehören ihm.
 - Hickengrund: nach jedem `bau.py` erst `tools/hickengrund/nachtrag.mjs` (Häuser am Kirchplatz, Hof der Tankstelle `hof`, Haustyp 10 = Tankstelle, 11 = Apotheke, Aussehen einzelner Häuser nach freien Fotos `BILD` und Schilder ohne echte Namen `SCHILD`, zusammen als `vor`, Giebel, Türme und Vordächer `BAU` als `bau`, dazu `bunker`, gebaut in `anbau()` und in `laeden()` in `land.js`; Kirchenformen `KIRCHE`, Industriegleis, Friedhöfe, Haltestellen, Tore, Flughafen, Ehrenmal, Freibad `BAD`, Salzsilos, Ruine, Stromleitung, Parkplätze, Hecken und Lücken in den Mauern `frei` als `zier`, gebaut in `kirchen()`, `zierde()` und `freizeit()`), dann `tools/hickengrund/luft.mjs`: Kahlflächen (Art 7), Nadelwald (8), Bäume, Dachfarben (`dach`, `dachf`), Haushöhen und das Bodenbild aus amtlichen Luftbildern. Zuletzt `tools/hickengrund/friedhof.mjs` (ohne Zusatzdaten): Wege, Grabreihen, Hecke, Trauerhalle, Ehrenmal und Bäume des Friedhofs als `grab`.
 - Jahreszeiten: `mood()` in `themes.js` setzt `spring`, `autumn` oder `ice`, das geht in jeder Szene. Laub und Blüten färbt `laubFarbe()` in `world.js`. Sie ändern nur das Aussehen, allein der Winter senkt die Haftung. Zufallszahlen in jeder Jahreszeit gleich oft ziehen, sonst stehen Bäume und Häuser woanders. Eigene Sommerfarben einer Szene stehen unter `gruen`.
+- Lianental (`urwald`): erfunden, ohne fremdes Material. `fluss` (Station, Querlage), `dorf`, `tempel`, `tor`, `kronen` (Blätterdach) und `holz` (Holzbrücken) stehen in `themes.js`, `flussbau()` in `track.js` gräbt das Flussbett. Das Blätterdach (`dach`) verschwindet, sobald die Kamera hoch steht. Über der Fahrbahn hängt nichts tiefer als etwa 6,5 m.
 - Engstellen: `eng` in `themes.js` (Anteile der Runde), Breite `ENG` in `track.js`. `quer()` rückt Bauteile am Rand nach, `rueck()` Häuser und Zäune, `stauch()` in `game.js` die Spuren. Nicht auf Kreuzungen, Ecken, Unterführungen oder vermessene Fronten legen.
 - `plan()` in `track.js` ebnet im Hickengrund das Gelände unter Freibad und Tennisplätzen.
 - Bodenbilder der Karten lädt `ladeBoden()` in `util.js` vor dem Aufbau, sonst ist der Boden anfangs schwarz. Zufall in Shadern mit ganzen Zahlen rechnen (`hi()` in `light.js`), sonst entstehen auf manchen Grafikkarten Kanten.

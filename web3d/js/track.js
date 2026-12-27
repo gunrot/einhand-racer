@@ -30,7 +30,7 @@ export function buildTrack() {
   for (let i = 0; i < N; i++) { const s = i / N * len0; while (L[j + 1] < s) j++; const t = (s - L[j]) / (L[j + 1] - L[j]), a = pts[j], b = pts[(j + 1) % pts.length]; R.push([0, 1, 2].map(m => lerp(a[m], b[m], t))); }
   for (let it = 0; it < 60; it++) R = R.map((p, i) => { const a = R[(i + N - 1) % N], b = R[(i + 1) % N]; return [0, 1, 2].map(m => .5 * p[m] + .25 * (a[m] + b[m])); });
   // kurze Wellen und Kuppen für Leben in der Fahrt
-  R.forEach((p, i) => { const w = i / N * Math.PI * 2; p[1] += 1.5 * Math.sin(w * 11) + .9 * Math.sin(w * 25 + 2); for (const c of [.135, .465, .715]) { const u = (i - c * N) * DS / 15; p[1] += Math.exp(-u * u); } });
+  R.forEach((p, i) => { const w = i / N * Math.PI * 2; p[1] += (1.5 * Math.sin(w * 11) + .9 * Math.sin(w * 25 + 2)) * (TH.welle || 1); for (const c of [.135, .465, .715]) { const u = (i - c * N) * DS / 15; p[1] += Math.exp(-u * u); } });
   }
   Object.assign(T, { N, x: new Float32Array(N), y: new Float32Array(N), z: new Float32Array(N), tx: new Float32Array(N), tz: new Float32Array(N), k: new Float32Array(N), bank: new Float32Array(N), eng: new Float32Array(N), gr: new Float32Array(N), kind: new Uint8Array(N) });
   let len = 0; for (let i = 0; i < N; i++) { const b = R[(i + 1) % N]; len += Math.hypot(b[0] - R[i][0], b[2] - R[i][2]); } T.len = LEN = len; T.ds = len / N;
@@ -48,6 +48,7 @@ export function buildTrack() {
   for (let i = 0; i < N; i++) { const a = Math.atan2(T.z[i], T.x[i]); T.near[Math.floor((a / (Math.PI * 2) + 1) % 1 * 1440) % 1440] = i; } for (let r = 0; r < 6; r++) for (let i = 0; i < 1440; i++) if (T.near[i] < 0) T.near[i] = T.near[(i + 1) % 1440];
   T.grid = null; if (F) { const E = F.ext || [-1700, -1300, 3400, 2600], c = F.land ? 36 : 20, x0 = E[0], z0 = E[1], nx = Math.ceil(E[2] / c), nz = Math.ceil(E[3] / c), st = F.land ? 5 : 2, g = new Int16Array(nx * nz); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + (i + .5) * c, z = z0 + (j + .5) * c; let b = 0, d = 1e18; for (let k = 0; k < N; k += st) { const q = (x - T.x[k]) ** 2 + (z - T.z[k]) ** 2; if (q < d) { d = q; b = k; } } g[j * nx + i] = b; } T.grid = { c, nx, nz, g, x0, z0 }; } // nicht sternförmig: Raster statt Winkel
   if (F) { T.sp.forEach(a => a.set(T.corner)); for (const [w, q] of F.ways) if (w > 5 || !F.land) for (let i = 0; i + 3 < q.length; i += 2) { const L = Math.hypot(q[i + 2] - q[i], q[i + 3] - q[i + 1]), n = Math.ceil(L / 2); for (let k = 0; k <= n; k++) { const x = q[i] + (q[i + 2] - q[i]) * k / n, z = q[i + 1] + (q[i + 3] - q[i + 1]) * k / n, h = nearest(x, z); if (h.d < 8 || h.d > 13) continue; const c = Math.abs(((q[i + 2] - q[i]) * T.tx[h.i] + (q[i + 3] - q[i + 1]) * T.tz[h.i]) / (L || 1)); if (c > .8) continue; const r = Math.ceil((w / 2 + .8) / Math.sqrt(1 - c * c) / DS); for (let m = -r; m <= r; m++) T.sp[h.side > 0 ? 0 : 1][(h.i + m + N) % N] = 1; } } }
+  flussbau();
   // Ampelkreuzungen: möglichst gerade Stelle in der Nähe der Wunschlage, 24 m ringsum gleiche Art (offen oder Dorf)
   CROSS.length = 0; for (const f of (F ? F.cross : TH.cross) || []) { if (F) { const i = Math.round(f * N) % N; CROSS.push({ i, s: i * T.ds, y: T.y[i] }); continue; } let best = -1, bc = 1e9; for (let o = -45; o <= 45; o++) { const i = (Math.round(f * N) + o + N) % N; let bad = 0, kk = 0; for (let m = -7; m <= 7; m++) { const q = (i + m + N) % N; if (T.kind[q] !== T.kind[i]) bad = 1; kk = Math.max(kk, Math.abs(T.k[q])); } if (bad || ![0, 3].includes(T.kind[i])) continue; const c = kk * 4000 + Math.abs(o) * .06 + Math.abs(T.gr[i]) * 30; if (c < bc) { bc = c; best = i; } } if (best >= 0) CROSS.push({ i: best, s: best * T.ds, y: T.y[best] }); }
   // Zeittore etwa jeden Kilometer (nicht in Tunnel oder Galerie), das letzte ist die Ziellinie
@@ -55,6 +56,16 @@ export function buildTrack() {
   const frei = F?.land ? [F.rb, F.bue, ...F.br.flat()] : []; // Bahn: keine Rampe davor
   // Rampen: nur auf ruhigen Stücken mit freiem Himmel, Abstand zu Toren
   RAMPS = []; let last = -999, side = 0; for (let s = 330; s < len - 330; s += 12) { const big = RAMPS.length % 4 === 2, need = big ? 300 : 190; if (s - last < 330) continue; let ok = !frei.some(f => { const o = f * T.ds - s; return o > -40 && o < need + 20; }); for (let u = -20; u < need; u += 8) { const q = Math.round((s + u) / T.ds + N) % N; if ([1, 4, 6].includes(T.kind[q]) || F && T.kind[q]) ok = false; if (F && u < 150 && Math.abs(T.k[q]) > .006) ok = false; if (u < 70 && Math.abs(T.k[q]) > .0042) ok = false; } if (CROSS.some(c => c.s - s > -45 && c.s - s < need + 20)) ok = false; if (GATES.some(g => g - s > -14 && g - s < need)) ok = false; if (!ok) continue; const d = side++ % 2 && !big ? -5.5 : 5.5; RAMPS.push({ s, d, big, L: big ? 15 : 10, H: big ? 3.0 : 1.7, w: big ? 2.35 : 2.1 }); last = s; }
+}
+// Fluss durch die Runde (TH.fluss: Station und Querlage, null = Mitte der Karte): glatte Linie, dazu ein Raster mit den nahen Stücken
+export let FLUSS = null; const FC = 40, FR = 100;
+function flussbau() {
+  FLUSS = null; if (!TH.fluss) return; const Q = TH.fluss.map(q => { if (!q) return [0, 0]; const i = Math.round(q[0] * T.N) % T.N; return [T.x[i] - T.tz[i] * q[1], T.z[i] + T.tx[i] * q[1]]; }), P = [], c = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+  for (let i = 0; i < Q.length - 1; i++) { const q = k => Q[clamp(i + k, 0, Q.length - 1)], n = Math.ceil(Math.hypot(q(1)[0] - q(0)[0], q(1)[1] - q(0)[1]) / 18); for (let k = 0; k < n; k++) P.push([0, 1].map(m => c(q(-1)[m], q(0)[m], q(1)[m], q(2)[m], k / n))); } P.push(Q.at(-1));
+  const g = new Map(); P.forEach(([x, z], i) => { if (!i) return; const r = Math.ceil(FR / FC), a = Math.round((x + P[i - 1][0]) / 2 / FC), b = Math.round((z + P[i - 1][1]) / 2 / FC); for (let u = -r; u <= r; u++) for (let v = -r; v <= r; v++) { const k = (a + u) * 4096 + b + v; g.has(k) ? g.get(k).push(i) : g.set(k, [i]); } }); FLUSS = { P, g };
+}
+export function flussD(x, z) { // Abstand zur Flussmitte, weit weg 1e3
+  const L = FLUSS && FLUSS.g.get(Math.round(x / FC) * 4096 + Math.round(z / FC)); if (!L) return 1e3; let d = 1e6; for (const i of L) { const [ax, az] = FLUSS.P[i - 1], [bx, bz] = FLUSS.P[i], u = bx - ax, v = bz - az, t = clamp(((x - ax) * u + (z - az) * v) / (u * u + v * v), 0, 1), e = (ax + u * t - x) ** 2 + (az + v * t - z) ** 2; if (e < d) d = e; } return Math.sqrt(d);
 }
 export const wrap = s => ((s % LEN) + LEN) % LEN;
 export function at(s, o = {}) {
@@ -90,7 +101,8 @@ export function terrain(x, z) {
   else h = flank(q > 0 ? TH.outer : TH.inner, n.d, x, z, yr, w1, f);
   const o = TH.sea ? q : n.d;
   for (const [a, b] of TH.tunnels) { const tu = Math.max(0, 1 - Math.pow(Math.abs(f - (a + b) / 2) / ((b - a) * .75), 2)); if (tu > 0) h = Math.max(h, lerp(h, yr + 52 * Math.pow(tu, .6) + 14 * (w1 - .5) + 8 * (w2 - .5), (1 - smooth(60, 190, o)) * smooth(0, .22, tu))); }
-  for (const [a, b] of TH.bridges) { const g = Math.abs(f - (a + b) / 2) / ((b - a) * .34), p = TH.sea ? -q : n.d; if (g < 1.9 && p < 230) h = lerp(h, -9 - 3 * w2, (1 - smooth(.72, 1.35, g + .5 * (w1 - .5))) * (1 - smooth(110, 230, p))); }
+  if (FLUSS) { const r = flussD(x, z) * (.85 + .35 * w2), w = 21; if (r < FR) h = lerp(-5.5, h, smooth(w, w + 15 + clamp(h, 0, 60) * .45, r)); }
+  for (const [a, b] of TH.bridges) { const g = Math.abs(f - (a + b) / 2) / ((b - a) * .34), p = TH.sea ? -q : n.d; if (g < 1.9 && p < 230) h = lerp(h, -9 - 3 * w2, (1 - smooth(.72, 1.35, g + .5 * (w1 - .5))) * (1 - (TH.fluss && q > 0 && a < .5 ? smooth(120, 133, p + 9 * (w2 - .5)) /* Felskante des Wasserfalls */ : smooth(110, 230, p)))); }
   const nat = h;
   if (kind !== 1 && kind !== 2) { const t = smooth(10.5, 15 + Math.min(26, Math.abs(h - yr) * .8), n.d); h = lerp(yr - .35 - T.bank[n.i] * clamp(q, -11, 11), h, t); }
   else if (kind === 1 && n.d < 60) { const r = TH.tunnels.find(r => f >= r[0] - .002 && f <= r[1] + .002) || TH.tunnels[0], e = Math.min(f - r[0], r[1] - f) * T.len; h = lerp(Math.max(yr + 9.5, Math.min(h, yr + 9.5 + 3 * w2)), Math.max(h, yr + 10), Math.max(smooth(2, 45, e), smooth(16, 34, n.d))); }

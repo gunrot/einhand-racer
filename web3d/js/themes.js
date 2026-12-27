@@ -35,6 +35,13 @@ export const THEMES = {
     base: 13, inner: { ...FLAT, lake: 230, lakeAt: [.36, .60] }, outer: { ...FLAT, r0: 260, r1: 480, h: 70, rh: 60 }, tunnels: [[.24, .275]], bridges: [[.44, .475]], gallery: [[.76, .795]], village: null, villas: 0, city: 1, bars: ['jersey', 'jersey'], lamps: [[0, 1]], night: 1,
     sun: [.45, .52, -.72], sunCol: [.30, .40, .62], light: [.45, .58, .95], power: .55, env: .62, exp: 1.5, fog: 1.7, air: [[.035, .045, .085], [.12, .075, .09]], sky: [[.05, .055, .10], [.008, .012, .035]], cloud: [[.028, .030, .05], [.11, .085, .11]], cloudAmt: .9,
     g: { rockA: [.12, .12, .13], rockB: [.22, .22, .23], dry: [.10, .105, .07], grn: [.05, .075, .035], soil: [.10, .09, .08], sand: [.14, .13, .12], gmix: [.3, .6], slope: [.7, .55], snow: 9999 }, wet: 1, stone: [.42, .42, .44], plants: { gra: 1, oak: .8 }, far: null, rain: 1 },
+  // Lianental: Fluss und Wasserfall in js/track.js, Pflanzen, Dorf, Tempel und Holzbrücken in js/urwald.js. dorf, tempel, tor und fall = Anteile der Runde
+  urwald: { name: 'Lianental', sub: 'Urwald und Fluss', diff: 'mittel', text: 'Dichter Urwald, eine Schlucht, ein alter Tempel. Die Affen lachen nicht mit dir.', dschungel: 1, laps: 3, clock: .95, race: .935, welle: 1.25, ax: 1090, az: 800,
+    F: [1, 1, .95, .86, .95, 1.07, 1, .88, .86, .95, 1.04, .98, .88, .90, 1.02, 1.04, .96, .93, .95, 1, 1.03, .95, .90, .95], Y: [14, 15, 20, 30, 38, 42, 43, 40, 38, 42, 45, 40, 32, 26, 20, 14, 11, 10, 10, 11, 13, 12, 12, 13],
+    dorf: [-.04, .036], tempel: .352, tor: .372, kronen: [[.05, .185], [.27, .33], [.41, .45], [.515, .60], [.90, .945]], fluss: [[.225, 128], [.225, 50], [.225, -60], [.228, -210], [.24, -420], null, [.61, -420], [.628, -210], [.645, -96], [.67, -56], [.70, -50], [.74, -50], [.78, -52], [.815, -62], [.838, -34], [.846, 30], [.85, 140], [.85, 300], [.85, 520]],
+    base: 26, inner: { roll: 26, h: 26, rh: 80, r0: 70, r1: 460, crag: 4, bank: 5 }, outer: { roll: 32, h: 90, rh: 170, r0: 40, r1: 380, crag: 9, bank: 7 }, tunnels: [[.462, .492]], bridges: [[.212, .238], [.834, .858]], gallery: [], village: null, villas: 0, bars: ['wood', 'stone'], lamps: [[-.04, .036]], holz: 1,
+    sun: [.52, .52, .60], sunCol: [1, .84, .58], light: [1, .90, .70], power: 5, env: .8, exp: 1.32, fog: 3, air: [[.47, .55, .50], [.94, .86, .62]], sky: [[.54, .62, .62], [.22, .38, .50]], cloud: [[.46, .50, .50], [1.02, .95, .82]], cloudAmt: .85,
+    g: { rockA: [.10, .11, .08], rockB: [.25, .25, .19], dry: [.105, .088, .040], grn: [.050, .082, .024], soil: [.20, .105, .052], sand: [.30, .21, .125], gmix: [.30, .58], slope: [.70, .52], snow: 9999 }, wet: .4, wasser: [[.17, .135, .062], [.062, .058, .028]], stone: [.40, .43, .33], plants: { gra: 3, bush: 1.1, rock: .7 }, far: ['oak', [.50, .86, .46], 4.4] },
   // Fürth: Verlauf, Häuser, Bahn und Bäume aus Kartendaten (js/fuerth.js, erzeugt von tools/fuerth), Aufbau in js/stadtplan.js
   fuerth: { name: 'Fürth', sub: 'Kleeblattstadt', diff: 'schwer', text: 'Echte Straßen, echte Häuser, zwei Bahnunterführungen. In der Fußgängerzone bitte Schritttempo. Haha.', map: 1, city: 1, laps: 3, race: .96, eng: [[.032, .089], [.146, .193], [.336, .377], [.504, .539], [.694, .735]], ax: 1, az: 1, F: () => 1, Y: () => 22,
     base: 22, inner: FLAT, outer: FLAT, tunnels: [], bridges: [], gallery: [], village: null, villas: 0, bars: ['eisen', 'eisen'], lamps: [[0, 1]],
@@ -46,13 +53,13 @@ export const THEMES = {
     sun: [.58, .60, .55], sunCol: [1, .89, .70], light: [1, .94, .82], power: 4.9, env: .95, exp: 1.12, fog: .85, air: [[.52, .61, .74], [.90, .85, .76]], sky: [[.42, .56, .76], [.08, .21, .48]], cloud: [[.50, .54, .61], [1.08, 1.02, .95]], cloudAmt: .75,
     g: { rockA: [.21, .19, .16], rockB: [.36, .33, .28], dry: [.225, .235, .075], grn: [.095, .165, .038], soil: [.20, .155, .10], sand: [.34, .31, .25], gmix: [.30, .60], slope: [.70, .54], snow: 9999 }, stone: [.19, .185, .18], plants: { gra: 6, bush: 1.2, rock: .25, fir: 3.2, oak: 1.7 }, far: null },
 };
-export const ORDER = ['costa', 'staub', 'wald', 'wein', 'alpen', 'schnee', 'stadt', 'fuerth', 'hicken'];
+export const ORDER = ['costa', 'staub', 'wald', 'wein', 'alpen', 'schnee', 'urwald', 'stadt', 'fuerth', 'hicken'];
 export let TH = THEMES.costa;
 // ---------------- Tageszeit, Wetter, Winter: wandeln eine Strecke ab, der Verlauf bleibt gleich ----------------
 export const TIMES = { auto: 'Vorgabe', morgen: 'Morgen', tag: 'Tag', abend: 'Abend', nacht: 'Nacht' };
 export const SKIES = { auto: 'Vorgabe', klar: 'Klar', nebel: 'Nebel', regen: 'Regen', gewitter: 'Gewitter', schneeregen: 'Schneeregen', schnee: 'Schneefall' };
 export const LANDS = { auto: 'Vorgabe', fruehling: 'Frühling', sommer: 'Sommer', herbst: 'Herbst', winter: 'Winter' };
-const OWN = { costa: 'abend', staub: 'tag', wald: 'morgen', wein: 'tag', alpen: 'tag', schnee: 'abend', stadt: 'nacht', fuerth: 'tag', hicken: 'tag' }, OWNSKY = { schnee: 'schnee', stadt: 'regen' }, OWNLAND = { schnee: 'winter', wein: 'herbst' };
+const OWN = { costa: 'abend', staub: 'tag', wald: 'morgen', urwald: 'morgen', wein: 'tag', alpen: 'tag', schnee: 'abend', stadt: 'nacht', fuerth: 'tag', hicken: 'tag' }, OWNSKY = { schnee: 'schnee', stadt: 'regen' }, OWNLAND = { schnee: 'winter', wein: 'herbst' };
 export const own = id => ({ time: TIMES[OWN[id]], sky: SKIES[OWNSKY[id] || 'klar'], land: LANDS[OWNLAND[id] || 'sommer'] }); // was „Vorgabe“ je Szene heißt
 const SNOW = { dry: [.62, .65, .72], grn: [.70, .73, .80], soil: [.55, .57, .62], sand: [.6, .62, .68], gmix: [.3, .6], slope: [.70, .52], snow: -999 };
 const LIGHT = {
