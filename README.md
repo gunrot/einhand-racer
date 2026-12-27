@@ -7,7 +7,7 @@ Runs in the browser on PC and phone. The game is available in English and German
 
 ![Cockpit and overview camera](docs/cameras.jpg)
 
-- Ten scenes: coast, desert, forest, vineyards, two mountain passes, a jungle valley with a river gorge, a waterfall and an overgrown temple, a big city, the real town of Fürth in Bavaria and a 19 km country lap through the real Hickengrund in the Siegerland, both built from open map data
+- Eleven scenes: coast, desert, forest, vineyards, two mountain passes, a jungle valley with a river gorge, a waterfall and an overgrown temple, a big city, a rusty Detroit with iron columns in the road and a drawbridge jammed half open, the real town of Fürth in Bavaria and a 19 km country lap through the real Hickengrund in the Siegerland, both built from open map data
 - Three modes: Race, Hunt and Endless
 - Time gates, traffic lights with cross traffic, ramps and flips, drifting, turbo, police, takedowns
 - Two cars to choose from, a sports car and an SUV

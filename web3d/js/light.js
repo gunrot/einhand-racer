@@ -7,9 +7,9 @@ export const GRID = { nx: 416, nz: 320, c: 8, x0: -1664, z0: -1280 };
 const G = GRID;
 export const U = { // gemeinsame Uniforms
   uSun: { value: SUN }, uSunCol: { value: new THREE.Color(1.0, .66, .36) }, uTime: { value: 0 }, tBake: { value: null }, tHeight: { value: null }, tNoise: { value: null },
-  uGrid: { value: new THREE.Vector4(G.x0, G.z0, 1 / (G.nx * G.c), 1 / (G.nz * G.c)) }, uA0: col(), uA1: col(), uS0: col(), uS1: col(), uC0: col(), uC1: col(), uGr: col(), uCl: { value: 1 }, uSchatt: { value: 1 }, uFogK: { value: 1 }, uNight: { value: 0 }, uIce: { value: 0 }, uHeadP: { value: new THREE.Vector3() }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uHeadI: { value: 0 }, uCamV: { value: new THREE.Vector3() }, uIn: { value: 0 }, tSky: { value: null },
+  uGrid: { value: new THREE.Vector4(G.x0, G.z0, 1 / (G.nx * G.c), 1 / (G.nz * G.c)) }, uA0: col(), uA1: col(), uS0: col(), uS1: col(), uC0: col(), uC1: col(), uGr: col(), uCl: { value: 1 }, uSchatt: { value: 1 }, uFogK: { value: 1 }, uNight: { value: 0 }, uIce: { value: 0 }, uHeadP: { value: new THREE.Vector3() }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uHeadI: { value: 0 }, uLampK: { value: .12 }, uCamV: { value: new THREE.Vector3() }, uIn: { value: 0 }, tSky: { value: null },
 };
-export function applyTheme() { SUN.set(...TH.sun).normalize(); const S = (k, a) => U[k].value.setRGB(...a); S('uSunCol', TH.sunCol); S('uA0', TH.air[0]); S('uA1', TH.air[1]); S('uS0', TH.sky[0]); S('uS1', TH.sky[1]); S('uC0', TH.cloud[0]); S('uC1', TH.cloud[1]); const g = TH.ice ? [.60, .64, .72] : TH.g.dry, k = (TH.night ? .12 : .55) * (TH.ice ? .5 : 1); /* Licht vom Boden, im Winter vom Schnee */ U.uSchatt.value = TH.night ? 1 : 1.5; S('uGr', [g[0] * k, g[1] * k, g[2] * k]); U.uCl.value = TH.cloudAmt; U.uFogK.value = TH.fog; U.uNight.value = TH.night ? (TH.disc ? 2 : 1) : 0; /* 2 = Sterne */ U.uIce.value = TH.ice && !TH.sea ? 1 : 0; U.uHeadI.value = TH.head; }
+export function applyTheme() { SUN.set(...TH.sun).normalize(); const S = (k, a) => U[k].value.setRGB(...a); S('uSunCol', TH.sunCol); S('uA0', TH.air[0]); S('uA1', TH.air[1]); S('uS0', TH.sky[0]); S('uS1', TH.sky[1]); S('uC0', TH.cloud[0]); S('uC1', TH.cloud[1]); const g = TH.ice ? [.60, .64, .72] : TH.g.dry, k = (TH.night ? .12 : .55) * (TH.ice ? .5 : 1); /* Licht vom Boden, im Winter vom Schnee */ U.uSchatt.value = TH.night ? 1 : 1.5; S('uGr', [g[0] * k, g[1] * k, g[2] * k]); U.uCl.value = TH.cloudAmt; U.uFogK.value = TH.fog; U.uNight.value = TH.night ? (TH.disc ? 2 : 1) : 0; /* 2 = Sterne */ U.uIce.value = TH.ice && !TH.sea ? 1 : 0; U.uHeadI.value = TH.head; U.uLampK.value = TH.rost ? .012 : .12; /* hohe Brücken liegen weit über dem Gelände */ }
 export function lampSpots() { const L = [], o = {}; for (const [a, b] of TH.lamps) for (let i = Math.round(a * T.N); i < b * T.N - 3; i += 7) { const j = (i + T.N) % T.N; if ([1, 4, 6].includes(T.kind[j]) || CROSS.some(c => Math.abs(c.i - j) < 5)) continue; if (TH.map === 1 && j > .603 * T.N && j < .733 * T.N) { pos(i * T.ds, 0, o); L.push({ i, s: 0, x: o.x, z: o.z }); continue; } for (const s of [1, -1]) { const k = i + (s > 0 && !TH.night ? 3 : 0); pos(k * T.ds, quer((k + T.N) % T.N, s * 9.2), o); L.push({ i: k, s, x: o.x, z: o.z }); } } return L; }
 export let H, HN;
 export function hAt(x, z) { // bilineare Höhe
@@ -29,6 +29,7 @@ export function bakeTerrain() {
     B[o * 4] = Math.max(0, sh) * 255; B[o * 4 + 1] = ao * 255; B[o * 4 + 2] = 0; B[o * 4 + 3] = 255;
   }
   if (TH.night) { const g = new Float32Array(n); const extra = []; for (const c of CROSS) for (const d of [-78, -56, -34, -14, 0, 14, 34, 56, 78]) for (const o of d ? [-6, 6] : [0]) { const a = T; extra.push({ x: a.x[c.i] - a.tz[c.i] * d + a.tx[c.i] * o, z: a.z[c.i] + a.tx[c.i] * d + a.tz[c.i] * o }); } // Querstraßen mit ausleuchten
+    for (const [a, b, st, ...D] of TH.leuchten || []) for (let i = Math.round(a * T.N); i <= b * T.N; i += st) { const k = (i + T.N) % T.N; for (const d of D) extra.push({ x: T.x[k] - T.tz[k] * d, z: T.z[k] + T.tx[k] * d }); } // Lampen und Glut an Bauwerken: von, bis, Schritt, Querlagen
     for (const l of [...lampSpots(), ...extra]) { const ci = (l.x - G.x0) / G.c - .5, cj = (l.z - G.z0) / G.c - .5; for (let j = Math.max(0, Math.floor(cj) - 3); j <= Math.min(G.nz - 1, cj + 4); j++) for (let i = Math.max(0, Math.floor(ci) - 3); i <= Math.min(G.nx - 1, ci + 4); i++) { const d = ((i - ci) ** 2 + (j - cj) ** 2) * G.c * G.c; g[j * G.nx + i] += Math.exp(-d / 130); } } for (let i = 0; i < n; i++) B[i * 4 + 2] = Math.min(255, g[i] * 170); }
   U.tBake.value?.dispose(); U.tHeight.value?.dispose(); const t = new THREE.DataTexture(B, G.nx, G.nz); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.tBake.value = t;
   const hf = new Uint16Array(n); for (let i = 0; i < n; i++) hf[i] = THREE.DataUtils.toHalfFloat(H[i] + cov[i]);
@@ -55,7 +56,7 @@ C.fog_vertex = `{ vec4 q = vec4(transformed, 1.);
 q = instanceMatrix * q;
 #endif
 vWP = (modelMatrix * q).xyz; }`;
-C.fog_pars_fragment = 'varying vec3 vWP;\nuniform sampler2D tBake, tHeight; uniform vec4 uGrid; uniform vec3 uHeadP, uHeadD; uniform float uHeadI, uSchatt;\n' + FOG_GLSL + 'float gTun; vec2 gBake;';
+C.fog_pars_fragment = 'varying vec3 vWP;\nuniform sampler2D tBake, tHeight; uniform vec4 uGrid; uniform vec3 uHeadP, uHeadD; uniform float uHeadI, uSchatt, uLampK;\n' + FOG_GLSL + 'float gTun; vec2 gBake;';
 C.fog_fragment = 'gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vWP);';
 for (const k of ['sprite', 'basic']) { const L = THREE.ShaderLib[k]; for (const a of ['vertexShader', 'fragmentShader']) L[a] = L[a].replace(/#include <fog_\w+>/g, ''); } // Symbole und Bodenschatten ohne Dunst
 const ao0 = C.aomap_fragment;
@@ -74,7 +75,7 @@ C.aomap_fragment = ao0 + /* glsl */`
   #ifdef USE_CLEARCOAT
   clearcoatSpecularDirect *= s; clearcoatSpecularIndirect *= 1. - .8 * gTun;
   #endif
-  if (uHeadI > 0.) { reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1., .66, .34) * bk.b * (.35 + bk.b) * 2.3 * exp(-max(vWP.y - hh - 3., 0.) * .12) * (1. - gTun) * (.30 + .70 * clamp((vec4(normal, 0.) * viewMatrix).y, 0., 1.));
+  if (uHeadI > 0.) { reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1., .66, .34) * bk.b * (.35 + bk.b) * 2.3 * exp(-max(vWP.y - hh - 3., 0.) * uLampK) * (1. - gTun) * (.30 + .70 * clamp((vec4(normal, 0.) * viewMatrix).y, 0., 1.));
     vec3 L = vWP - uHeadP; float dl = length(L); L /= dl; float cn = smoothstep(.87, .99, dot(L, uHeadD)); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1., .95, .84) * uHeadI * cn * 9. / (4. + dl * dl * .012) * (.10 + .8 * max(dot(normal, normalize((viewMatrix * vec4(-L, 0.)).xyz)), 0.)); }
   reflectedLight.indirectDiffuse += gTun * diffuseColor.rgb * vec3(1., .52, .20) * .55;
 }

@@ -42,6 +42,17 @@ export const THEMES = {
     base: 26, inner: { roll: 26, h: 26, rh: 80, r0: 70, r1: 460, crag: 4, bank: 5 }, outer: { roll: 32, h: 90, rh: 170, r0: 40, r1: 380, crag: 9, bank: 7 }, tunnels: [[.462, .492]], bridges: [[.212, .238], [.834, .858]], gallery: [], village: null, villas: 0, bars: ['wood', 'stone'], lamps: [[-.04, .036]], holz: 1,
     sun: [.52, .52, .60], sunCol: [1, .84, .58], light: [1, .90, .70], power: 5, env: .8, exp: 1.32, fog: 3, air: [[.47, .55, .50], [.94, .86, .62]], sky: [[.54, .62, .62], [.22, .38, .50]], cloud: [[.46, .50, .50], [1.02, .95, .82]], cloudAmt: .85,
     g: { rockA: [.10, .11, .08], rockB: [.25, .25, .19], dry: [.105, .088, .040], grn: [.050, .082, .024], soil: [.20, .105, .052], sand: [.30, .21, .125], gmix: [.30, .58], slope: [.70, .52], snow: 9999 }, wet: .4, wasser: [[.17, .135, .062], [.062, .058, .028]], stone: [.40, .43, .33], plants: { gra: 3, bush: 1.1, rock: .7 }, far: ['oak', [.50, .86, .46], 4.4] },
+  // Detroit: frei erfunden, angelehnt an die Industrieecke im Südwesten der Stadt. Bauten in js/detroit.js, Fluss, Pfeiler und Klappbrücke in js/track.js.
+  // Anteile der Runde: halle, hoch (Hochstraße mit Pfeilern in der Fahrbahn), klappe (Beginn der hochstehenden Klappe), werk, bahnhof, schrott, viertel. ueber = Stellen mit Bauwerken über der Fahrbahn
+  detroit: { name: 'Detroit', sub: 'Stahl, Rost und Ruß', diff: 'schwer', race: .92, cross: [.200, .905], text: 'Rost, Ruß und Eisenpfeiler mitten auf der Straße. Die Klappbrücke klemmt halb offen. Rechts fliegst du, links kommt der Verkehr.', rost: 1, laps: 2, welle: .7, ax: 1040, az: 770,
+    F: [1, 1, .95, .87, .93, 1.07, 1.04, .90, .79, .82, .96, 1.05, 1.02, .92, .85, .87, .97, 1.0, .93, .90, .98, 1.09, 1.09, 1.03], Y: [9, 9, 9, 9, 10, 13, 13, 10, 9, 10, 12, 12, 10, 8, 7, 9, 12, 14, 12, 9, 9, 10, 10, 9],
+    halle: [-.019, .022], hoch: [.052, .158], klappe: .2445, werk: [.292, .495], bahnhof: [.525, .665], schrott: [.758, .842], viertel: [.862, .972], eng: [[.772, .832]],
+    ueber: [.318, .345, .372, .405, .470, .489, .548, .582, .610, .646, [.698, .732], .806], bahn: [.548, .582, .610, .646], rohre: [.318, .345, .405, .489], band: [.372, .470],
+    leuchten: [[.055, .157, 9, -6, 6], [-.018, .021, 5, -5, 5], [.702, .730, 6, -5, 5], [.236, .264, 9, -7, 7], [.417, .455, 4, -21, -27], [.384, .394, 4, 34, 46], [.396, .400, 3, -20], [.300, .312, 9, -24], [.326, .342, 8, 25], [.376, .39, 8, -32], [.442, .458, 8, 22], [.311, .311, 1, 40], [.462, .462, 1, 50], [.803, .809, 5, -9, 0, 9], [.764, .836, 26, -13, 13], [.527, .665, 33, -13, 14]],
+    fluss: [[.25, 620], [.25, 340], [.25, 130], [.25, 0], [.25, -130], [.255, -330], null, [.71, -330], [.715, -130], [.715, 0], [.715, 130], [.715, 340], [.715, 620]],
+    base: 9, inner: FLAT, outer: FLAT, tunnels: [], bridges: [[.236, .264], [.700, .730]], gallery: [], village: null, villas: 0, bars: ['jersey', 'rail'], lamps: [[.024, .05], [.165, .232], [.268, .29], [.50, .52], [.735, .755], [.845, .98]],
+    sun: [-.62, .25, .58], sunCol: [1, .56, .26], light: [1, .68, .42], power: 4.3, env: .85, exp: 1.38, fog: 2.5, air: [[.30, .27, .265], [.86, .44, .19]], sky: [[.40, .32, .29], [.15, .16, .22]], cloud: [[.19, .165, .17], [.86, .48, .28]], cloudAmt: 1,
+    g: { rockA: [.13, .12, .11], rockB: [.26, .24, .22], dry: [.175, .145, .080], grn: [.085, .095, .036], soil: [.115, .092, .070], sand: [.21, .185, .155], gmix: [.36, .66], slope: [.66, .50], snow: 9999 }, wet: .35, wasser: [[.085, .080, .045], [.030, .032, .026]], stone: [.40, .38, .35], plants: { gra: 4, bush: 1.1, oak: .5, rock: .2 }, far: ['oak', [.85, .85, .5], .5] },
   // Fürth: Verlauf, Häuser, Bahn und Bäume aus Kartendaten (js/fuerth.js, erzeugt von tools/fuerth), Aufbau in js/stadtplan.js
   fuerth: { name: 'Fürth', sub: 'Kleeblattstadt', diff: 'schwer', text: 'Echte Straßen, echte Häuser, zwei Bahnunterführungen. In der Fußgängerzone bitte Schritttempo. Haha.', map: 1, city: 1, laps: 3, race: .96, eng: [[.032, .089], [.146, .193], [.336, .377], [.504, .539], [.694, .735]], ax: 1, az: 1, F: () => 1, Y: () => 22,
     base: 22, inner: FLAT, outer: FLAT, tunnels: [], bridges: [], gallery: [], village: null, villas: 0, bars: ['eisen', 'eisen'], lamps: [[0, 1]],
@@ -53,13 +64,13 @@ export const THEMES = {
     sun: [.58, .60, .55], sunCol: [1, .89, .70], light: [1, .94, .82], power: 4.9, env: .95, exp: 1.12, fog: .85, air: [[.52, .61, .74], [.90, .85, .76]], sky: [[.42, .56, .76], [.08, .21, .48]], cloud: [[.50, .54, .61], [1.08, 1.02, .95]], cloudAmt: .75,
     g: { rockA: [.21, .19, .16], rockB: [.36, .33, .28], dry: [.225, .235, .075], grn: [.095, .165, .038], soil: [.20, .155, .10], sand: [.34, .31, .25], gmix: [.30, .60], slope: [.70, .54], snow: 9999 }, stone: [.19, .185, .18], plants: { gra: 6, bush: 1.2, rock: .25, fir: 3.2, oak: 1.7 }, far: null },
 };
-export const ORDER = ['costa', 'staub', 'wald', 'wein', 'alpen', 'schnee', 'urwald', 'stadt', 'fuerth', 'hicken'];
+export const ORDER = ['costa', 'staub', 'wald', 'wein', 'alpen', 'schnee', 'urwald', 'stadt', 'detroit', 'fuerth', 'hicken'];
 export let TH = THEMES.costa;
 // ---------------- Tageszeit, Wetter, Winter: wandeln eine Strecke ab, der Verlauf bleibt gleich ----------------
 export const TIMES = { auto: 'Vorgabe', morgen: 'Morgen', tag: 'Tag', abend: 'Abend', nacht: 'Nacht' };
 export const SKIES = { auto: 'Vorgabe', klar: 'Klar', nebel: 'Nebel', regen: 'Regen', gewitter: 'Gewitter', schneeregen: 'Schneeregen', schnee: 'Schneefall' };
 export const LANDS = { auto: 'Vorgabe', fruehling: 'Frühling', sommer: 'Sommer', herbst: 'Herbst', winter: 'Winter' };
-const OWN = { costa: 'abend', staub: 'tag', wald: 'morgen', urwald: 'morgen', wein: 'tag', alpen: 'tag', schnee: 'abend', stadt: 'nacht', fuerth: 'tag', hicken: 'tag' }, OWNSKY = { schnee: 'schnee', stadt: 'regen' }, OWNLAND = { schnee: 'winter', wein: 'herbst' };
+const OWN = { costa: 'abend', staub: 'tag', wald: 'morgen', urwald: 'morgen', wein: 'tag', alpen: 'tag', schnee: 'abend', stadt: 'nacht', detroit: 'abend', fuerth: 'tag', hicken: 'tag' }, OWNSKY = { schnee: 'schnee', stadt: 'regen' }, OWNLAND = { schnee: 'winter', wein: 'herbst' };
 export const own = id => ({ time: TIMES[OWN[id]], sky: SKIES[OWNSKY[id] || 'klar'], land: LANDS[OWNLAND[id] || 'sommer'] }); // was „Vorgabe“ je Szene heißt
 const SNOW = { dry: [.62, .65, .72], grn: [.70, .73, .80], soil: [.55, .57, .62], sand: [.6, .62, .68], gmix: [.3, .6], slope: [.70, .52], snow: -999 };
 const LIGHT = {

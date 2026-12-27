@@ -4,7 +4,7 @@
 // POST /eintrag { m, id, name, punkte, zeit, auto, v }
 // POST /loeschen { id }             alle Einträge eines Spielers
 // Die Anfragen kommen als text/plain, das spart dem Browser die Vorabfrage.
-const SZENEN = ['costa', 'staub', 'wald', 'wein', 'alpen', 'schnee', 'urwald', 'stadt', 'fuerth', 'hicken'], ARTEN = ['race', 'jagd', 'endlos'], STUFEN = { leicht: .7, normal: 1, schwer: 1.5 }, AUTOS = ['sport', 'suv'];
+const SZENEN = ['costa', 'staub', 'wald', 'wein', 'alpen', 'schnee', 'urwald', 'stadt', 'detroit', 'fuerth', 'hicken'], ARTEN = ['race', 'jagd', 'endlos'], STUFEN = { leicht: .7, normal: 1, schwer: 1.5 }, AUTOS = ['sport', 'suv'];
 const ZEIGEN = 10, BEHALTEN = 100, ALT = 6 * 3600e3, LUFT = 5;
 // Mehr ist nicht glaubhaft: Grundbetrag für einzelne Glückstreffer (Salto mit voller Serie) und Punkte je Sekunde, mal Schwierigkeit
 const SOCKEL = 120000, JE_SEKUNDE = 2500;
