@@ -60,7 +60,7 @@ export class Game {
     this.lights = CROSS.map(c => {
       const a = at(c.s), root = new THREE.Group(); root.position.set(a.x, c.y, a.z); root.rotation.y = Math.atan2(-a.tx, -a.tz); const S = [], G = [[], [], []]; // lokal: x = rechts, z = gegen die Fahrtrichtung
       const head = (R, x, y, z, k = 1) => { const add = (L, g, m) => L.push({ g, m: R.clone().multiply(m) }); add(S, box, M(x, y, z, 0, 0, 0, .78 * k, 2.15 * k, .4)); for (let i = 0; i < 3; i++) { const h = y + (1 - i) * .66 * k; add(G[i], lens, M(x, h, z + .2, 0, 0, 0, k, k, .5)); add(S, box, M(x, h + .29 * k, z + .36, 0, 0, 0, .62 * k, .05, .36)); } };
-      for (const r of [0, Math.PI]) { const R = M(0, 0, 0, 0, r, 0), add = (g, m) => S.push({ g, m: R.clone().multiply(m) }); add(cyl, M(11, 3.5, -10.6, 0, 0, 0, 1.3, 7, 1.3)); add(box, M(6.3, 7.35, -10.6, 0, 0, 0, 9.6, .16, .16)); add(cyl, M(10.9, 1.7, 11.6, 0, 0, 0, 1, 3.6, 1)); head(R, 1.95, 5.9, -10.5, 1.45); head(R, 5.7, 5.9, -10.5, 1.45); head(R, 10.9, 4.1, 11.7, 1.25); }
+      for (const r of [0, Math.PI]) { const R = M(0, 0, 0, 0, r, 0), add = (g, m) => S.push({ g, m: R.clone().multiply(m) }); add(cyl, M(11, 3.72, -10.6, 0, 0, 0, 1.3, 7.44, 1.3)); add(box, M(6.3, 7.35, -10.6, 0, 0, 0, 9.6, .16, .16)); add(cyl, M(10.9, 1.7, 11.6, 0, 0, 0, 1, 3.6, 1)); head(R, 1.95, 5.9, -10.5, 1.45); head(R, 5.7, 5.9, -10.5, 1.45); head(R, 10.9, 4.1, 11.7, 1.25); }
       const m = new THREE.Mesh(merge(S), steel); m.castShadow = true; root.add(m); this.props.add(root);
       return [[1, .05, .03], [1, .55, .05], [.08, 1, .32]].map((k, i) => { const q = W(new THREE.MeshStandardMaterial({ color: 0x050505, emissive: new THREE.Color(...k), emissiveIntensity: .1 }), null, 'ampL'); root.add(new THREE.Mesh(merge(G[i]), q)); return q; });
     });
