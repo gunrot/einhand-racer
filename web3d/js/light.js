@@ -45,7 +45,7 @@ export function noiseTexture() {
 export const FOG_GLSL = /* glsl */`
 uniform vec3 uSun, uSunCol, uA0, uA1; uniform float uFogK;
 vec3 airColor(vec3 d){ float s = max(dot(d, uSun), 0.); vec3 c = mix(uA0, uA1, .25 + .55 * pow(s, 2.)); return c * .62 + uSunCol * (.42 * pow(s, 8.) + .5 * pow(s, 48.)); }
-vec3 applyFog(vec3 c, vec3 wp){ vec3 v = wp - cameraPosition; float l = length(v); vec3 d = v / l; float hf = clamp((1. - exp(-(wp.y - cameraPosition.y) * .006)) / ((wp.y - cameraPosition.y) * .006 + 1e-4), .1, 3.); float f = 1. - exp(-l * .00042 * uFogK * exp(-max(cameraPosition.y, 0.) * .004) * hf); vec3 ext = exp(-vec3(.8, 1., 1.3) * f * 1.5); f = min(f * 1.02, .94); return c * mix(vec3(1.), ext, .5) * (1. - f) + airColor(d) * f; }
+vec3 applyFog(vec3 c, vec3 wp){ vec3 v = wp - cameraPosition; float l = length(v); vec3 d = v / l; float hx = (wp.y - cameraPosition.y) * .006, hf = abs(hx) < .01 ? 1. - hx * .5 : clamp((1. - exp(-hx)) / hx, .1, 3.); float f = 1. - exp(-l * .00042 * uFogK * exp(-max(cameraPosition.y, 0.) * .004) * hf); vec3 ext = exp(-vec3(.8, 1., 1.3) * f * 1.5); f = min(f * 1.02, .94); return c * mix(vec3(1.), ext, .5) * (1. - f) + airColor(d) * f; }
 `;
 // ---- Shader-Bausteine ersetzen: Dunst + gebackener Schatten gelten überall ----
 const C = THREE.ShaderChunk;
