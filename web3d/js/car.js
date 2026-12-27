@@ -1,7 +1,7 @@
 // Autos: Karosserien als glatte Flächen aus Profilkurven, Details (Fugen, Lichter, Scheiben) im Shader.
 // Lokale Achsen: +z vorn, +y oben, x quer. Ursprung am Boden in der Mitte zwischen den Achsen.
 import { THREE, curve, merge, M, clamp, lerp } from './util.js';
-import { W as lit } from './light.js';
+import { W as lit, nurNah } from './light.js';
 
 // ---- Formen: Profilkurven über die Länge z -------------------------------------------------------------
 const SPORT = {
@@ -257,10 +257,10 @@ function wheelGeo(r, w, sport) {
 }
 export function makeWheel(r, w, sport, own, simple) {
   const G = wheelGeo(r, w, sport), m = own ? wheelMats().own : wheelMats();
-  if (simple) { G.one ||= merge([{ g: G.tire, color: [.045, .045, .048] }, { g: G.rim, color: sport ? [.12, .125, .14] : [.5, .51, .53] }, { g: G.disc, color: [.2, .2, .21] }], ['position', 'normal', 'uv', 'color']); const o = new THREE.Group(), sp = new THREE.Mesh(G.one, m.all); sp.castShadow = true; o.add(sp); o.userData.spin = sp; return o; }
+  if (simple) { G.one ||= merge([{ g: G.tire, color: [.045, .045, .048] }, { g: G.rim, color: sport ? [.12, .125, .14] : [.5, .51, .53] }, { g: G.disc, color: [.2, .2, .21] }], ['position', 'normal', 'uv', 'color']); const o = new THREE.Group(), sp = new THREE.Mesh(G.one, m.all); sp.castShadow = true; o.add(nurNah(sp)); o.userData.spin = sp; return o; }
   const o = new THREE.Group(), spin = new THREE.Group();
   const t = new THREE.Mesh(G.tire, m.tire), rm = new THREE.Mesh(G.rim, sport ? m.rim : m.rimS || m.rim), d = new THREE.Mesh(G.disc, m.disc), c = new THREE.Mesh(G.cal, m.cal);
-  t.castShadow = true; spin.add(t, rm, d); o.add(spin); if (sport) o.add(c); o.userData.spin = spin; return o;
+  t.castShadow = true; spin.add(nurNah(t), rm, d); o.add(spin); if (sport) o.add(c); o.userData.spin = spin; return o;
 }
 const geoCache = {};
 export function bodyGeo(kind, q) {
@@ -270,7 +270,7 @@ export function bodyGeo(kind, q) {
 export function makeCar(kind, color, opt = {}) {
   const base = kind === 'POLICE' || kind === 'TAXI' ? 'SEDAN' : kind, S = SPECS[base], q = opt.q ?? .6, sport = base === 'SPORT';
   const car = new THREE.Group(), body = new THREE.Group(), mat = paintMaterial(kind, color, opt), mesh = new THREE.Mesh(bodyGeo(kind, q), mat);
-  mesh.castShadow = mesh.receiveShadow = true; body.add(mesh); car.add(body); const wheels = [];
+  mesh.castShadow = mesh.receiveShadow = true; body.add(nurNah(mesh)); car.add(body); const wheels = [];
   for (const [z, r, f] of [[S.axF, S.rF, 1], [S.axR, S.rR, 0]]) for (const x of [1, -1]) { const w = makeWheel(r, S.tw * (f || !sport ? 1 : 1.15), sport, opt.own, opt.simple); w.position.set(x * S.track, r, z); if (x < 0) w.scale.x = -1; w.userData.front = f; w.userData.r = r; car.add(w); wheels.push(w); }
   car.userData = { body, mesh, mat, u: mat.userData.u, wheels, S, kind }; return car;
 }

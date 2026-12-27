@@ -1,7 +1,7 @@
 // Zweites Fahrerauto: SUV nach "Opel Grandland X" von Nieve5677 (CC BY 4.0), ohne Embleme und Schriftzüge, vereinfacht.
 // Daten: models/suv.bin, erzeugt von tools/suv. Farben, Lichter und Schäden entstehen hier im Shader.
 import { THREE } from './util.js';
-import { W as lit } from './light.js';
+import { W as lit, nurNah } from './light.js';
 
 // Umriss für Kollisionen (siehe solid.js), Achsen und Räder
 export const SUVX = {
@@ -72,7 +72,7 @@ function klar(u) {
 // color: Lack, color2: sein dunkler Ton bei flachem Blick
 export async function makeSuv(color, color2) {
   const G = await load(), C = c => new THREE.Color(c), u = { uBrake: { value: 0 }, uHead: { value: 1 }, uDamage: { value: 0 }, uSiren: { value: 0 }, uCock: { value: 0 }, uCol1: { value: C(color) }, uCol2: { value: C(color2) } };
-  const body = new THREE.Group(), mat = material(u), mesh = new THREE.Mesh(G.body, [mat, klar(u)]), wm = material(u, true), wheels = []; mesh.castShadow = mesh.receiveShadow = true; body.add(mesh);
-  for (const [z, f] of [[SUVX.axF, 1], [SUVX.axR, 0]]) for (const x of [1, -1]) { const w = new THREE.Group(), o = new THREE.Mesh(G.rad, wm); o.castShadow = true; w.add(o); w.position.set(x * SUVX.track, SUVX.rF, z); if (x < 0) w.scale.x = -1; w.userData = { spin: o, front: f, r: SUVX.rF }; wheels.push(w); }
+  const body = new THREE.Group(), mat = material(u), mesh = new THREE.Mesh(G.body, [mat, klar(u)]), wm = material(u, true), wheels = []; mesh.castShadow = mesh.receiveShadow = true; body.add(nurNah(mesh));
+  for (const [z, f] of [[SUVX.axF, 1], [SUVX.axR, 0]]) for (const x of [1, -1]) { const w = new THREE.Group(), o = new THREE.Mesh(G.rad, wm); o.castShadow = true; w.add(nurNah(o)); w.position.set(x * SUVX.track, SUVX.rF, z); if (x < 0) w.scale.x = -1; w.userData = { spin: o, front: f, r: SUVX.rF }; wheels.push(w); }
   return { body, mesh, mat, u, wheels, S: SUVX, kind: 'SUVX' };
 }

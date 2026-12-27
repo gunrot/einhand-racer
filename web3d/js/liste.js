@@ -25,17 +25,21 @@ export function bestenliste({ store, an, fair }) {
     const name = store.get('name'), mein = r => r.name === name && [eigen(brett, r.auto), frueher(brett)].includes(r.punkte); o.replaceChildren(...Array.from({ length: 10 }, (_, i) => { const r = liste?.[i], z = el('li', r && mein(r) ? 'ich' : ''); z.append(el('i', '', i + 1 + '.'), el('b', '', r ? r.name : '–'), el('small', '', r ? tr(AUTOS[r.auto] || '') : ''), el('span', '', r ? r.punkte.toLocaleString(L.loc) : '')); return z; }));
   }
   const sag = (e, t) => { e.textContent = t ? tr(t) : ''; };
+  // Ohne Verbindung statt leerer Plätze ein Knopf zum Wiederholen
+  const da = (o, ok) => { $(o + ' ol').hidden = !ok; $(o + ' [data-a=blneu]').hidden = ok; };
   return {
     // Rennen beginnt: Startmarke holen, sie enthält nur Szene, Spielart und Schwierigkeit
     beginn(szene, art, stufe) { nr++; lauf = null; if (!GIBTS || !an()) return; const l = lauf = { brett: [szene, art, stufe].join('.'), fair: fair(), m: null }; l.warten = frage('/start', { b: l.brett }).then(j => { l.m = j.m; }, () => {}); },
     geaendert() { if (lauf && !fair()) lauf.fair = false; },
+    raus: () => !!lauf && !lauf.fair,
     // Ergebnisbild: Liste und, wenn es sich lohnt, das Feld für den Namen
     async ergebnis(r, auto) {
-      const o = $('#rl'), l = lauf, n = nr; o.hidden = !l; if (!l) return; const f = $('#ein'), h = $('#rl p'), ol = $('#rl ol'); f.hidden = true; sag(h, ''); zeichne(ol, null, l.brett); l.r = { punkte: r.score, zeit: r.time, auto };
+      const o = $('#rl'), l = lauf, n = nr; o.hidden = !l; if (!l) return; const f = $('#ein'), h = $('#rl p'), ol = $('#rl ol'); f.hidden = true; sag(h, ''); da('#rl', true); zeichne(ol, null, l.brett); l.r = { punkte: r.score, zeit: r.time, auto };
       const [j] = await Promise.all([frage('/liste?b=' + l.brett).catch(() => null), l.warten]); if (n !== nr) return; if (j) { ordne(l.brett, j.liste); zeichne(ol, j.liste, l.brett); } const alt = eigen(l.brett, auto);
-      if (!j || !l.m) sag(h, 'Die Bestenliste ist gerade nicht erreichbar.'); else if (!l.fair) sag(h, 'Zählt nicht für die Bestenliste, weil Verkehr oder Zeit in den Einstellungen geändert sind.'); else if (r.score <= alt) h.textContent = mitPunkten(BLEIBT, alt);
+      if (!j) { da('#rl', false); sag(h, 'Die Bestenliste ist gerade nicht erreichbar.'); } else if (!l.m) sag(h, 'Beim Start fehlte die Verbindung zur Bestenliste. Dieser Lauf lässt sich nicht eintragen.'); else if (!l.fair) sag(h, 'Zählt nicht für die Bestenliste, weil Verkehr oder Zeit in den Einstellungen geändert sind.'); else if (r.score <= alt) h.textContent = mitPunkten(BLEIBT, alt);
       else if (r.score >= 10 && r.time >= 5) { f.hidden = false; f.elements.name.placeholder = tr('Spitzname'); f.elements.name.value = store.get('name') || ''; f.elements.los.disabled = false; if (alt) h.textContent = mitPunkten(BESSER, alt); else sag(h, 'Name, Punkte und Auto sind für alle sichtbar. Nimm einen Spitznamen.'); }
     },
+    nochmal() { const r = lauf?.r; if (r) this.ergebnis({ score: r.punkte, time: r.zeit }, r.auto); },
     async eintragen() {
       const l = lauf, n = nr, f = $('#ein'), h = $('#rl p'), name = f.elements.name.value.trim(); if (!l?.r || !l.m || f.elements.los.disabled) return; f.elements.los.disabled = true;
       let id = store.get('id'); if (!id) { id = [...crypto.getRandomValues(new Uint8Array(16))].map(v => v.toString(16).padStart(2, '0')).join(''); store.set('id', id); }
@@ -47,8 +51,8 @@ export function bestenliste({ store, an, fair }) {
       wahl = { szene: szene || wahl.szene, art: art || wahl.art, stufe: stufe || wahl.stufe }; const w = wahl, b = [w.szene, w.art, w.stufe].join('.'), h = $('#bl p'), ol = $('#bl ol'), s = $('#bszene');
       s.replaceChildren(...ORDER.map(k => { const e = el('option', '', tr(THEMES[k].name)); e.value = k; return e; })); s.value = w.szene;
       for (const [q, M, k] of [['#bart', ARTEN, 'art'], ['#bstufe', STUFEN, 'stufe']]) $(q).replaceChildren(...Object.entries(M).map(([v, t]) => { const e = el('button', '', tr(t)); e.dataset[k === 'art' ? 'ba' : 'bs'] = v; e.setAttribute('aria-pressed', v === w[k]); return e; }));
-      const x = $('[data-a=bldel]'); x.hidden = !store.get('id'); x.textContent = tr('Meine Einträge löschen'); x.dataset.sicher = ''; zeichne(ol, null, b); sag(h, 'Wird geladen …');
-      try { const j = await frage('/liste?b=' + b); if (w !== wahl) return; ordne(b, j.liste); zeichne(ol, j.liste, b); sag(h, j.liste.length ? '' : 'Noch kein Eintrag. Freie Bahn.'); } catch { if (w === wahl) sag(h, 'Die Bestenliste ist gerade nicht erreichbar.'); }
+      const x = $('[data-a=bldel]'); x.hidden = !store.get('id'); x.textContent = tr('Meine Einträge löschen'); x.dataset.sicher = ''; da('#bl', true); zeichne(ol, null, b); sag(h, 'Wird geladen …');
+      try { const j = await frage('/liste?b=' + b); if (w !== wahl) return; ordne(b, j.liste); zeichne(ol, j.liste, b); sag(h, j.liste.length ? '' : 'Noch kein Eintrag. Freie Bahn.'); } catch { if (w === wahl) { da('#bl', false); sag(h, 'Die Bestenliste ist gerade nicht erreichbar.'); } }
     },
     // Erster Druck fragt nach, zweiter löscht beim Dienst und vergisst Namen und Schlüssel
     async loeschen() {
