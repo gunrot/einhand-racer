@@ -98,6 +98,8 @@ if (!C.lights_fragment_begin.includes('kf > 0.')) console.error('Schatten-Bauste
 const _nur = function (r, o, c, sc) { if (sc.userData.fern) this.modelViewMatrix.elements.fill(0); }; export const nurNah = m => { m.onBeforeShadow = _nur; return m; };
 // Material an die gemeinsamen Werte hängen; patch(shader) für eigene Änderungen
 export function W(m, patch, key) { const old = m.onBeforeCompile, ok = m.customProgramCacheKey?.call(m); m.fog = true; m.onBeforeCompile = (s, r) => { old && old.call(m, s, r); Object.assign(s.uniforms, U); patch && patch(s); }; m.customProgramCacheKey = () => (ok || '') + (key || ''); return m; }
+// relief: Unebenheit einer Wand oder eines Dachs aus der Normalentextur. glas: leicht verzogene Scheiben, jede spiegelt etwas anderes
+export const RELIEF = 'uniform sampler2D tRel;\nvec3 relief(vec3 n, vec2 uv, float k){ vec3 w = normalize((vec4(n, 0.) * viewMatrix).xyz), t = cross(vec3(0., 1., 0.), w); float l = length(t); t = l > .1 ? t / l : vec3(1., 0., 0.); vec2 m = texture2D(tRel, uv).xy * 2. - 1.; return normalize(n + (viewMatrix * vec4((t * m.x + cross(w, t) * m.y) * k, 0.)).xyz); }\n', GLAS = 'vec3 glas(vec3 n){ vec2 m = texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y) * .021).ba - .5; return normalize(n + (viewMatrix * vec4(m.x * .16, m.y * .10, -m.x * .16, 0.)).xyz); }\n';
 
 export const SKY_GLSL = /* glsl */`
 uniform vec3 uS0, uS1, uC0, uC1, uGr; uniform float uCl, uNight;
@@ -119,7 +121,7 @@ vec3 sky(vec3 d){ float y = max(d.y, 0.), s = max(dot(d, uSun), 0.);
   return c; }`;
 export function makeSky(renderer) {
   const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...U, uGround: { value: 0 }, uDisc: { value: 1 } }, vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'varying vec3 p; uniform float uGround, uDisc;' + FOG_GLSL + SKY_GLSL + 'void main(){ vec3 d = normalize(p); vec3 c = sky(d); float s = dot(d, uSun); c += uSunCol * uDisc * 60. * smoothstep(.99978, .99992, s); c = mix(c, uGr, uGround * smoothstep(.01, -.12, d.y)); gl_FragColor = vec4(c, 1.); }' });
+    fragmentShader: 'varying vec3 p; uniform float uGround, uDisc;' + FOG_GLSL + SKY_GLSL + `void main(){ vec3 d = normalize(p); vec3 c = sky(d); float s = dot(d, uSun); c += uSunCol * uDisc * 60. * smoothstep(.99978, .99992, s); c = mix(c, uGr, uGround * smoothstep(.01, -.12, d.y)); if (uGround > 0.) { vec2 q = normalize(d.xz); float h = ${TH.city || TH.map === 1 ? '.10 + .42 * hi(floor(q * 6.) + 40.)' : (TH.savanne || TH.sea ? '.02 + .10' : '.04 + .24') + ' * vn(q * 4. + 9.) + .05 * vn(q * 23. + 60.)'}; c = mix(c, mix(vec3(dot(uGr, vec3(.33))), uGr, .35) * .7 + airColor(d) * .28, smoothstep(h + .015, h - .015, d.y) * smoothstep(-.05, .01, d.y)); } /* Häuser und Bäume am Rand, nur für Spiegelungen in Lack und Glas */ gl_FragColor = vec4(c, 1.); }` });
   const sc = new THREE.Scene(); sc.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), mat));
   const make = (n, g, d) => { mat.uniforms.uGround.value = g; mat.uniforms.uDisc.value = d; const rt = new THREE.WebGLCubeRenderTarget(n, { type: THREE.HalfFloatType, generateMipmaps: n < 1000, minFilter: n > 1000 ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter }); new THREE.CubeCamera(.1, 50, rt).update(renderer, sc); return rt; };
   const bg = make(1024, 0, TH.disc), refl = make(256, 0, 0), gr = make(256, 1, 0); U.tSky.value = refl.texture;

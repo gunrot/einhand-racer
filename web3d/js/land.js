@@ -2,7 +2,7 @@
 import { THREE, clamp, rng, merge, M, BODEN } from './util.js';
 import { track as T, MAP, mapH, nearest, terrain, bytes, quer, CROSS } from './track.js';
 import { TH, v3 } from './themes.js';
-import { W } from './light.js';
+import { W, RELIEF, GLAS } from './light.js';
 import { friedhof } from './friedhof.js';
 import { mapTrees } from './stadtplan.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), one = new THREE.BoxGeometry(1, 1, 1);
@@ -15,12 +15,13 @@ const DACH = [[.105, .108, .118], [.125, .125, .13], [.095, .10, .112], [.15, .1
 // Fassade: uv = (Achse, Meter über Boden), q = (Achsbreite, Traufe, Achsen, Baustil + Zufall), Farbe = Wand
 // 9 = Fachwerk bis zum Boden, Balkenfarbe über den Zufallswert
 // 0 Putz, 1 Putz unten und Schiefer oben, 2 Schiefer, 3 Fachwerk, 4 Scheune (Backstein, oben Schiefer), 5 Halle, 6 Garage, 7 glatt, 8 Basalt
-function dorfMat() {
-  return W(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8, vertexColors: true, side: THREE.DoubleSide }), s => {
+function dorfMat(tex) {
+  return W(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8, vertexColors: true, side: THREE.DoubleSide }), s => { s.uniforms.tP = { value: tex.plaster }; s.uniforms.tRel = { value: tex.plasterN };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 q; varying vec4 vQ4; varying vec2 vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = uv; vQ4 = q;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vQ4; varying vec2 vF; uniform sampler2D tNoise; vec3 gE; float gRo; float hh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      varying vec4 vQ4; varying vec2 vF; uniform sampler2D tNoise, tP; vec3 gE; float gRo, gMe; float hh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float bx(vec2 p, vec2 h, float a){ vec2 e = smoothstep(h + a, h - a, abs(p)); return e.x * e.y; }`)
+    .replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + RELIEF + GLAS).replace('#include <normal_fragment_maps>', 'normal = gRo < .3 ? glas(normal) : relief(normal, vec2(vF.x * vQ4.x, vF.y) * .24, .8);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMe;')
     .replace('#include <color_fragment>', `gE = vec3(0.); gRo = .86; { float st = floor(vQ4.w + .001), full = step(8.5, st), seed = floor(fract(vQ4.w) * 256. + .5) / 256. + .01, aw = vQ4.x, y = vF.y, FH = st == 4. ? 2.9 : 2.75; vec3 base = vColor.rgb, col = base, holz = full < .5 || seed > .33 && seed < .66 ? vec3(.155, .068, .040) : seed < .33 ? vec3(.040, .034, .032) : vec3(.33, .035, .03); if (full > .5) st = 3.;
       float ax = floor(vF.x), x = (fract(vF.x) - .5) * aw, xm = vF.x * aw, fl = floor((y - .35) / FH), yf = y - .35 - fl * FH, a = max(fwidth(xm), fwidth(y)) * .7 + .008, far = clamp(a * 5. - .25, 0., 1.), nf = 1. - far, up = smoothstep(-a, a, y - (.35 + FH)), gab = step(vQ4.y + .05, y), h1 = hh(vec2(ax, fl) + seed * 37.), no = texture2D(tNoise, vec2(xm * .05 + seed, y * .035)).r;
       float win = 0., fr = 0., tuer = 0.; vec2 wh = vec2(.52, .62), wc = vec2(0., 1.55);
@@ -35,8 +36,9 @@ function dorfMat() {
       else if (st == 6.) { float tor = bx(vec2(x, y - 1.15), vec2(1.15, 1.1), a) * step(1.5, vQ4.x) * step(hh(vec2(seed, 9.)), .8); col = base * (.86 + .22 * no); col = mix(col, mix(vec3(.42), vec3(.16, .09, .05), step(.6, seed)) * (.8 + .25 * step(.12, fract(y * 2.6))), tor * nf); }
       else if (st == 8.) { vec2 b = vec2(xm / .62, y / .32); b.x += hh(vec2(floor(b.y), 3.)) * .9; vec2 f = fract(b); float n2 = 1. - clamp(a * 3.2 - .3, 0., 1.); float jo = max(smoothstep(.09, .03, min(f.x, 1. - f.x)), smoothstep(.13, .05, min(f.y, 1. - f.y))); col = mix(base * mix(1., .55 + .95 * hh(floor(b)), n2), vec3(.20, .19, .175), jo * n2 * .75) * (.75 + .5 * no); gRo = .9; }
       else col = base * (.84 + .24 * no);
+      col *= (.62 + .62 * texture2D(tP, vec2(xm, y) * .24).r) * (.80 + .40 * no) * (1. - .22 * smoothstep(1.7, .3, y + no)); // Putz, Regenspuren, Spritzwasser
       if (st < 5.) { col = mix(col, vec3(.21, .20, .19) * (.8 + .4 * no), smoothstep(.36 + a, .36 - a, y)); col = mix(col, vec3(.70, .69, .66), clamp(fr, 0., 1.)); vec3 tc = hh(vec2(seed, 8.)) < .4 ? vec3(.60, .59, .56) : vec3(.17, .085, .045); if (st == 4.) tc = vec3(.33, .155, .05); col = mix(col, tc * (.75 + .35 * step(.5, fract(x * 3.1))), tuer); }
-      vec3 gl = mix(vec3(.035, .045, .06), vec3(.16, .19, .23), h1 * h1); diffuseColor.rgb = mix(col, gl, win) * ${TH.night ? '.42' : '1.'}; gRo = mix(gRo, .16, win); float on = step(h1, st == 5. ? .25 : .42); gE = vec3(1., .62, .30) * win * on * (.35 + .8 * hh(vec2(ax, seed))) * ${TH.night ? '1.' : TH.power > 3 ? '.0' : '.45'}; }`)
+      vec3 gl = mix(vec3(.10, .12, .15), vec3(.34, .38, .42), h1 * h1) * mix(.40, 1., smoothstep(.0, .3, wc.y + wh.y - yf)); gMe = win * .7; diffuseColor.rgb = mix(col, gl, win) * ${TH.night ? '.42' : '1.'}; gRo = mix(gRo, .16, win); float on = step(h1, st == 5. ? .25 : .42); gE = vec3(1., .62, .30) * win * on * (.35 + .8 * hh(vec2(ax, seed))) * ${TH.night ? '1.' : TH.power > 3 ? '.0' : '.45'}; }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRo;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gE;'); }, 'dorf' + TH.key);
 }
 export function land(c) {
@@ -81,7 +83,7 @@ export function land(c) {
       if (dist < 130 && w > 8 && seed > .55 && ri > 2.4) for (const s of seed > .8 ? [1, -1] : [1]) for (const u of w > 12 ? [-.24, .24] : [0]) { const zz = (d / 2) * .52 * s, y = ea + ri * .48 + .55; kasten(H.B, H.m.clone().multiply(M(u * w, y, zz, 0, 0, 0, 1.7, 1.5, 1.9)), last.st ? [.13, .14, .16] : last.col); kasten(H.B, H.m.clone().multiply(M(u * w, y + .05, zz + s * .96, 0, 0, 0, 1.15, .95, .06)), [.68, .67, .64]); kasten(H.B, H.m.clone().multiply(M(u * w, y + .05, zz + s * .99, 0, 0, 0, .95, .78, .06)), [.05, .06, .075]); kasten(H.B, H.m.clone().multiply(M(u * w, y + .82, zz + s * .1, 0, 0, 0, 2.1, .14, 2.3)), last.dc); }
       else if (!alt && seed > .1 && seed < .3) { const k = ri / (d / 2), L = Math.hypot(d / 2, ri) * .62, s = H.nr(0, 0, 1).z * TH.sun[2] + H.nr(0, 0, 1).x * TH.sun[0] > 0 ? 1 : -1; pv.push(H.m.clone().multiply(M(0, ea + ri * .5 + .22, s * d / 4, s * Math.atan(k), 0, 0, w * .72, .07, L))); } }
   }
-  const gq = b => { const g = geo(b); g.setAttribute('q', new THREE.Float32BufferAttribute(b.q, 4)); return g; }, dm = dorfMat(), rm = surfMat(tex.roof, 0, .42, { side: THREE.DoubleSide });
+  const gq = b => { const g = geo(b); g.setAttribute('q', new THREE.Float32BufferAttribute(b.q, 4)); return g; }, dm = dorfMat(tex), rm = surfMat(tex.roof, 0, .42, { side: THREE.DoubleSide });
   const FORM = new Map(F.zier?.kirche || []);
   // Andreaskreuz mit Blinklicht auf beiden Seiten, auf Wunsch mit offener Halbschranke
   const andreas = (L, i, schranke) => { const rot = [.55, .03, .025], we = [.72, .71, .68], gu = [.09, .09, .095]; for (const s of [1, -1]) { const m = fr(i - s * 3, s * 10.6, 0), on = (x, y, z, w, h, d, col, rz = 0) => L.push({ g: one, m: m.clone().multiply(M(x, y, z, 0, 0, rz, w, h, d)), color: col }), f = s; on(0, 1.7, 0, .12, 3.4, .12, [.5, .5, .5]); for (const rz of [.72, -.72]) { on(0, 3.0, f * .10, 1.5, .2, .04, we, rz); for (const e of [-.62, .62]) on(Math.cos(rz) * e, 3.0 + Math.sin(rz) * e, f * .125, .26, .2, .03, rot, rz); } on(0, 1.95, f * .1, .34, .72, .1, gu); L.push({ g: new THREE.SphereGeometry(.10, 8, 6), m: m.clone().multiply(M(0, 2.12, f * .16)), color: [.25, .02, .02] }); if (!schranke) continue; on(.9 * s, .55, 0, .6, 1.1, .7, [.45, .45, .44]); for (let q = 0; q < 6; q++) on(.9 * s, 1.3 + q * .95, 0, .1, .95, .14, q % 2 ? we : rot); } };

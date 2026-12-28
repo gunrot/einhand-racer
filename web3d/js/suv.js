@@ -2,6 +2,7 @@
 // Daten: models/suv.bin, erzeugt von tools/suv. Farben, Lichter und Schäden entstehen hier im Shader.
 import { THREE } from './util.js';
 import { W as lit, nurNah } from './light.js';
+import { KENN, kennzeichen } from './car.js';
 
 // Umriss für Kollisionen (siehe solid.js), Achsen und Räder
 export const SUVX = {
@@ -30,7 +31,7 @@ function material(u, rad) {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float part, ao; varying vec3 vL; varying float vPart, vAo; uniform float uDamage;').replace('#include <begin_vertex>', `#include <begin_vertex>
       ${rad ? '' : '{ float k = uDamage * uDamage * (.012 + .055 * smoothstep(.9, 2.2, abs(position.z))); vec3 q = position * vec3(4.1, 5.3, 3.7); transformed += k * vec3(sin(q.z + q.y * 1.3), sin(q.x * 1.2 + q.z * 1.7) - .5, sin(q.x + q.y * 1.9) - .6 * sign(position.z)); }'}\nvL = position; vPart = part; vAo = ao;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL; varying float vPart, vAo; uniform sampler2D tNoise; uniform float uBrake, uHead, uDamage, uCock; uniform vec3 uCol1, uCol2; vec3 gEmit; float gRough, gMetal, gClear, gLack = 0.;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL; varying float vPart, vAo; uniform sampler2D tNoise; uniform float uBrake, uHead, uDamage, uCock; uniform vec3 uCol1, uCol2; vec3 gEmit; float gRough, gMetal, gClear, gLack = 0.; uniform sampler2D tKenn; const float uKenn = 0.; float cov(float d){ float w = fwidth(d) + 1e-5; return clamp(.5 - d / w, 0., 1.); }\n' + KENN)
       .replace('#include <color_fragment>', `#include <color_fragment>
       { int t = int(vPart + .5); vec3 col = vec3(.02); gEmit = vec3(0.); gRough = .3; gMetal = 0.; gClear = 0.; vec3 p = vL;
         ${rad ? '' : 'if (uCock > .5 && p.z < 1.22 && abs(p.x) < .915) discard; // Cockpit: nur Haube und Spiegel bleiben'}
@@ -50,7 +51,8 @@ function material(u, rad) {
         else if (t == 32) { col = vec3(.014); gRough = .88; }
         else if (t == 33) { col = vec3(.30); gRough = .34; gMetal = .9; }
         else if (t == 34) { col = vec3(.05); gRough = .5; }
-        ${rad ? '' : `float n = texture2D(tNoise, p.xz * .13 + p.y * .11).r * .55 + texture2D(tNoise, vec2(p.x + p.y, p.z) * .9).g * .45, dm = uDamage * smoothstep(.62 - uDamage * .2, .70, n + uDamage * .06); col = mix(col, vec3(.05, .048, .045), dm * .8); gRough = mix(gRough, .8, dm); gClear *= 1. - dm; gEmit *= 1. - .8 * dm;
+        ${rad ? '' : `if (p.z < -2.05) { vec2 kp = vec2(p.x, p.y - .80); vec4 kz = kenn(kp, vec2(.235, .050)); float ra = cov(max(abs(kp.x) - .246, abs(kp.y) - .061)); col = mix(mix(col, vec3(.01), ra), kz.rgb * .85, kz.a); gEmit += kz.rgb * kz.a * .05 * uHead; gRough = mix(gRough, .35, ra); gMetal *= 1. - ra; gLack *= step(ra, .5); } // Kennzeichen
+        float n = texture2D(tNoise, p.xz * .13 + p.y * .11).r * .55 + texture2D(tNoise, vec2(p.x + p.y, p.z) * .9).g * .45, dm = uDamage * smoothstep(.62 - uDamage * .2, .70, n + uDamage * .06); col = mix(col, vec3(.05, .048, .045), dm * .8); gRough = mix(gRough, .8, dm); gClear *= 1. - dm; gEmit *= 1. - .8 * dm;
         float st = .26 * smoothstep(.45, .12, p.y); col = mix(col, vec3(.09, .075, .06), st); gClear *= 1. - st;`}
         diffuseColor.rgb = col * mix(.45, 1., vAo); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;').replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += gEmit;
@@ -71,7 +73,7 @@ function klar(u) {
 }
 // color: Lack, color2: sein dunkler Ton bei flachem Blick
 export async function makeSuv(color, color2) {
-  const G = await load(), C = c => new THREE.Color(c), u = { uBrake: { value: 0 }, uHead: { value: 1 }, uDamage: { value: 0 }, uSiren: { value: 0 }, uCock: { value: 0 }, uCol1: { value: C(color) }, uCol2: { value: C(color2) } };
+  const G = await load(), C = c => new THREE.Color(c), u = { uBrake: { value: 0 }, uHead: { value: 1 }, uDamage: { value: 0 }, uSiren: { value: 0 }, uCock: { value: 0 }, tKenn: { value: kennzeichen() }, uCol1: { value: C(color) }, uCol2: { value: C(color2) } };
   const body = new THREE.Group(), mat = material(u), mesh = new THREE.Mesh(G.body, [mat, klar(u)]), wm = material(u, true), wheels = []; mesh.castShadow = mesh.receiveShadow = true; body.add(nurNah(mesh));
   for (const [z, f] of [[SUVX.axF, 1], [SUVX.axR, 0]]) for (const x of [1, -1]) { const w = new THREE.Group(), o = new THREE.Mesh(G.rad, wm); o.castShadow = true; w.add(nurNah(o)); w.position.set(x * SUVX.track, SUVX.rF, z); if (x < 0) w.scale.x = -1; w.userData = { spin: o, front: f, r: SUVX.rF }; wheels.push(w); }
   return { body, mesh, mat, u, wheels, S: SUVX, kind: 'SUVX' };
