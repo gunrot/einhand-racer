@@ -53,7 +53,7 @@ export class Game {
     const L = [2, 5.6, -1.9, 1.9, -5.6]; for (let i = 0; i < 30; i++) { const k = [3, 0, 5, 1, 2, 3, 4, 1, 6, 3][i % 10], s = new THREE.Sprite(this.imat[k]); s.scale.setScalar(1.7); const e = { s: wrap(150 + i * LEN / 30), d: L[i % 5], k, m: s, off: 0 }; this.scene.add(s); this.items.push(e); }
   }
   load() { // nach einem Streckenwechsel: Rampen, Tore und Goodies neu setzen
-    this.props?.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); if (this.props) this.scene.remove(this.props); this.props = new THREE.Group(); this.scene.add(this.props); this.bulb = null; this.makeRamps(); this.makeGates(); this.makeLights(); this.items.forEach((e, i) => { e.s = wrap(150 + i * LEN / this.items.length); e.d = (e.d0 ??= e.d) * stauch(e.s); }); this.grip = TH.grip || 1;
+    this.props?.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); if (this.props) this.scene.remove(this.props); this.props = new THREE.Group(); this.scene.add(this.props); this.bulb = null; this.makeRamps(); this.makeGates(); this.makeLights(); this.items.forEach((e, i) => { e.s = wrap(150 + i * LEN / this.items.length); e.d = (e.d0 ??= e.d) * stauch(e.s); const q = RAMPS.find(q => { const u = rel(e.s, q.s); return u > -3 && u < q.L + (q.loch || 0) + 20 && Math.abs(e.d - q.d) < q.w + 1; }); if (q) { e.s = wrap(q.s - 12); e.d = e.d0 * stauch(e.s); } /* vor die Rampe, sonst steckt es darin oder liegt unerreichbar dahinter */ }); this.grip = TH.grip || 1;
     for (const e of [this.p, ...this.traffic, ...this.rivals, ...this.cops, ...this.crossing]) e.u.uHead.value = TH.head ? 1.8 : 1; this.setup('menu');
   }
   makeGates() { // Zeittor: Portal mit Leuchtband, das nächste Tor leuchtet

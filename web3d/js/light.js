@@ -83,14 +83,13 @@ C.aomap_fragment = ao0 + /* glsl */`
   reflectedLight.indirectDiffuse += gTun * diffuseColor.rgb * vec3(1., .52, .20) * .55;
 }
 #endif`;
-// Schattenränder ohne die Zufallsdrehung je Bildpunkt, sie gab ein Punktmuster. gDreh verdreht den zweiten Ring gegen den ersten
-C.shadowmap_pars_fragment = 'float gDreh = 0.;\n' + C.shadowmap_pars_fragment.replaceAll('float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;', 'float phi = gDreh;');
+// Schattenränder: 3 x 3 Abfragen im gleichmäßigen Raster. Die Scheibe von three.js ließ Lücken (gezackte Kanten), ihre Zufallsdrehung gab ein Punktmuster
+C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(/float phi = interleavedGradientNoise\( gl_FragCoord\.xy \) \* PI2;\s*shadow = \([\s\S]*?\) \* 0\.2;/, 'shadow = 0.0; for ( int i = 0; i < 9; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + ( vec2( i % 3, i / 3 ) - 1.0 ) * radius, shadowCoord.z ) ); shadow /= 9.0;');
 // Zwei Schattenkarten: Licht 0 ist die scharfe Karte um das Auto, Licht 1 (ohne Leuchtkraft) die grobe Karte für die Ferne. Am Rand der ersten gehen sie weich ineinander über
 C.lights_fragment_begin = C.lights_fragment_begin.replace(/#if defined\( USE_SHADOWMAP \) && \( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS \)([\s\S]*?)#endif\s*RE_Direct\(([^;]*);/, (_, alt, rd) => `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
 		#if UNROLLED_LOOP_INDEX == 0
-		if (receiveShadow) { vec2 ka = abs(vDirectionalShadowCoord[ 0 ].xy - .5) * 2., kb = abs(vDirectionalShadowCoord[ 1 ].xy - .5) * 2.; float kf = smoothstep(.74, .97, max(ka.x, ka.y)), sa = 1., sb = 1., ra = mix(3., 1., smoothstep(.05, .45, dot(nonPerturbedNormal, directLight.direction))); // bei Streiflicht weicher, sonst gezackte Kanten
+		if (receiveShadow) { vec2 ka = abs(vDirectionalShadowCoord[ 0 ].xy - .5) * 2., kb = abs(vDirectionalShadowCoord[ 1 ].xy - .5) * 2.; float kf = smoothstep(.74, .97, max(ka.x, ka.y)), sa = 1., sb = 1., ra = mix(1.8, 1., smoothstep(.05, .45, dot(nonPerturbedNormal, directLight.direction))); // bei Streiflicht weicher, sonst gezackte Kanten
 			if (kf < 1.) sa = getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ].shadowMapSize, 1., directionalLightShadows[ 0 ].shadowBias, directionalLightShadows[ 0 ].shadowRadius * ra, vDirectionalShadowCoord[ 0 ] );
-			if (kf < 1. && ra > 1.2) { gDreh = 3.6; sa = .5 * (sa + getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ].shadowMapSize, 1., directionalLightShadows[ 0 ].shadowBias, directionalLightShadows[ 0 ].shadowRadius * ra * .55, vDirectionalShadowCoord[ 0 ] )); gDreh = 0.; } // breiter Rand: zweiter Ring, sonst entstehen Stufen
 			if (kf > 0.) sb = mix(getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, 1., directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] ), 1., smoothstep(.80, .98, max(kb.x, kb.y)));
 			directLight.color *= mix(sa, sb, kf); }
 		RE_Direct(${rd};
@@ -99,7 +98,7 @@ C.lights_fragment_begin = C.lights_fragment_begin.replace(/#if defined\( USE_SHA
 		#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )${alt}#endif
 		RE_Direct(${rd};
 		#endif`);
-if (!C.lights_fragment_begin.includes('kf > 0.') || !C.shadowmap_pars_fragment.includes('phi = gDreh')) console.error('Schatten-Baustein passt nicht zu dieser three.js-Fassung');
+if (!C.lights_fragment_begin.includes('kf > 0.') || !C.shadowmap_pars_fragment.includes('i / 3')) console.error('Schatten-Baustein passt nicht zu dieser three.js-Fassung');
 // Bewegtes gehört nicht in die ferne Karte, sie wird nur etwa einmal je Sekunde neu gezeichnet
 const _nur = function (r, o, c, sc) { if (sc.userData.fern) this.modelViewMatrix.elements.fill(0); }; export const nurNah = m => { m.onBeforeShadow = _nur; return m; };
 // Material an die gemeinsamen Werte hängen; patch(shader) für eigene Änderungen
