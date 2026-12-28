@@ -42,7 +42,8 @@ see [web3d/README.md](web3d/README.md).
 | Music on/off | M | settings |
 | Diagnostics (frame rate, stutters) | F3 | settings |
 
-The car accelerates on its own.
+The car accelerates on its own. On Easy it also follows the bends almost by itself. On Normal you have to steer through them,
+and on Hard it pays to brake or drift in tight corners.
 
 ## Repository
 

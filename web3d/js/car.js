@@ -201,7 +201,7 @@ float sdTri(vec2 p, vec2 a, vec2 b, vec2 c){ vec2 e0=b-a,e1=c-b,e2=a-c,v0=p-a,v1
 `;
 export function paintMaterial(kind, color, opt = {}) {
   const S = SPECS[kind === 'POLICE' || kind === 'TAXI' ? 'SEDAN' : kind];
-  const m = new THREE.MeshPhysicalMaterial({ color, metalness: opt.metal ?? .55, roughness: opt.rough ?? .31, clearcoat: 1, clearcoatRoughness: .035, envMapIntensity: 1.0, side: THREE.DoubleSide });
+  const m = new THREE.MeshPhysicalMaterial({ color, metalness: opt.metal ?? .78, roughness: opt.rough ?? .36, clearcoat: 1, clearcoatRoughness: .035, envMapIntensity: 1.0, side: THREE.DoubleSide });
   const u = m.userData.u = { uBrake: { value: 0 }, uHead: { value: 1 }, uAx: { value: new THREE.Vector4(S.axF, S.rF + .062, S.axR, S.rR + .062) }, uSide: { value: new THREE.Vector4(S.sideR[0], S.sideR[1], S.pB[0], S.pB[1]) }, uRoof: { value: new THREE.Vector4(S.roofZ[0], S.roofZ[1], S.z0, S.z1) }, uCol2: { value: new THREE.Color(opt.color2 ?? color) }, uDamage: { value: 0 }, uSiren: { value: 0 }, uMask: { value: opt.own ? 0 : 1 }, uCock: { value: 0 }, tKenn: { value: kennzeichen() }, uKenn: { value: opt.own ? 0 : 1 + Math.floor(Math.random() * 7) } };
   const f = { ly: .665, ty: .80, lo: .30, ky: .56, kv: .50, lx: .66, gy: .40, hy: .86, gs: .47, matt: 0, rund: 0, bus: 0, t: [(S.pB[0] + S.pB[1]) / 2, S.axR + S.rR + .182, S.sideR[1] - .72, S.pB[0] - .62], lade: [9, 9], ...S.f }; // Höhen von Lichtern, Schürze, Schildern, Griffen und Fuge, dazu Türfugen und Griffe längs
   Object.assign(u, { uF1: { value: new THREE.Vector4(f.ly, f.ty, f.lo, f.gs) }, uF2: { value: new THREE.Vector4(f.ky, f.kv, f.lx, f.gy) }, uF3: { value: new THREE.Vector4(f.hy, f.matt, f.rund, f.bus) }, uTuer: { value: new THREE.Vector4(...f.t) }, uLade: { value: new THREE.Vector2(...f.lade) } });
@@ -322,6 +322,7 @@ export function paintMaterial(kind, color, opt = {}) {
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gEmit;')
       .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
       { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float de = dot(px, r1), h = -.0035 * gTief * clamp(1.5 - length(px) * 330., 0., 1.); vec3 g = sign(de) * (dFdx(h) * r1 + dFdy(h) * r2); normal = normalize(abs(de) * normal - g); clearcoatNormal = normalize(abs(de) * clearcoatNormal - g); } // Fugen und Gitter als Relief
+      { float fl = clamp(1.4 - length(fwidth(vL)) * 260., 0., 1.) * gMetal * gClear; if (fl > 0.) { vec3 z = floor(vL * 420.); vec3 r = fract(sin(vec3(dot(z, vec3(12.99, 78.23, 37.72)), dot(z, vec3(39.35, 11.14, 83.16)), dot(z, vec3(73.16, 52.24, 9.15)))) * 43758.5453) - .5; normal = normalize(normal + r * .16 * fl); } } // Metallflitter unter dem Klarlack
       diffuseColor.rgb *= mix(1., .62, gMetal * pow(1. - abs(dot(normal, normalize(vViewPosition))), 2.5));`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= gClear;')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = uMask;');
