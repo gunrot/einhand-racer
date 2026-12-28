@@ -165,7 +165,9 @@ function extras(S, kind) { // Anbauteile: Teil 2 = schwarz matt, 3 = Lack ohne M
     const u = Math.asin((r - s(z)) / (r + .07)); a(new THREE.CircleGeometry(r + .07, 28, -u, Math.PI + 2 * u), M(x * (W(z) - .345), r, z, 0, x * Math.PI / 2, 0), 2);
   }
   const ell = new THREE.SphereGeometry(1, 18, 12), mz = S.sideR[1] - .02, my = sh(mz) + (kind === 'SPORT' ? .13 : .15), mx = W(mz);
-  for (const x of [-1, 1]) { a(ell, M(x * (mx + .05), my, mz, 0, x * .12, 0, .115, .062, .075), 3); { const A = new THREE.Vector3(x * (mx - .17), sh(mz) - .05, mz + .05), E = new THREE.Vector3(x * (mx + .04), my - .02, mz), D = E.clone().sub(A), L = D.length(); a(new THREE.CylinderGeometry(.020, .034, L, 12), new THREE.Matrix4().compose(A.add(E).multiplyScalar(.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), D.normalize()), new THREE.Vector3(1, 1, 1.7)), 2); } /* Arm reicht von der Schulter bis in den Spiegel */ }
+  { const P = ell.attributes.position, N = ell.attributes.normal; for (let i = 0; i < P.count; i++) if (P.getZ(i) < -.3) { P.setZ(i, -.3); N.setXYZ(i, 0, 0, -1); } } // Gehäuse hinten flach, dort sitzt das Spiegelglas
+  const glas = new THREE.CircleGeometry(1, 28).rotateY(Math.PI).translate(0, 0, -.33);
+  for (const x of [-1, 1]) { const O = M(x * (mx + .05), my, mz, 0, x * .12, 0, .115, .062, .075); a(ell, O, 3); a(glas, O.clone().multiply(new THREE.Matrix4().makeScale(.86, .82, 1)), 7); { const A = new THREE.Vector3(x * (mx - .17), sh(mz) - .05, mz + .05), E = new THREE.Vector3(x * (mx - .02), my - .02, mz + .025), D = E.clone().sub(A), L = D.length(); a(new THREE.CylinderGeometry(.020, .034, L, 12), new THREE.Matrix4().compose(A.add(E).multiplyScalar(.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), D.normalize()), new THREE.Vector3(1, 1, 1.7)), 2); } /* Arm reicht von der Schulter bis in den Spiegel */ }
   if (kind === 'SPORT') {
     a(box(1.36, .018, .30), M(0, .128, 1.98, .04), 2);                       // Frontlippe
     for (const x of [-.52, -.26, 0, .26, .52]) a(box(.018, .13, .34), M(x, .275, -2.16, .35), 2); // Diffusor
@@ -305,6 +307,7 @@ export function paintMaterial(kind, color, opt = {}) {
         #endif
       } else if (part == 2) { black = 1.; }
       else if (part == 4) { col = vec3(.62); gRough = .22; gMetal = 1.; gClear = 0.; }
+      else if (part == 7) { if (uCock > .5) discard; col = vec3(.80, .84, .88); gRough = .03; gMetal = 1.; gClear = 0.; } // Spiegelglas, im Cockpit ersetzt durch das echte Spiegelbild
       else if (part == 5) { col = vec3(.02, .06, .35); gEmit += vec3(.05, .25, 1.) * 14. * step(0., uSiren) * uSiren; }
       else if (part == 6) { col = vec3(.35, .02, .02); gEmit += vec3(1., .04, .02) * 12. * max(-uSiren, 0.); }
       else if (part == 7) { vec2 q = vec2(p.x * sign(vNL.z) + .15, p.y - 1.535); float tx = min(min(sdSeg(q, vec2(-.035, .035), vec2(.035, .035)), sdSeg(q, vec2(0., .035), vec2(0., -.035))), sdSeg(q, vec2(.300, .035), vec2(.300, -.035))); q.x -= .1; tx = min(tx, min(min(sdSeg(q, vec2(-.032, -.035), vec2(0., .035)), sdSeg(q, vec2(.032, -.035), vec2(0., .035))), sdSeg(q, vec2(-.018, -.012), vec2(.018, -.012)))); q.x -= .1; tx = min(tx, min(sdSeg(q, vec2(-.03, -.035), vec2(.03, .035)), sdSeg(q, vec2(.03, -.035), vec2(-.03, .035)))); // Schriftzug TAXI

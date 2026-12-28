@@ -54,10 +54,12 @@ export class Cockpit {
     const sh = new THREE.Shape(), a = .108, b = .034, r = .02; sh.moveTo(-a + r, -b); sh.lineTo(a - r, -b); sh.quadraticCurveTo(a, -b, a, -b + r); sh.lineTo(a, b - r); sh.quadraticCurveTo(a, b, a - r, b); sh.lineTo(-a + r, b); sh.quadraticCurveTo(-a, b, -a, b - r); sh.lineTo(-a, -b + r); sh.quadraticCurveTo(-a, -b, -a + r, -b);
     add([{ g: new THREE.ExtrudeGeometry(sh, { depth: .012, bevelSize: .004, bevelThickness: .005, bevelSegments: 3 }), m: M(0, 0, .006) }, bar(V(0, .02, .02), V(0, .1, .02), .007)], soft, mir);
     const face = new THREE.PlaneGeometry(2 * a - .008, 2 * b - .008).rotateY(Math.PI), uv = face.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); this.glass = new THREE.Mesh(face, own(new THREE.MeshBasicMaterial({ map: this.rt.texture, color: new THREE.Color(.8, .83, .86), fog: false }), 'm')); this.glass.position.z = -.0005; mir.add(this.glass);
-    for (const s of [1, -1]) { const d = new THREE.CircleGeometry(1, 32).rotateY(Math.PI), u = d.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, (1 - u.getX(i)) * .34 + (s > 0 ? .02 : .64)); const o = new THREE.Mesh(d, this.glass.material); o.scale.set(.1, .053, 1); if (s > 0) o.position.set(.945, .89, .532); else o.position.set(-.912, .89, .552); o.rotation.y = s > 0 ? .45 : -.72; this.side.push(o); o.frustumCulled = false; g.add(o); }
+    // Außenspiegel: jeder mit eigenem Bild von seiner Seite nach hinten, die Flanke des Autos ist mit im Bild
+    this.sc = new THREE.PerspectiveCamera(20, 1.9, .05, 700);
+    for (const s of [1, -1]) { const d = new THREE.CircleGeometry(1, 32).rotateY(Math.PI), u = d.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, 1 - u.getX(i)); const rt = new THREE.WebGLRenderTarget(256, 136, { type: THREE.HalfFloatType, samples: 2 }), o = new THREE.Mesh(d, own(new THREE.MeshBasicMaterial({ map: rt.texture, fog: false }), 'm')); o.userData = { s, rt }; o.rotation.y = s * .12; this.side.push(o); o.frustumCulled = false; g.add(o); } this.fit(false);
   }
   // Sitzhöhe und Außenspiegel an das Auto anpassen
-  fit(suv) { this.dy = suv ? .38 : 0; this.dz = suv ? .17 : 0; this.red.color.set(suv ? 0x7e1220 : 0xa30d0d); const [a, b] = this.side; if (suv) { a.position.set(.945, .80, .405); b.position.set(-.945, .80, .405); a.scale.set(.098, .066, 1); b.scale.copy(a.scale); } else { a.position.set(.945, .89, .532); b.position.set(-.912, .89, .552); a.scale.set(.1, .053, 1); b.scale.copy(a.scale); } }
+  fit(suv) { this.dy = suv ? .38 : 0; this.dz = suv ? .17 : 0; this.red.color.set(suv ? 0x7e1220 : 0xa30d0d); for (const o of this.side) { const { s } = o.userData; if (suv) { o.position.set(s * .925, .80, .425); o.scale.set(.102, .064, 1); } else { o.position.set(s * .986, .884, .573); o.scale.set(.099, .051, 1); } } }
   update(p, game, dt, tall) {
     this.t += dt; this.wheel.rotation.z = (p.stS || 0) * .95 + (p.drift ? -p.psi * .6 : 0); const k = p.v / 77, j = this.t * 47; this.g.position.set(Math.sin(j * 1.3) * .0006 * k, this.dy + (Math.sin(j) + Math.sin(j * 1.7)) * .0008 * k + (p.scrape || 0) * Math.sin(j * 3) * .002, this.dz);
     this.mir.position.x = tall ? .20 : -.02; this.mir.rotation.y = tall ? -.14 : -.32;
@@ -79,10 +81,13 @@ export class Cockpit {
     col(92, p.boost, 'TURBO', p.boosting ? '#fff1cf' : '#a9a69d', p.boosting ? '#fff1cf' : '#e9b872'); const z = 1 - p.dmg; col(676, z, 'ZUSTAND', z < .4 ? '#ff7a62' : '#a9a69d', z < .4 ? '#ff5a36' : '#cfd3d8');
     this.tex.needsUpdate = true; this.scr.material.color.setScalar(lit);
   }
-  // Rückspiegel: jedes zweite Bild, Schatten vom Hauptbild wiederverwendet
-  mirror(scene, car, low) {
-    if (this.noMirror) { this.glass.material.color.setScalar(.03); return; } this.glass.material.color.setRGB(.8, .83, .86); if (!this.g.visible || (this.m = (this.m || 0) + 1) % (low ? 4 : 2)) return; const c = this.rc, r = this.ren, au = r.shadowMap.autoUpdate; c.position.set(0, 1.28, -2.5).applyMatrix4(car.matrixWorld); q1.set(0, 1.0, -14).applyMatrix4(car.matrixWorld); c.lookAt(q1); c.updateMatrixWorld();
-    r.shadowMap.autoUpdate = false; r.setRenderTarget(this.rt); r.clear(); car.visible = false; r.render(scene, c); car.visible = true; r.shadowMap.autoUpdate = au; r.setRenderTarget(null);
+  // Rückspiegel jedes zweite Bild, jedes vierte Bild reihum ein Außenspiegel, der im Blickfeld ist. Schatten vom Hauptbild wiederverwendet
+  mirror(scene, car, low, cam) {
+    for (const o of [this.glass, ...this.side]) o.material.color.setRGB(.8, .83, .86).multiplyScalar(this.noMirror ? .04 : 1); if (this.noMirror || !this.g.visible) return; const t = this.m = (this.m || 0) + 1, aus = t % 4 === (low ? 2 : 1); if (!aus && t % (low ? 4 : 2)) return;
+    const c = aus ? this.sc : this.rc, r = this.ren, au = r.shadowMap.autoUpdate, u = car.userData.u.uCock; let rt = this.rt;
+    if (aus) { const L = this.side.filter(o => { const p = o.getWorldPosition(q1).applyMatrix4(cam.matrixWorldInverse); return p.z < 0 && Math.abs(p.x) - .1 < -p.z * Math.tan(cam.fov * Math.PI / 360) * cam.aspect; }), o = L[(t >> 2) % L.length]; if (!o) return; const { s } = o.userData; rt = o.userData.rt; o.getWorldPosition(c.position); q1.set(s * 2.4, .55, -14).applyMatrix4(car.matrixWorld); }
+    else { c.position.set(0, 1.28, -2.5).applyMatrix4(car.matrixWorld); q1.set(0, 1.0, -14).applyMatrix4(car.matrixWorld); }
+    c.lookAt(q1); c.updateMatrixWorld(); r.shadowMap.autoUpdate = false; r.setRenderTarget(rt); r.clear(); if (rt === this.rt) car.visible = false; else { this.g.visible = false; u.value = 0; } r.render(scene, c); car.visible = this.g.visible = true; u.value = 1; r.shadowMap.autoUpdate = au; r.setRenderTarget(null);
   }
 }
 const q1 = V(0, 0, 0), Z = V(0, 0, 1);

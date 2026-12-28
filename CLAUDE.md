@@ -37,7 +37,7 @@ Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd we
 | `savanne.js` | Bauten, Pflanzen, Boden, Markt und Gleis in Jua Kali (`TH.savanne`) |
 | `tiere.js` | Tiere und Zug in Jua Kali, mit den Spielregeln für Herde, Elefanten und Bahnübergang |
 | `friedhof.js` | Friedhof an der Straße nach Lützeln (`F.grab`) |
-| `car.js`, `suv.js`, `cockpit.js` | Autos und Cockpit |
+| `car.js`, `suv.js`, `cockpit.js` | Autos und Cockpit, jeder Außenspiegel mit eigenem Bild (`mirror()`) |
 | `i18n.js` | Übersetzungen, der deutsche Text ist der Schlüssel |
 | `liste.js` | zentrale Bestenliste, spricht mit dem Dienst in `bestenliste/`. Leeres `DIENST` schaltet sie ab |
 | `version.js` | Versionsnummer und Datum für die Startseite |
