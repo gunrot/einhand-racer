@@ -34,7 +34,7 @@ function material(u, rad) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL; varying float vPart, vAo; uniform sampler2D tNoise; uniform float uBrake, uHead, uDamage, uCock; uniform vec3 uCol1, uCol2; vec3 gEmit; float gRough, gMetal, gClear, gLack = 0.; uniform sampler2D tKenn; const float uKenn = 0.; float cov(float d){ float w = fwidth(d) + 1e-5; return clamp(.5 - d / w, 0., 1.); }\n' + KENN)
       .replace('#include <color_fragment>', `#include <color_fragment>
       { int t = int(vPart + .5); vec3 col = vec3(.02); gEmit = vec3(0.); gRough = .3; gMetal = 0.; gClear = 0.; vec3 p = vL;
-        ${rad ? '' : 'if (uCock > .5 && p.z < 1.22 && abs(p.x) < .915) discard; // Cockpit: nur Haube und Spiegel bleiben'}
+        ${rad ? '' : 'if (uCock > .5 && p.z < 1.22 && abs(p.x) < .915 && !(abs(p.x) > .845 && p.y > 1.087 && p.z > .57 && p.z < .775)) discard; // Cockpit: nur Haube und Spiegel bleiben'}
         if (t == 10 || t == 21) { col = uCol1; gRough = .38; gMetal = .85; gClear = 1.; gLack = 1.; } // Karosserie und Dach
         
         else if (t == 11) { col = vec3(.008); gRough = .12; gClear = 1.; }
