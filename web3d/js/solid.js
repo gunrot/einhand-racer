@@ -2,14 +2,14 @@
 import { THREE } from './util.js'; import { at } from './track.js';
 const v = new THREE.Vector3(), cache = new Map();
 const val = (P, z) => { if (z <= P[0][0]) return P[0][1]; for (let i = 1; i < P.length; i++) if (z <= P[i][0]) { const a = P[i - 1], b = P[i]; return a[1] + (b[1] - a[1]) * (z - a[0]) / (b[0] - a[0]); } return P.at(-1)[1]; };
-// l, w: halbe Länge und Breite, hull: Eckpunkte von Rädern, Schwellern, Schultern und Dach
+// l, w: halbe Länge und Breite, h: Höhe, hull: Eckpunkte von Rädern, Schwellern, Schultern und Dach
 export function solid(S) {
   if (cache.has(S)) return cache.get(S); const H = [], add = (x, y, z) => H.push([x, y, z], [-x, y, z]);
   for (const [z, w] of S.W) { add(w, val(S.sh, z), z); add(w * .94, val(S.s, z), z); add(w * .5, val(S.c, z), z); }
   for (const [z, y] of S.roof) add(val(S.gr, z), y, z); for (const z of [S.axF, S.axR]) add(S.track + S.tw * .5, 0, z);
   if (S.id === 0) { add(.91, 1.16, -2.26); add(.91, 1.12, -1.95); } // Heckflügel
   if (S.koffer) { const [w, , o, h, v] = S.koffer; add(w, o, h); add(w, o, v); }
-  const b = { l: (S.z1 - S.z0) / 2, w: Math.max(...S.W.map(q => q[1])), hull: H }; cache.set(S, b); return b;
+  const b = { l: (S.z1 - S.z0) / 2, w: Math.max(...S.W.map(q => q[1])), h: Math.max(...H.map(q => q[1])), hull: H }; cache.set(S, b); return b;
 }
 // halbe Breite quer zur Straße bei Schrägstellung
 export const reach = e => e.box.w * Math.abs(Math.cos(e.psi)) + e.box.l * Math.abs(Math.sin(e.psi));
