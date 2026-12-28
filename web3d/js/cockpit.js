@@ -8,6 +8,25 @@ const EX = .36, V = (x, y, z) => new THREE.Vector3(x, y, z);
 // Innen fällt kein direktes Sonnenlicht ein, nur ein Rest als Aufhellung; dafür mehr Umgebungslicht
 const own = (m, k, f) => W(m, s => { f?.(s); s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directDiffuse *= .10; reflectedLight.directSpecular *= .10; reflectedLight.indirectDiffuse *= 2.1;').replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.;'); }, 'cock' + k); // keine Bewegungsunschärfe
 const std = (color, roughness, metalness, k, o = {}) => own(new THREE.MeshStandardMaterial({ color, roughness, metalness, side: THREE.DoubleSide, ...o }), k);
+// Ledernarbung: Zellen mit Furchen, kachelbar. Rot und Grün = Neigung, Blau = Höhe
+let NARBE; function narbe() {
+  if (NARBE) return NARBE; const N = 256, Z = 24, P = [], H = new Float32Array(N * N), D = new Uint8Array(N * N * 4); let k = 7; const zu = () => (k = k * 16807 % 2147483647) / 2147483647; for (let i = 0; i < Z * Z; i++) P.push([zu() * .9, zu() * .9, .8 + .2 * zu()]);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const X = x / N * Z, Y = y / N * Z, i = Math.floor(X), j = Math.floor(Y); let a = 9, b = 9, h = 1; for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) { const p = P[(i + u + Z) % Z + Z * ((j + v + Z) % Z)], d = Math.hypot(i + u + p[0] - X, j + v + p[1] - Y); if (d < a) { b = a; a = d; h = p[2]; } else if (d < b) b = d; } const e = Math.min(1, (b - a) / .34); H[x + N * y] = e * (2 - e) * h; }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const o = (x + N * y) * 4, h = (a, b) => H[(x + a + N) % N + N * ((y + b + N) % N)]; D[o] = 128 + 127 * clamp((h(1, 0) - h(-1, 0)) * 1.4, -1, 1); D[o + 1] = 128 + 127 * clamp((h(0, 1) - h(0, -1)) * 1.4, -1, 1); D[o + 2] = 255 * h(0, 0); D[o + 3] = 255; }
+  NARBE = new THREE.DataTexture(D, N, N); NARBE.wrapS = NARBE.wrapT = THREE.RepeatWrapping; NARBE.magFilter = THREE.LinearFilter; NARBE.minFilter = THREE.LinearMipmapLinearFilter; NARBE.generateMipmaps = true; NARBE.anisotropy = 8; NARBE.needsUpdate = true; return NARBE;
+}
+// Leder: Narbung von drei Seiten aufgelegt, tief = Stärke
+const leder = (color, roughness, k, tief = 1) => own(new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide }), k, s => {
+  s.uniforms.tNarbe = { value: narbe() }; s.uniforms.uTief = { value: tief };
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP, vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vO = normal;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP, vO; uniform sampler2D tNarbe, tNoise; uniform float uTief; uniform mat3 normalMatrix; vec3 gN;').replace('#include <color_fragment>', `#include <color_fragment>
+    { vec3 b = pow(abs(normalize(vO)), vec3(4.)); b /= b.x + b.y + b.z; vec3 q = vP * 15., x = texture2D(tNarbe, q.zy).xyz, y = texture2D(tNarbe, q.xz).xyz, z = texture2D(tNarbe, q.xy).xyz; x.xy -= .502; y.xy -= .502; z.xy -= .502;
+      gN = (vec3(0., x.y, x.x) * b.x + vec3(y.x, 0., y.y) * b.y + vec3(z.xy, 0.) * b.z) * uTief; float h = x.z * b.x + y.z * b.y + z.z * b.z, f = texture2D(tNoise, vP.xz * 1.7 + vP.y).r;
+      diffuseColor.rgb *= mix(1., .72 + .34 * h, min(uTief, 1.)) * (.88 + .24 * f); }`)
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal - normalMatrix * gN * .55);').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= .86 + .3 * texture2D(tNoise, vP.xy * 2.3 + vP.z).g;');
+});
+// Naht: einzelne Stiche entlang einer Linie fn(t), schräg gestellt mit dreh
+const naht = (fn, n, dreh = 0) => Array.from({ length: n }, (_, i) => { const a = fn((i + .5) / n), b = fn((i + .6) / n), c = fn((i + .5) / n, 1).sub(a).normalize(), t = b.sub(a).normalize().applyAxisAngle(c, dreh), q = V(0, 0, 0).crossVectors(c, t); return { g: box, m: new THREE.Matrix4().makeBasis(q, c, t).scale(V(.0013, .0011, .0052)).setPosition(a) }; });
 // Rohr zwischen zwei Punkten, flach gedrückt mit sx/sz
 function bar(a, b, r, sx = 1, sz = 1) { const d = b.clone().sub(a), g = new THREE.CapsuleGeometry(r, d.length(), 6, 14), q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()); return { g, m: new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(.5), q, V(sx, 1, sz)) }; }
 // Fläche aus Querschnitten: fn(u, v) -> [x, y, z]
@@ -22,29 +41,32 @@ const rund = (a, b, r) => { const s = new THREE.Shape(); s.moveTo(-a + r, -b); s
 export class Cockpit {
   constructor(ren, paint) {
     this.ren = ren; const g = this.g = new THREE.Group(); g.visible = false; this.t = 0; this.n = 0; this.on = false;
-    this.dy = this.dz = 0; this.side = []; const soft = std(0x2b2b2f, .8, 0, 'a'), trim = std(0x5a4636, .78, 0, 'b'), alu = std(0xa7a9ac, .32, .9, 'c'), red = this.red = std(paint, .35, .3, 'd'), roof = std(0x3a393b, .95, 0, 'e');
+    this.dy = this.dz = 0; this.side = []; const soft = leder(0x2b2b2f, .62, 'a'), trim = leder(0x5a4032, .58, 'a'), faden = std(0x9a8c78, .8, 0, 'n0'), alu = std(0xa7a9ac, .32, .9, 'c'), red = this.red = std(paint, .35, .3, 'd'), roof = leder(0x3a393b, .95, 'a', .35);
     const add = (list, m, p = g) => { const o = new THREE.Mesh(merge(list), m); o.frustumCulled = false; p.add(o); return o; };
     // Armaturenbrett: gerundetes Profil, über die Breite leicht gewölbt, mit Hutze über den Instrumenten
     const prof = new THREE.CatmullRomCurve3([[1.10, .58], [1.04, .685], [.88, .722], [.70, .735], [.625, .722], [.60, .69], [.625, .645]].map(a => V(0, a[1], a[0])));
     const low = new THREE.CatmullRomCurve3([[.625, .645], [.60, .62], [.585, .56], [.60, .48], [.66, .36], [.72, .2]].map(a => V(0, a[1], a[0]))), q = V(0, 0, 0);
     const sheet = c => loft(48, 26, (u, v) => { c.getPoint(v, q); const x = lerp(-.80, .80, u); return [x, q.y - .05 * x * x, q.z - .10 * x * x]; });
     add([sheet(prof)], soft); add([sheet(low)], trim);
+    const auf = (c, v, h) => t => { const a = c.getPoint(v), x = lerp(-.79, .79, t); return V(x, a.y - .05 * x * x, a.z - h - .10 * x * x); }, linie = (c, v) => (t, o) => auf(c, v, o ? .01 : .0004)(t); add([...naht(linie(low, .10), 190), ...naht(linie(low, .13), 190)], faden);
     const arc = u => { const a = lerp(-.2, Math.PI + .2, u), c = Math.cos(a), s = Math.sin(a), e = Math.pow(Math.abs(c) ** 3.4 + Math.abs(s) ** 3.4, -1 / 3.4); return [c * e, Math.max(-.3, s * e)]; };
     // Hutze: halbrunder Bogen, läuft nach vorn flach aus
     add([loft(30, 12, (u, v) => { const [c, s] = arc(u), w = .182 - .02 * v, h = lerp(.105, .03, v * v); return [EX + c * w, .705 + s * h, lerp(.525, .86, v)]; }), loft(30, 3, (u, v) => { const [c, s] = arc(u), k = 1 - .06 * v; return [EX + c * .182 * k, .705 + s * .105 * k, .525 + .055 * v]; })], soft);
     // SUV: Ablage bis unter die Frontscheibe, sonst sieht man unter die Haube
     this.ablage = add([loft(32, 8, (u, v) => { const x = lerp(-.80, .80, u); return [x, lerp(.727, .748, v) - .05 * x * x, lerp(.74, 1.13, v) - .10 * x * x]; })], soft);
     // Zierleiste in Wagenfarbe, runde Düsen
-    add([loft(40, 6, (u, v) => { const x = lerp(-.76, .15, u), a = (v - .5) * 2.6; return [x, .605 - .05 * x * x + Math.sin(a) * .017, .592 - .10 * x * x - Math.cos(a) * .008]; })], red);
+    add([loft(40, 6, (u, v) => { const x = lerp(-.76, .15, u), a = (v - .5) * 2.6, e = Math.sqrt(1 - Math.pow(Math.abs(u * 2 - 1), 40)); return [x, .605 - .05 * x * x + Math.sin(a) * .017 * e, .592 - .10 * x * x - Math.cos(a) * .008 * e + .006 * (1 - e)]; })], red);
     const ring = [], hole = []; for (const x of [-.62, -.09, .02]) { const z = .585 - .1 * x * x, y = .662 - .05 * x * x; ring.push({ g: new THREE.TorusGeometry(.036, .005, 10, 32), m: M(x, y, z) }); hole.push({ g: new THREE.CylinderGeometry(.034, .034, .03, 24), m: M(x, y, z + .018, Math.PI / 2) }); for (let i = -1; i < 2; i++) ring.push({ g: box, m: M(x, y + i * .016, z + .001, 0, 0, 0, .062 - Math.abs(i) * .012, .0028, .004) }); }
     add(ring, alu); add(hole, soft);
     // Dachsäulen, Dachkante, Holme, Türen, Boden
     const F = []; for (const s of [1, -1]) F.push(bar(V(s * .735, .748, .94), V(s * .60, 1.125, .16), .023, 1.25, .8), bar(V(s * .60, 1.125, .16), V(s * .56, 1.12, -.7), .026)); add(F, trim);
     add([loft(20, 6, (u, v) => { const x = lerp(-.62, .62, u); return [x, 1.172 - .06 * x * x + (v < .2 ? -.018 * (1 - v * 5) : 0), lerp(.16, -.8, v) - .08 * x * x]; })], roof);
-    const D = []; for (const s of [1, -1]) D.push(loft(12, 10, (u, v) => { const a = v * 2.2; return [s * (.86 - .10 * Math.sin(Math.min(a, 1.57))), .725 - (a > 1.2 ? (a - 1.2) * .5 : .03 * (1 - Math.cos(a))), lerp(1.02, -.8, u)]; })); add(D, soft); add([{ g: box, m: M(0, .2, .1, 0, 0, 0, 1.7, .02, 2) }], soft);
+    const D = []; for (const s of [1, -1]) D.push(loft(12, 10, (u, v) => { const a = v * 2.2; return [s * (.86 - .10 * Math.sin(Math.min(a, 1.57))), .725 - (a > 1.2 ? (a - 1.2) * .5 : .03 * (1 - Math.cos(a))), lerp(1.02, -.8, u)]; })); add(D, soft); add([1, -1].flatMap(s => naht((t, o) => V(s * .805, .7206 + (o ? .01 : 0), lerp(.80, -.3, t)), 130)), faden);
+    // Sonnenblenden, hochgeklappt
+    add([.33, -.33].map(x => ({ g: new THREE.ExtrudeGeometry(rund(.15, .058, .022), { depth: .008, bevelSize: .004, bevelThickness: .004, bevelSegments: 3 }), m: M(x, 1.140, .075, Math.PI / 2 - .12) })), roof); add([{ g: box, m: M(0, .2, .1, 0, 0, 0, 1.7, .02, 2) }], soft);
     // Lenkrad: Kranz, drei Speichen, Nabe, rote Marke oben
     const col = new THREE.Group(); col.position.set(EX, .672, .30); col.rotation.x = .36; g.add(col); const w = this.wheel = new THREE.Group(); col.add(w); const R = .168;
-    add([{ g: new THREE.TorusGeometry(R, .0155, 16, 72) }, { g: new THREE.SphereGeometry(.05, 28, 16), m: M(0, 0, .03, 0, 0, 0, 1, 1, .5) }], std(0x1d1d20, .62, 0, 'f'), w);
+    add([{ g: new THREE.TorusGeometry(R, .0155, 16, 72) }, { g: new THREE.SphereGeometry(.05, 28, 16), m: M(0, 0, .03, 0, 0, 0, 1, 1, .5) }], leder(0x1f1f22, .55, 'a', .8), w); add(naht((t, o) => { const a = t * 2 * Math.PI, r = R - .0117 - (o ? .007 : 0); return V(Math.cos(a) * r, Math.sin(a) * r, -.0106 - (o ? .007 : 0)); }, 150, .6), faden, w);
     const sp = []; for (const a of [0, Math.PI, -Math.PI / 2]) for (const o of [-.012, .012]) sp.push(bar(V(Math.cos(a) * .04 - Math.sin(a) * o, Math.sin(a) * .04 + Math.cos(a) * o, .026), V(Math.cos(a) * (R - .008) - Math.sin(a) * o * 1.5, Math.sin(a) * (R - .008) + Math.cos(a) * o * 1.5, .003), .0062, 1, .6)); sp.push({ g: new THREE.TorusGeometry(.028, .003, 8, 32), m: M(0, 0, .006) }); add(sp, alu, w);
     add([{ g: new THREE.TorusGeometry(R, .0162, 14, 8, .14), m: M(0, 0, 0, 0, 0, Math.PI / 2 - .07) }], red, w); add([{ g: new THREE.CylinderGeometry(.03, .036, .3, 16), m: M(0, -.01, .19, Math.PI / 2) }], soft, col);
     // Eine Hand am Lenkrad, wie es sich gehört
@@ -78,7 +100,7 @@ export class Cockpit {
     // Rückspiegel mit eigenem Bild nach hinten
     this.rt = new THREE.WebGLRenderTarget(448, 128, { type: THREE.HalfFloatType, samples: 2 }); this.rc = new THREE.PerspectiveCamera(17, 3.5, .5, 1400); const mir = this.mir = new THREE.Group(); mir.position.set(-.02, 1.062, .36); mir.rotation.y = -.32; mir.rotation.x = .1; g.add(mir);
     const a = .108, b = .034, sh = rund(a, b, .02);
-    add([{ g: new THREE.ExtrudeGeometry(sh, { depth: .012, bevelSize: .004, bevelThickness: .005, bevelSegments: 3 }), m: M(0, 0, .006) }, bar(V(0, .02, .02), V(0, .1, .02), .007)], soft, mir);
+    add([{ g: new THREE.ExtrudeGeometry(sh, { depth: .012, bevelSize: .004, bevelThickness: .005, bevelSegments: 3 }), m: M(0, 0, .006) }, bar(V(0, .02, .02), V(0, .052, .030), .006), { g: new THREE.SphereGeometry(1, 20, 10), m: M(0, .056, .034, .9, 0, 0, .022, .007, .016) }], std(0x1b1b1e, .7, 0, 'n0'), mir);
     const face = new THREE.PlaneGeometry(2 * a - .008, 2 * b - .008).rotateY(Math.PI), uv = face.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); this.glass = new THREE.Mesh(face, own(new THREE.MeshBasicMaterial({ map: this.rt.texture, color: new THREE.Color(.8, .83, .86), fog: false }), 'm')); this.glass.position.z = -.0005; mir.add(this.glass);
     // Außenspiegel: jeder mit eigenem Bild von seiner Seite nach hinten, die Flanke des Autos ist mit im Bild
     this.sc = new THREE.PerspectiveCamera(20, 1.9, .05, 700);
