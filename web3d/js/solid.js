@@ -8,6 +8,7 @@ export function solid(S) {
   for (const [z, w] of S.W) { add(w, val(S.sh, z), z); add(w * .94, val(S.s, z), z); add(w * .5, val(S.c, z), z); }
   for (const [z, y] of S.roof) add(val(S.gr, z), y, z); for (const z of [S.axF, S.axR]) add(S.track + S.tw * .5, 0, z);
   if (S.id === 0) { add(.91, 1.16, -2.26); add(.91, 1.12, -1.95); } // Heckflügel
+  if (S.koffer) { const [w, , o, h, v] = S.koffer; add(w, o, h); add(w, o, v); }
   const b = { l: (S.z1 - S.z0) / 2, w: Math.max(...S.W.map(q => q[1])), hull: H }; cache.set(S, b); return b;
 }
 // halbe Breite quer zur Straße bei Schrägstellung

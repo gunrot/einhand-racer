@@ -32,6 +32,7 @@ const HATCH = {
   s: [[-1.95, .33], [-1.6, .24], [1.6, .20], [2.0, .24]],
   roof: [[-1.88, 1.02], [-1.72, 1.24], [-1.45, 1.41], [-1.0, 1.475], [-.2, 1.50], [.3, 1.44], [.8, 1.2], [1.2, .95]],
   gw: [[-1.88, .66], [-1.4, .76], [0, .79], [.7, .76], [1.2, .64]], gr: [[-1.88, .54], [-.9, .6], [0, .6], [.7, .6], [1.2, .58]], g0: -1.88, g1: 1.2, roofZ: [-1.42, .2], pB: [-.3, -.2], sideR: [-1.5, .84],
+  f: { ly: .68, ty: .84 },
 };
 const SUV = {
   ...SEDAN, id: 3, z0: -2.25, z1: 2.25, axF: 1.38, axR: -1.38, rF: .385, rR: .385, track: .82, tw: .25,
@@ -41,6 +42,7 @@ const SUV = {
   s: [[-2.25, .42], [-1.8, .32], [1.8, .28], [2.25, .34]],
   roof: [[-2.16, 1.18], [-1.98, 1.44], [-1.7, 1.66], [-1.2, 1.73], [-.2, 1.76], [.35, 1.69], [.85, 1.42], [1.25, 1.12]],
   gw: [[-2.16, .74], [-1.7, .83], [0, .86], [.8, .84], [1.25, .72]], gr: [[-2.16, .62], [-1, .67], [0, .67], [.8, .67], [1.25, .66]], g0: -2.16, g1: 1.25, roofZ: [-1.68, .26], pB: [-.3, -.2], sideR: [-1.8, .9],
+  m: 1.3, f: { ly: .84, ty: .98, lo: .46, ky: .76, kv: .60, gy: .50, hy: 1.02, gs: .57, matt: 1 },
 };
 const VAN = {
   ...SEDAN, id: 4, z0: -2.55, z1: 2.5, axF: 1.62, axR: -1.58, rF: .36, rR: .36, track: .83, tw: .24,
@@ -48,10 +50,68 @@ const VAN = {
   sh: [[-2.55, 1.18], [1.0, 1.18], [1.62, 1.12], [2.1, 1.0], [2.5, .82]],
   c: [[-2.55, 1.25], [1.2, 1.25], [1.75, 1.17], [2.1, 1.05], [2.5, .84]],
   s: [[-2.55, .36], [-2.1, .30], [2.1, .28], [2.5, .32]],
-  roof: [[-2.5, 1.95], [-2.42, 2.12], [-2.1, 2.2], [0, 2.24], [.75, 2.18], [1.15, 1.92], [1.8, 1.18]],
-  gw: [[-2.5, .945], [0, .985], [.8, .975], [1.3, .94], [1.8, .80]], gr: [[-2.5, .84], [0, .84], [.8, .82], [1.8, .76]], g0: -2.5, g1: 1.8, roofZ: [-2.4, .8], pB: [-2.3, .22], sideR: [-2.45, 1.4],
+  roof: [[-2.64, 1.98], [-2.55, 2.12], [-2.2, 2.2], [0, 2.24], [.75, 2.18], [1.15, 1.92], [1.8, 1.18]],
+  gw: [[-2.64, .885], [-2.2, .965], [0, .985], [.8, .975], [1.3, .94], [1.8, .80]], gr: [[-2.5, .84], [0, .84], [.8, .82], [1.8, .76]], g0: -2.64, g1: 1.8, roofZ: [-2.4, .8], pB: [-2.3, .22], sideR: [-2.45, 1.4],
+  m: 1.7, f: { ly: .80, ty: .88, ky: .66, hy: .98, gs: .57, t: [.28, -1.05, .68, 9] },
 };
-export const SPECS = { SPORT, SEDAN, HATCH, SUV, VAN };
+const BUS = { ...VAN, m: 1.8, f: { ...VAN.f, bus: 1 } };
+const KOMBI = {
+  ...SEDAN, z0: -2.4,
+  W: [[-2.4, .81], [-2.05, .89], [-1.38, .925], [0, .92], [1.38, .925], [1.9, .885], [2.3, .74]],
+  sh: [[-2.4, .93], [-1.38, .975], [0, .945], [1.0, .91], [1.38, .90], [1.9, .81], [2.3, .68]],
+  c: [[-2.4, 1.0], [-1.2, 1.02], [.6, .98], [1.1, .95], [1.6, .89], [2.05, .79], [2.3, .68]],
+  roof: [[-2.33, 1.03], [-2.12, 1.26], [-1.8, 1.40], [-1.1, 1.465], [-.2, 1.475], [.35, 1.41], [.8, 1.18], [1.22, .95]],
+  gw: [[-2.33, .67], [-1.7, .77], [0, .80], [.7, .78], [1.22, .66]], gr: [[-2.33, .54], [-1.5, .60], [.7, .60], [1.22, .60]], g0: -2.33, roofZ: [-1.8, .28], sideR: [-1.95, .86],
+  f: { ty: .84 },
+};
+const KLEIN = {
+  ...HATCH, z0: -1.72, z1: 1.72, axF: 1.14, axR: -1.14, rF: .30, rR: .30, track: .69, tw: .20,
+  W: [[-1.72, .74], [-1.5, .80], [-1.14, .82], [0, .815], [1.14, .82], [1.5, .78], [1.72, .66]],
+  sh: [[-1.72, .92], [-1.14, .97], [0, .95], [1.14, .93], [1.5, .85], [1.72, .72]],
+  c: [[-1.72, 1.0], [-1.1, 1.02], [.6, 1.01], [1.1, .97], [1.45, .89], [1.72, .74]],
+  s: [[-1.72, .32], [-1.4, .24], [1.4, .20], [1.72, .25]],
+  roof: [[-1.66, 1.02], [-1.52, 1.26], [-1.28, 1.43], [-.8, 1.51], [-.1, 1.53], [.35, 1.45], [.8, 1.2], [1.15, .96]],
+  gw: [[-1.66, .62], [-1.2, .70], [0, .73], [.7, .70], [1.15, .58]], gr: [[-1.66, .50], [-.8, .55], [.7, .55], [1.15, .52]], g0: -1.66, g1: 1.15, roofZ: [-1.28, .28], pB: [-.44, -.34], sideR: [-1.3, .84],
+  m: .8, f: { ly: .70, ty: .85, lx: .55, t: [-.39, 9, -.12, 9] },
+};
+const COUPE = {
+  ...SEDAN, z0: -2.2, z1: 2.25, rF: .34, rR: .34,
+  W: [[-2.2, .82], [-1.9, .90], [-1.38, .945], [0, .91], [1.38, .93], [1.9, .88], [2.25, .75]],
+  sh: [[-2.2, .87], [-1.38, .93], [0, .87], [1.0, .85], [1.38, .84], [1.9, .74], [2.25, .62]],
+  c: [[-2.2, .93], [-1.6, .97], [.6, .92], [1.1, .89], [1.6, .81], [2.0, .72], [2.25, .62]],
+  roof: [[-2.0, .95], [-1.5, 1.09], [-1.0, 1.22], [-.5, 1.295], [-.05, 1.31], [.3, 1.26], [.75, 1.08], [1.15, .88]],
+  gw: [[-2.0, .60], [-1.4, .72], [0, .77], [.7, .75], [1.15, .62]], gr: [[-2.0, .48], [-.9, .54], [0, .56], [1.15, .56]], g0: -2.0, g1: 1.15, roofZ: [-.75, .16], pB: [-.50, -.42], sideR: [-1.2, .76],
+  f: { ly: .60, ty: .77, kv: .42, gy: .34, hy: .80, t: [-.46, 9, -.18, 9] },
+};
+const PICKUP = {
+  ...SUV, z0: -2.6, z1: 2.35, axF: 1.5, axR: -1.5, rF: .40, rR: .40,
+  W: [[-2.6, .92], [-2.3, .97], [-1.5, .985], [0, .97], [1.5, .985], [2.0, .93], [2.35, .80]],
+  sh: [[-2.6, 1.08], [0, 1.10], [1.5, 1.06], [2.0, .98], [2.35, .86]],
+  c: [[-2.6, 1.12], [-.7, 1.13], [.8, 1.16], [1.5, 1.12], [2.0, 1.03], [2.35, .88]],
+  s: [[-2.6, .48], [-2.0, .40], [2.0, .34], [2.35, .38]],
+  roof: [[-.72, 1.40], [-.62, 1.62], [-.4, 1.73], [0, 1.77], [.45, 1.70], [.95, 1.42], [1.35, 1.12]],
+  gw: [[-.72, .80], [0, .85], [.9, .83], [1.35, .72]], gr: [[-.72, .66], [0, .67], [1.35, .66]], g0: -.72, g1: 1.35, roofZ: [-.55, .36], pB: [-9, -9], sideR: [-.62, 1.0],
+  m: 1.5, f: { ...SUV.f, ty: .94, t: [-.62, 9, -.30, 9], lade: [-2.42, -.88] },
+};
+const KLASSIK = {
+  ...SEDAN, z0: -2.2, z1: 2.2, axF: 1.3, axR: -1.25, rF: .31, rR: .31, track: .71, tw: .19,
+  W: [[-2.2, .78], [-2.0, .82], [-1.3, .84], [1.3, .84], [2.0, .82], [2.2, .76]],
+  sh: [[-2.2, .90], [0, .93], [1.6, .90], [2.2, .84]], c: [[-2.2, .94], [-1.2, .97], [.8, .97], [1.6, .94], [2.2, .86]],
+  s: [[-2.2, .36], [-1.9, .28], [1.9, .28], [2.2, .36]],
+  roof: [[-1.45, .97], [-1.18, 1.24], [-.95, 1.38], [-.6, 1.43], [0, 1.44], [.35, 1.41], [.72, 1.2], [1.02, .95]],
+  gw: [[-1.45, .66], [-1.0, .72], [0, .74], [.7, .72], [1.02, .66]], gr: [[-1.45, .60], [0, .63], [1.02, .62]], g0: -1.45, g1: 1.02, roofZ: [-.9, .30], pB: [-.2, -.12], sideR: [-1.0, .76],
+  f: { ly: .72, ty: .74, lx: .57, kv: .54, ky: .57, rund: 1 },
+};
+const LKW = {
+  ...SEDAN, z0: -3.3, z1: 2.75, axF: 1.95, axR: -1.95, rF: .44, rR: .44, track: .81, tw: .30,
+  W: [[-3.3, .97], [0, 1.0], [2.0, 1.0], [2.45, .97], [2.75, .86]],
+  sh: [[-3.3, .80], [.9, .80], [1.35, 1.18], [2.3, 1.18], [2.75, 1.0]], c: [[-3.3, .85], [.9, .85], [1.35, 1.24], [2.3, 1.24], [2.75, 1.02]],
+  s: [[-3.3, .48], [-2.9, .42], [2.3, .34], [2.75, .38]],
+  roof: [[1.2, 2.1], [1.32, 2.3], [1.6, 2.38], [1.95, 2.34], [2.2, 2.1], [2.6, 1.2]],
+  gw: [[1.2, .93], [2.0, .93], [2.6, .82]], gr: [[1.2, .80], [2.0, .80], [2.6, .76]], g0: 1.2, g1: 2.6, roofZ: [0, 1.95], pB: [-9, -9], sideR: [1.2, 2.5],
+  m: 2.4, koffer: [1.03, .92, 3.02, -3.32, 1.03], f: { ly: .80, ty: .72, lo: .44, ky: .575, kv: .56, gy: .46, hy: 1.06, gs: -1, lx: .72, t: [1.45, 9, 1.6, 9] }, // Koffer: halbe Breite, unten, oben, hinten, vorn
+};
+export const SPECS = { SPORT, SEDAN, HATCH, SUV, VAN, BUS, KOMBI, KLEIN, COUPE, PICKUP, KLASSIK, LKW };
 
 const cr = (a, b, c, d, t) => .5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
 // Halber Querschnitt (Stützpunkte) -> n+1 Punkte, gespiegelt zum geschlossenen Ring
@@ -78,22 +138,23 @@ function shell(S, q) {
   const sec = z => { const w = W(z), a = s(z), b = sh(z), t = c(z), y = f => lerp(a, b, f); return ring([[0, a], [.45 * w, a], [.80 * w, a + .005], [.945 * w, a + .045], [.985 * w, y(.30)], [.972 * w, y(.58)], [w, y(.83)], [.968 * w, y(.955)], [.86 * w, lerp(b, t, .08) + .008], [.62 * w, lerp(b, t, .62) + .006], [.32 * w, t + .004], [0, t]], NU); };
   const add = (z, k, zo, bow) => { const h = sec(z), cy = lerp(s(z), c(z), .5), w = W(z); rings.push(h.map(p => { const x = p[0] * k, y = cy + (p[1] - cy) * k; return [x, y, p[2], zo - bow * Math.pow(Math.abs(x) / w, 2.4)]; })); };
   const f = .16, bowR = -.16, bowF = .26; // Endkappen: gerundet, in der Draufsicht gewölbt
-  for (let i = 0; i < CAP; i++) { const a = i / CAP * Math.PI / 2; add(S.z0, .001 + .999 * Math.pow(Math.sin(a), .42), S.z0 - f * .45 * Math.cos(a), bowR); }
+  const kap = i => { const k = .001 + .999 * (1 - (1 - i / CAP) ** 2); return [k, f * .45 * Math.cos(Math.asin(Math.pow(k, 1 / .42)))]; }; // Ringe zum Rand hin dichter, sonst zeichnet sich ein X ab
+  for (let i = 0; i < CAP; i++) { const [k, z] = kap(i); add(S.z0, k, S.z0 - z, bowR); }
   for (let i = 0; i <= NZ; i++) { const z = lerp(S.z0, S.z1, i / NZ), e0 = Math.max(0, 1 - (z - S.z0) / .9), e1 = Math.max(0, 1 - (S.z1 - z) / 1.0); add(z, 1, z, bowR * e0 * e0 + bowF * e1 * e1); }
-  for (let i = CAP - 1; i >= 0; i--) { const a = i / CAP * Math.PI / 2; add(S.z1, .001 + .999 * Math.pow(Math.sin(a), .42), S.z1 + f * .45 * Math.cos(a), bowF); }
+  for (let i = CAP - 1; i >= 0; i--) { const [k, z] = kap(i); add(S.z1, k, S.z1 + z, bowF); }
   return loft(rings, true, 0);
 }
 function canopy(S, q) {
-  const R = curve(S.roof), gw = curve(S.gw), gr = curve(S.gr), sh = curve(S.sh), c = curve(S.c), N = Math.round(64 * q), U = Math.round(30 * q), rings = [];
+  const R = curve(S.roof), gw = curve(S.gw), gr = curve(S.gr), sh = curve(S.sh), c = curve(S.c), N = Math.round(64 * q), U = Math.round(30 * q), rings = [], W = curve(S.W), bow = (x, z) => .16 * clamp(1 - (z - S.z0) / .9, 0, 1) ** 2 * Math.pow(x / W(Math.max(z, S.z0)), 2.4);
   for (let i = 0; i <= N; i++) {
-    const z = lerp(S.g0, S.g1, i / N), b = Math.min(sh(z), c(z)) - .10, t = R(z), h = t - b, w = gw(z), r = Math.min(gr(z), w), e0 = Math.max(0, 1 - (z - S.z0) / .9);
+    const z = lerp(S.g0, S.g1, i / N), b = Math.min(sh(z), c(z)) - .10, t = R(z), h = t - b, w = gw(z), r = Math.min(gr(z), w);
     const P = [[w + .015, b], [w - .01, b + h * .28], [lerp(w, r, .42), b + h * .58], [lerp(w, r, .85), b + h * .84], [r * .84, b + h * .955], [r * .45, b + h * .995], [0, b + h]];
     const k = P.length - 1, H = [];
     for (let j = 0; j <= U; j++) { const f = j / U * k, a = Math.min(Math.floor(f), k - 1), v = f - a, g = q => q < 0 ? [2 * P[0][0] - P[1][0], 2 * P[0][1] - P[1][1]] : q > k ? [-P[2 * k - q][0], P[2 * k - q][1]] : P[q]; const A = g(a - 1), B = g(a), C = g(a + 1), D = g(a + 2); H.push([Math.max(0, cr(A[0], B[0], C[0], D[0], v)), cr(A[1], B[1], C[1], D[1], v), j / U, z]); }
-    for (const p of H) p[3] += .16 * e0 * e0 * Math.pow(p[0] / curve(S.W)(z), 2.4); // Heck gewölbt wie die Karosserie
+    for (const p of H) p[3] += bow(p[0], z); // Heck gewölbt wie die Karosserie
     H[U][0] = 0; rings.push(H);
   }
-  const e = rings[0], cy = e[0][1]; for (const k of [.995, .97, .5, .01]) rings.unshift(e.map(p => [p[0] * k, cy + (p[1] - cy) * k, p[2], p[3] - (1 - k) * .03]));
+  const e = rings[0], cy = e[0][1]; for (const k of [.985, .95, .75, .5, .25, .01]) rings.unshift(e.map(p => [p[0] * k, cy + (p[1] - cy) * k, p[2], S.g0 + bow(p[0] * k, S.g0) - Math.min(1 - k, .05) * .5]));
   return loft(rings, false, 1);
 }
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
@@ -112,8 +173,12 @@ function extras(S, kind) { // Anbauteile: Teil 2 = schwarz matt, 3 = Lack ohne M
     // Heckflügel: Profil über die Breite leicht gewölbt
     const wing = box(1.78, .028, .30, 1, 1, 1); a(wing, M(0, 1.095, -2.08, .13), 2); for (const x of [-1, 1]) { a(box(.022, .17, .36), M(x * .895, 1.07, -2.08, .05), 3); a(box(.03, .27, .16), M(x * .48, .96, -2.02, .25), 2); }
   }
-  if (kind === 'POLICE') { a(box(1.12, .035, .26), M(0, 1.475, -.3), 2); a(box(.46, .095, .2), M(.29, 1.53, -.3), 5); a(box(.46, .095, .2), M(-.29, 1.53, -.3), 6); a(box(.9, .3, .06), M(0, .52, 2.43), 2); }
-  if (kind === 'TAXI') a(box(.52, .15, .2), M(0, 1.53, -.2), 7);
+  if (kind === 'POLICE') { a(box(1.12, .035, .26), M(0, 1.475, -.3), 2); a(box(.46, .095, .2), M(.29, 1.53, -.3), 5); a(box(.46, .095, .2), M(-.29, 1.53, -.3), 6); for (const x of [-.27, .27]) a(box(.05, .36, .12), M(x, .47, 2.40), 2); for (const y of [.36, .50, .63]) a(box(.78, .035, .035), M(0, y, 2.45), 2); }
+  if (kind === 'KOMBI') for (const x of [-.50, .50]) { a(box(.035, .03, 1.5), M(x, 1.468, -.55), 4); for (const z of [-1.24, -.55, .14]) a(box(.03, .07, .08), M(x, 1.44, z), 2); } // Dachreling
+  if (kind === 'KLASSIK') for (const [z, b] of [[2.31, -.26], [-2.31, .16]]) { const g = new THREE.BoxGeometry(1.62, .10, .07, 14), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + b * Math.pow(Math.abs(p.getX(i)) / .8, 2.4)); g.computeVertexNormals(); a(g, M(0, .44, z), 4); } // Stoßstangen aus Chrom
+  if (S.f?.lade) { const [h, v] = S.f.lade, l = v - h, m = (h + v) / 2; a(box(1.52, .03, l), M(0, .74, m), 2); for (const x of [-.75, .75]) a(box(.03, .37, l), M(x, .92, m), 2); for (const z of [h, v]) a(box(1.52, .37, .03), M(0, .92, z), 2); a(box(1.5, .05, .05), M(0, 1.62, -.80), 2); for (const x of [-.72, .72]) a(box(.05, .54, .05), M(x, 1.36, -.80), 2); } // Ladefläche und Bügel
+  if (S.koffer) { const [w, u, o, h, v] = S.koffer; a(box(2 * w, o - u, v - h), M(0, (u + o) / 2, (h + v) / 2), 8); }
+  if (kind === 'TAXI') { a(box(.44, .03, .18), M(0, 1.46, -.2), 2); a(box(.42, .13, .14), M(0, 1.535, -.2), 7); }
   return L.map(e => { const n = e.g.attributes.position.count; return { ...e, g: e.g }; });
 }
 
@@ -138,11 +203,13 @@ export function paintMaterial(kind, color, opt = {}) {
   const S = SPECS[kind === 'POLICE' || kind === 'TAXI' ? 'SEDAN' : kind];
   const m = new THREE.MeshPhysicalMaterial({ color, metalness: opt.metal ?? .55, roughness: opt.rough ?? .31, clearcoat: 1, clearcoatRoughness: .035, envMapIntensity: 1.0, side: THREE.DoubleSide });
   const u = m.userData.u = { uBrake: { value: 0 }, uHead: { value: 1 }, uAx: { value: new THREE.Vector4(S.axF, S.rF + .062, S.axR, S.rR + .062) }, uSide: { value: new THREE.Vector4(S.sideR[0], S.sideR[1], S.pB[0], S.pB[1]) }, uRoof: { value: new THREE.Vector4(S.roofZ[0], S.roofZ[1], S.z0, S.z1) }, uCol2: { value: new THREE.Color(opt.color2 ?? color) }, uDamage: { value: 0 }, uSiren: { value: 0 }, uMask: { value: opt.own ? 0 : 1 }, uCock: { value: 0 }, tKenn: { value: kennzeichen() }, uKenn: { value: opt.own ? 0 : 1 + Math.floor(Math.random() * 7) } };
-  m.defines = { KIND: { SPORT: 0, SEDAN: 1, HATCH: 2, SUV: 3, VAN: 4, POLICE: 5, TAXI: 6 }[kind] };
+  const f = { ly: .665, ty: .80, lo: .30, ky: .56, kv: .50, lx: .66, gy: .40, hy: .86, gs: .47, matt: 0, rund: 0, bus: 0, t: [(S.pB[0] + S.pB[1]) / 2, S.axR + S.rR + .182, S.sideR[1] - .72, S.pB[0] - .62], lade: [9, 9], ...S.f }; // Höhen von Lichtern, Schürze, Schildern, Griffen und Fuge, dazu Türfugen und Griffe längs
+  Object.assign(u, { uF1: { value: new THREE.Vector4(f.ly, f.ty, f.lo, f.gs) }, uF2: { value: new THREE.Vector4(f.ky, f.kv, f.lx, f.gy) }, uF3: { value: new THREE.Vector4(f.hy, f.matt, f.rund, f.bus) }, uTuer: { value: new THREE.Vector4(...f.t) }, uLade: { value: new THREE.Vector2(...f.lade) } });
+  m.defines = { KIND: { SPORT: 0, VAN: 4, BUS: 4, POLICE: 5, TAXI: 6 }[kind] ?? 1 }; // die übrigen Modelle teilen sich einen Shader
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float part; varying vec3 vL; varying vec2 vU; varying float vPart; varying vec3 vNL; uniform float uDamage;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float k = uDamage * uDamage * (.012 + .055 * smoothstep(.9, 2.2, abs(position.z))); vec3 q = position * vec3(4.1, 5.3, 3.7); transformed += k * vec3(sin(q.z + q.y * 1.3), sin(q.x * 1.2 + q.z * 1.7) - .5, sin(q.x + q.y * 1.9) - .6 * sign(position.z)); }\nvL = position; vU = uv; vPart = part; vNL = normal;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL; varying vec2 vU; varying float vPart; varying vec3 vNL; uniform sampler2D tNoise; uniform float uBrake,uHead,uDamage,uSiren,uMask,uCock; uniform vec4 uAx,uSide,uRoof; uniform vec3 uCol2; uniform sampler2D tKenn; uniform float uKenn;\nfloat gTief; vec3 gEmit; float gRough, gMetal, gClear;\n' + BODY_GLSL + KENN)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL; varying vec2 vU; varying float vPart; varying vec3 vNL; uniform sampler2D tNoise; uniform float uBrake,uHead,uDamage,uSiren,uMask,uCock; uniform vec4 uAx,uSide,uRoof,uF1,uF2,uF3,uTuer; uniform vec2 uLade; uniform vec3 uCol2; uniform sampler2D tKenn; uniform float uKenn;\nfloat gTief; vec3 gEmit; float gRough, gMetal, gClear;\n' + BODY_GLSL + KENN)
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
       if (uCock > .5 && vL.z < 1.0 && (abs(vL.x) < .80 || (vPart > .5 && vPart < 1.5))) discard; // Cockpit: nur Haube, Flanken und Spiegel bleiben
       gEmit = vec3(0.); gTief = 0.; gRough = roughness; gMetal = metalness; gClear = 1.;
@@ -188,21 +255,22 @@ export function paintMaterial(kind, color, opt = {}) {
           // Zierstreifen
           float st = min(abs(ax - .16) - .075, 1.); if (vNL.y > .25 || rr + fr > .5) col = mix(col, uCol2, cov(st) * step(.38, p.y) * step(-1.2, p.z));
         #else
-          float sy = KIND == 4 ? .1 : 0.; float lo = (KIND == 3) ? .46 : .30;
+          if (p.z > uLade.x && p.z < uLade.y && ax < .75 && vNL.y > .3 && p.y > .8) discard; // offene Ladefläche
+          float lo = uF1.z;
           black = max(black, cov(p.y - lo - .11 * smoothstep(.55, .25, min(p.z - zr, zf - p.z)))); // Schürze vorn und hinten höher
-          if (KIND == 3) black = max(black, cov(arch - .055) * side);
-          float d1 = abs(p.z - (uSide.y + .03)), d2 = abs(p.z - (uSide.z + uSide.w) * .5), d3 = abs(p.z - (uAx.z + uAx.w + .12)); if (KIND == 4) { d2 = abs(p.z - .28); d3 = abs(p.z + 1.05); }
-          float dd = min(d1, min(d2, d3)); { float hz = smoothstep(zr + .45, zr + .2, p.z), kl = KIND == 4 ? ax : max(abs(ax - .47), .47 - p.y), sf = abs(p.y - .47 - sy - (KIND == 3 ? .1 : 0.)); float hq = min(kl, sf); gTief = max(gTief, hz * smoothstep(.013, .0, hq)); col *= 1. - .75 * hz * cov(hq - .0035); } gTief += smoothstep(.013, .0, dd) * side * step(lo + .03, p.y); if (p.y > lo + .03) col *= 1. - .8 * cov(dd - .004) * side;
-          float hd = min(sdBox2(p.zy, vec2(d1 < 9. ? uSide.y - .72 : 0., .86 + (KIND == 3 ? .16 : 0.) + (KIND == 4 ? .12 : 0.)), vec2(.09, .012), .01), sdBox2(p.zy, vec2(uSide.z - .62, .87 + (KIND == 3 ? .16 : 0.)), vec2(.09, .012), .01)); black = max(black, cov(hd) * side);
-          float fr = smoothstep(zf - .55, zf - .3, p.z), rr = smoothstep(zr + .4, zr + .2, p.z); float ly = (KIND == 3) ? .84 : (KIND == 4 ? .80 : (KIND == 2 ? .68 : .665));
-          float hl = sdBox2(vec2(ax, p.y - (ax - .6) * .16), vec2(.66, ly), vec2(.17, .055), .035); black = max(black, fr * cov(hl)); gloss = max(gloss, fr * cov(hl));
-          gEmit += vec3(1., .95, .85) * fr * (cov(sdBox2(vec2(ax, p.y - (ax - .6) * .16), vec2(.66, ly - .036), vec2(.15, .008), .006)) * 5. + cov(length(vec2(ax - .60, p.y - ly - .004)) - .030) * 6.) * uHead;
-          float gr = sdBox2(vec2(ax, p.y), vec2(0., ly - .02), vec2(.42, .06), .03), g2 = sdBox2(vec2(ax, p.y), vec2(0., .40 + (KIND == 3 ? .1 : 0.)), vec2(.62, .075), .04); black = max(black, fr * cov(min(gr, g2))); gitter = max(gitter, fr * cov(min(gr, g2) + .01) * step(.35, fract(p.y * 32.)) * clamp(1.5 - fwidth(p.y) * 60., 0., 1.));
-          float ty = (KIND == 3) ? .98 : (KIND == 4 ? 1.02 : (KIND == 2 ? .84 : .80));
-          float tb = KIND == 4 ? sdBox2(vec2(ax, p.y), vec2(.86, ty), vec2(.05, .17), .02) : sdBox2(vec2(ax, p.y), vec2(.68, ty), vec2(.20, .055), .03); float tl = rr * cov(tb); gloss = max(gloss, tl); black = max(black, rr * cov(tb - .012)); col = mix(col, vec3(.25, .01, .01), tl); black *= 1. - tl;
-          { float rg = cov(abs(tb + .020) - .0065), qf = KIND == 4 ? p.y : ax, mu = .75 + .25 * smoothstep(.1, .3, abs(fract(qf / .03) - .5)) * clamp(1.5 - fwidth(qf) / .009, 0., 1.), rf = step(KIND == 4 ? abs(p.y - ty + .06) : abs(ax - .56), .035) * cov(tb + .032); // LED-Ring, Prismen, Rückfahrlicht
+          black = max(black, uF3.y * cov(arch - .055) * side);
+          float d1 = abs(p.z - (uSide.y + .03)), d2 = abs(p.z - uTuer.x), d3 = abs(p.z - uTuer.y);
+          float dd = min(d1, min(d2, d3)); { float hz = smoothstep(zr + .45, zr + .2, p.z), kl = KIND == 4 ? ax : max(abs(ax - .47), uF1.w - p.y), sf = abs(p.y - uF1.w); float hq = min(kl, sf); gTief = max(gTief, hz * smoothstep(.013, .0, hq)); col *= 1. - .75 * hz * cov(hq - .0035); } gTief += smoothstep(.013, .0, dd) * side * step(lo + .03, p.y); if (p.y > lo + .03) col *= 1. - .8 * cov(dd - .004) * side;
+          float hd = min(sdBox2(p.zy, vec2(uTuer.z, uF3.x), vec2(.09, .012), .01), sdBox2(p.zy, vec2(uTuer.w, uF3.x + .01), vec2(.09, .012), .01)); black = max(black, cov(hd) * side);
+          float fr = smoothstep(zf - .55, zf - .3, p.z), rr = smoothstep(zr + .4, zr + .2, p.z); float ly = uF1.x, lx = uF2.z;
+          float hl = sdBox2(vec2(ax, p.y - (ax - lx + .06) * .16), vec2(lx, ly), vec2(.17, .055), .035), hr = length(vec2(ax - lx, p.y - ly)); if (uF3.z > .5) { hl = hr - .092; col = mix(col, vec3(.6), fr * cov(hr - .108)); } black = max(black, fr * cov(hl)); gloss = max(gloss, fr * cov(hl));
+          gEmit += vec3(1., .95, .85) * fr * (uF3.z > .5 ? cov(hr - .078) * 3. : cov(sdBox2(vec2(ax, p.y - (ax - lx + .06) * .16), vec2(lx, ly - .036), vec2(.15, .008), .006)) * 5. + cov(length(vec2(ax - lx + .06, p.y - ly - .004)) - .030) * 6.) * uHead;
+          float gr = sdBox2(vec2(ax, p.y), vec2(0., ly - .02), vec2(lx - .24, .06), .03), g2 = sdBox2(vec2(ax, p.y), vec2(0., uF2.w), vec2(lx - .04, .075), .04); black = max(black, fr * cov(min(gr, g2))); gitter = max(gitter, fr * cov(min(gr, g2) + .01) * step(.35, fract(p.y * 32.)) * clamp(1.5 - fwidth(p.y) * 60., 0., 1.));
+          float ty = uF1.y;
+          float tb = KIND == 4 ? sdBox2(vec2(ax, p.y), vec2(.86, ty), vec2(.05, .17), .02) : sdBox2(vec2(ax, p.y), vec2(lx + .02, ty), vec2(.20, .055), .03); float tl = rr * cov(tb); gloss = max(gloss, tl); black = max(black, rr * cov(tb - .012)); col = mix(col, vec3(.25, .01, .01), tl); black *= 1. - tl;
+          { float rg = cov(abs(tb + .020) - .0065), qf = KIND == 4 ? p.y : ax, mu = .75 + .25 * smoothstep(.1, .3, abs(fract(qf / .03) - .5)) * clamp(1.5 - fwidth(qf) / .009, 0., 1.), rf = step(KIND == 4 ? abs(p.y - ty + .06) : abs(ax - lx + .10), .035) * cov(tb + .032); // LED-Ring, Prismen, Rückfahrlicht
           col = mix(col, vec3(.55), tl * rf); gEmit += vec3(1., .03, .015) * tl * (1. - rf) * (.16 * mu + 1.5 * rg + 4.6 * uBrake * mu); }
-          float pl = max(sdBox2(vec2(ax, p.y), vec2(0., .56 + (KIND == 3 ? .2 : 0.) + sy), vec2(.26, .058), .01), 0.); float plm = rr * cov(pl); vec4 kz = kenn(vec2(p.x, p.y - .56 - (KIND == 3 ? .2 : 0.) - sy), vec2(.26, .058)); col = mix(col, kz.rgb * .85, plm); if (plm > .5) { black = 0.; }
+          float ky = p.z > 0. ? uF2.y : uF2.x, pl = sdBox2(vec2(ax, p.y), vec2(0., ky), vec2(.26, .058), .01), re = rr + fr, plm = re * cov(pl); vec4 kz = kenn(vec2(p.x, p.y - ky), vec2(.26, .058)); black = max(black, re * cov(pl - .010)) * (1. - plm); gitter *= 1. - re * cov(pl - .010); gTief *= 1. - plm; col = mix(col, kz.rgb * .85, plm); gEmit += kz.rgb * plm * .05 * uHead; // vorn und hinten, mit dunklem Rahmen
           #if KIND == 5
             float wd = step(uSide.x + .25, p.z) * step(p.z, uSide.y + .03) * step(.42, p.y) * step(p.y, .93) * side; col = mix(col, vec3(.8), wd);
           #endif
@@ -224,10 +292,14 @@ export function paintMaterial(kind, color, opt = {}) {
           if (z > uRoof.x && z < uRoof.y && u > railHi) { col = mix(col, uCol2, cov(abs(ax - .16) - .075)); }
         #endif
         #if KIND == 4
-          rw = max(top, .2 - z) + 9.; glassSide = max(max(u - railLo, .36 - z), z - uSide.y + u * .62);
+          rw = max(top, .2 - z) + 9.; glassSide = max(max(u - railLo, .36 - z), z - uSide.y + u * .62); if (uF3.w > .5) glassSide = min(glassSide, max(max(u - railLo, .12 - u), max(max(-2.32 - z, z - .20), .045 - abs(mod(z + 2.32, .84) - .42 + .42 * sign(.42 - mod(z + 2.32, .84)))))); // Kleinbus mit Fensterreihe
           if (vNL.z < -.6 && z < -1.8) { glassSide = sdBox2(vec2(ax, p.y), vec2(.41, 1.70), vec2(.31, .24), .05); col *= 1. - .75 * cov(ax - .0035); } // Hecktüren mit Fenstern
         #endif
+        if (uLade.x < 8. && z < uRoof.x && vNL.z < -.5) { rw = sdBox2(vec2(ax, p.y), vec2(0., 1.43), vec2(.56, .16), .05); glassSide = 9.; } // Heckscheibe des Pickups
         float gl = max(cov(glassSide), max(cov(ws), cov(rw))); black = max(black, gl); gloss = max(gloss, gl);
+        #if KIND == 1
+          if (uF1.w > 0.) col = mix(col, uCol2, step(railLo, u)); // Dach in Zweitfarbe, beim Lastwagen gehört sie dem Koffer
+        #endif
         #if KIND == 5
           col = mix(col, vec3(.8), step(uRoof.x, z) * step(z, uRoof.y) * step(railLo, u));
         #endif
@@ -235,7 +307,12 @@ export function paintMaterial(kind, color, opt = {}) {
       else if (part == 4) { col = vec3(.62); gRough = .22; gMetal = 1.; gClear = 0.; }
       else if (part == 5) { col = vec3(.02, .06, .35); gEmit += vec3(.05, .25, 1.) * 14. * step(0., uSiren) * uSiren; }
       else if (part == 6) { col = vec3(.35, .02, .02); gEmit += vec3(1., .04, .02) * 12. * max(-uSiren, 0.); }
-      else if (part == 7) { col = vec3(.9, .75, .3); gEmit += vec3(1., .7, .25) * 1.6; }
+      else if (part == 7) { vec2 q = vec2(p.x * sign(vNL.z) + .15, p.y - 1.535); float tx = min(min(sdSeg(q, vec2(-.035, .035), vec2(.035, .035)), sdSeg(q, vec2(0., .035), vec2(0., -.035))), sdSeg(q, vec2(.300, .035), vec2(.300, -.035))); q.x -= .1; tx = min(tx, min(min(sdSeg(q, vec2(-.032, -.035), vec2(0., .035)), sdSeg(q, vec2(.032, -.035), vec2(0., .035))), sdSeg(q, vec2(-.018, -.012), vec2(.018, -.012)))); q.x -= .1; tx = min(tx, min(sdSeg(q, vec2(-.03, -.035), vec2(.03, .035)), sdSeg(q, vec2(.03, -.035), vec2(-.03, .035)))); // Schriftzug TAXI
+        float sm = cov(tx - .008) * step(.7, abs(vNL.z)); col = mix(vec3(.9, .72, .25), vec3(.01), sm); gEmit += vec3(1., .66, .20) * .7 * (1. - sm); }
+      else if (part == 8) { // Koffer des Lastwagens
+        vec2 k = vec2(abs(vNL.x) > .5 ? abs(p.z + 1.145) - 2.175 : ax - 1.03, abs(p.y - 1.97) - 1.05); float rand = max(k.x, k.y), hin = step(vNL.z, -.5), st = abs(vNL.x) > .5 ? cov(abs(p.y - 1.55 - (p.z + 1.1) * .22) - .16) : 0.;
+        float fu = min(mix(9., ax, hin), abs(vNL.x) > .5 ? abs(fract((p.z + 3.32) / 1.0875 + .5) - .5) * 1.0875 : 9.), stg = hin * cov(min(abs(ax - .30), abs(ax - .72)) - .014);
+        col = mix(uCol2, diffuseColor.rgb, st); col *= 1. - .5 * cov(fu - .004); col = mix(col, vec3(.34), max(cov(-rand - .045) * step(abs(vNL.y), .5), stg)); gRough = .5; gMetal = 0.; gClear = .3; }
       col = mix(col, mix(vec3(.012), vec3(.006, .008, .010), gloss), black); gRough = mix(gRough, mix(.62, .05, gloss), black); gMetal = mix(gMetal, 0., black); gClear *= mix(1., gloss, black); col += gitter * .055; gRough = mix(gRough, .38, gitter); gTief = max(gTief, gitter * -.6);
       // Schmutz und Kratzer
       float n = texture2D(tNoise, p.xz * .13 + p.y * .11).r * .55 + texture2D(tNoise, vec2(p.x + p.y, p.z) * .9).g * .45; float dm = uDamage * smoothstep(.62 - uDamage * .2, .70, n + uDamage * .06); col = mix(col, vec3(.05, .048, .045), dm * .8); gRough = mix(gRough, .8, dm); gClear *= 1. - dm;
@@ -249,7 +326,7 @@ export function paintMaterial(kind, color, opt = {}) {
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= gClear;')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = uMask;');
   };
-  m.customProgramCacheKey = () => 'paint' + kind; return lit(m);
+  m.customProgramCacheKey = () => 'paint' + m.defines.KIND; return lit(m);
 }
 
 // ---- Räder ----------------------------------------------------------------------------------------------

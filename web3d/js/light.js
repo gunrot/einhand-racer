@@ -63,6 +63,9 @@ const ao0 = C.aomap_fragment;
 C.aomap_fragment = ao0 + /* glsl */`
 #ifdef STANDARD
 { vec2 g = (vWP.xz - uGrid.xy) * uGrid.zw; vec4 bk = texture2D(tBake, g); vec2 b = bk.rg; float hh = texture2D(tHeight, g).r; float lift = clamp((vWP.y - hh) * .05, 0., 1.);
+  #ifdef FERN
+  lift = 0.; // ferne Bäume stehen ganz im Bergschatten
+  #endif
   b.r = mix(b.r, 1., lift * .6); b.g = mix(b.g, 1., lift);
   gTun = smoothstep(4., 8., hh - vWP.y);
   #ifdef TUNNEL
@@ -70,7 +73,7 @@ C.aomap_fragment = ao0 + /* glsl */`
   #endif
   b.r *= 1. - gTun; b.g *= 1. - .93 * gTun; gBake = b;
   float s = smoothstep(.0, .75, b.r);
-  reflectedLight.directDiffuse *= s; reflectedLight.directSpecular *= s;
+  reflectedLight.directDiffuse *= s; reflectedLight.directSpecular *= uHeadI > 0. ? s * .4 : s; // Mondlicht spiegelt auf nassem Asphalt sonst zu grell
   reflectedLight.indirectDiffuse *= b.g * mix(uSchatt, 1., max(s, gTun)); /* Bergschatten am Tag etwas aufhellen */ reflectedLight.indirectSpecular *= mix(b.g, 1., .25) * (1. - .8 * gTun);
   #ifdef USE_CLEARCOAT
   clearcoatSpecularDirect *= s; clearcoatSpecularIndirect *= 1. - .8 * gTun;
@@ -117,7 +120,7 @@ vec3 sky(vec3 d){ float y = max(d.y, 0.), s = max(dot(d, uSun), 0.);
   vec2 p = d.xz / (y + .11); float ci = fb(p * vec2(1.1, 3.1) * .8 + 11.); ci = smoothstep(.46, .85, ci) * smoothstep(.03, .3, y); c = mix(c, uC1 * .92 * (.75 + .9 * pow(s, 3.)), ci * .55 * uCl);
   float cu = dens(p * .85), l = dens(p * .85 + normalize(uSun.xz) * .16); float li = clamp(.55 + (cu - l) * 1.5, 0., 1.); float edge = cu * (1. - cu) * 4.;
   vec3 cc = mix(uC0, uC1, li) + uSunCol * edge * (1.6 * pow(s, 6.) + .1); c = mix(c, cc, cu * smoothstep(.015, .16, y) * .92 * uCl);
-  if (uNight > 1.5) { vec2 q = floor(d.xz / (d.y + .35) * 210.); float st = step(.9965, h21(q)) * smoothstep(.05, .3, y) * (1. - cu) * (1. - ci); c += vec3(.7, .8, 1.) * st * (.25 + h21(q + 3.)); }
+  if (uNight > 1.5) { vec2 q = d.xz / (d.y + .35) * 210., g = floor(q); float h = h21(g + 3.), st = step(.988, h21(g)) * smoothstep(.5, .05, length(fract(q) - .5)) * smoothstep(.05, .3, y) * (1. - cu) * (1. - ci); c += mix(vec3(1., .82, .62), vec3(.68, .80, 1.), h21(g + 7.)) * st * (.07 + 1.3 * h * h * h * h * h * h); } // viele schwache, wenige helle
   return c; }`;
 export function makeSky(renderer) {
   const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...U, uGround: { value: 0 }, uDisc: { value: 1 } }, vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',

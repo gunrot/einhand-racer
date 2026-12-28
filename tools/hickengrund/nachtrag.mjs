@@ -23,7 +23,7 @@ const BM = .06133, BAD = { boden: [[40, 200], [545, 45], [580, 125], [705, 570],
   tief: [[265, 255], [478, 190], [520, 325], [298, 385]], flach: [[180, 430], [298, 392], [520, 332], [572, 315], [625, 515], [605, 525], [615, 590], [595, 640], [645, 675], [655, 720], [635, 765], [575, 780], [530, 760], [510, 800], [300, 860]],
   bahn: [[215, 437, 545, 345], [227, 478, 555, 385], [240, 518, 567, 424], [250, 555, 578, 463], [262, 593, 590, 500]], brett: [[210, 312, 298, 296, 3], [225, 356, 306, 332, 1]], rutsche: [[540, 975, 474, 815]] };
 // Lagertanks für Streusalz bei Niederdresselndorf: x, z, Radius, Höhe; Holzstapel daneben: x, z, Winkel
-const TANK = [[727.8, 1767, 1.9, 14], [722.4, 1767.4, 1.6, 12]], STAPEL = [[705.4, 1771.6, 1.45], [740.4, 1773.4, .5], [744.3, 1776, .1]], RUINE = 1497596994, LEITUNG = 207579636, FREIBAD = 436355745;
+const TANK = [[727.8, 1767, 1.9, 14], [722.4, 1767.4, 1.6, 12]], STAPEL = [[705.4, 1771.6, 1.45], [740.4, 1773.4, .5], [745.8, 1772.5, .1]], RUINE = 1497596994, LEITUNG = 207579636, FREIBAD = 436355745;
 // Kirchen mit eigener Form: spitz = Lützeln, stern = Sankt Josef in Würgendorf, flach = evangelisch in Würgendorf, acht = Wehrkirche in Würgendorf
 const KIRCHE = { 322321221: 'spitz', 314503551: 'stern', 305833759: 'flach', 246720957: 'acht' };
 const GLEIS = [90863146, 90863150, 90863157], ZAUN = 83626579, HALLEN = [99573528], DENKMAL = 3048854034; // Industriegleis in Würgendorf, Zaun und Halle am Flughafen, Ehrenmal
