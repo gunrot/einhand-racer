@@ -14,7 +14,8 @@ self.addEventListener('fetch', e => {
     const c = await caches.open(NAME), hit = await c.match(url); if (page) offline = false;
     if (CODE.test(q.pathname)) {
       // Kam schon die Seite aus dem Speicher, dann auch der Rest: nie zwei Fassungen mischen
-      if (offline && hit) return hit; try { return await (hit ? limit(load(c, url), page ? 5000 : 20000) : load(c, url)); } catch (x) { if (!hit) throw x; if (page) offline = true; return hit; }
+      // Nur die Seite selbst hat eine Frist, danach wird gewartet: eine alte Datei neben neuen gäbe eine kaputte Mischung
+      if (offline && hit) return hit; try { return await (hit && page ? limit(load(c, url), 5000) : load(c, url)); } catch (x) { if (!hit) throw x; if (page) offline = true; return hit; }
     }
     let r = hit; if (hit) e.waitUntil(load(c, url).catch(() => {})); else r = await load(c, url);
     // Safari holt Musik in Stücken und braucht dafür Teilantworten
