@@ -116,15 +116,17 @@ function teile(D, W, h, art) {
   for (const e of erk) { const b = e[1], m = G[e[0]].m; L.push(['K', m - b / 2, m + b / 2, y(e[2]) - .05, e[3] === n - 1 && art === 2 ? h + (e[7] || 0) : y(e[3]) + g * .97, e[5], { t: e[4], n: e[3] - e[2] + 1 + (e[7] ? 1 : 0), g, dach: e[6], turm: e[7], y: y(e[2]) }]); }
   if (!art) { for (const [i, f] of D.balk || []) L.push(['Y', G[i].x0 + .1, G[i].x1 - .1, y(f) + .05, y(f) + 1.1]); if (D.gieb) { const [p, b, hh, form] = D.gieb; L.push(['Z', p * W - b / 2, p * W + b / 2, h, h + hh, form, { t: form ? .6 : 4.5 }]); } for (const a of D.auf || []) L.push(['F', ...a]); }
   // Erdgeschoss: Breiten einpassen, Rest als Pfeiler verteilen
-  const eg = art === 2 ? D.eg.some(t => 'sr'.includes(t[0])) ? [['l', 1.2, D.eg[0][2]]] : [] : art ? D.egS || F(ax.length) : D.eg, su = eg.reduce((s, t) => s + t[1], 0), k = Math.min(1, (W - .28 * (eg.length + 1)) / su), pf = (W - su * k) / (eg.length + 1); x = pf;
-  for (const [t, b0, c, wort, mark] of eg) { const b = b0 * k, a = x, z = x + b, yo = Math.min(E - .95, 3.3); x = z + pf; const kf = c || holz;
-    if (t === 's') L.push(['S', a, z, .5, yo, 0, kf]); else if (t === 'l') L.push(['S', a, z, .06, yo, 1, kf]); else if (t === 'r') L.push(['W', a, z, .5, Math.min(E - .5, yo + .45), 48 + 512, kf]);
+  const eg = art === 2 ? D.eg.some(t => 'sr'.includes(t[0])) ? [['l', 1.2, D.eg[0][2]]] : [] : art ? D.egS || F(ax.length) : D.eg, su = eg.reduce((s, t) => s + t[1], 0), k = Math.min(1, (W - .28 * (eg.length + 1)) / su), pf = (W - su * k) / (eg.length + 1); x = pf; let wa = ware(eg.find(t => t[3])) || 0;
+  for (const [t, b0, c, wort, mark] of eg) { if (wort) wa = ware([0, 0, 0, wort]); const b = b0 * k, a = x, z = x + b, yo = Math.min(E - .95, 3.3); x = z + pf; const kf = c || holz;
+    if (t === 's') L.push(['S', a, z, .5, yo, wa, kf]); else if (t === 'l') L.push(['S', a, z, .06, yo, wa + 1, kf]); else if (t === 'r') L.push(['W', a, z, .5, Math.min(E - .5, yo + .45), 48 + 512 + wa * 512, kf]);
     else if (t === 'f') { L.push(['W', a, z, 1.0, Math.min(yo, 2.95), 32, fen]); if (D.klapp) for (const p of [a - .72, z + .22]) L.push(['G', p, p + .5, 1, 2.9, 6, D.klapp]); }
     else L.push(['W', a, z, .05, t === 't' ? Math.min(yo, 2.9) : Math.min(E - .5, yo + .3), (t === 't' ? 32 : 48) + 64 + (t === 'b' ? 256 : 128), kf]);
     if (wort) { const w = Math.min(Math.max(b + .1, 1.7), W - .2), m = Math.min(Math.max((a + z) / 2, w / 2 + .1), W - w / 2 - .1); L.push(['N', m - w / 2, m + w / 2, t === 'r' ? E - .4 : yo + .1, t === 'r' ? E + .08 : yo + .56, WORTE.indexOf([wort].flat()[0]), wort[1].length > 1 ? wort[1] : c]); }
     if (mark && 'srl'.includes(t)) L.push(['M', a - .12, z + .12, yo - .32, yo + .06, 0, mark]); }
   return L;
 }
+// Ware im Schaufenster nach dem Schild, siehe passt() in eckhaus.js
+const WARE = { BÜCHER: 1, SCHUHE: 2, SPIELWAREN: 2, FAHRRÄDER: 2, MOTORRÄDER: 2, SCHLÜSSELDIENST: 2, TEPPICHE: 2, UHREN: 2, BLUMEN: 3, METZGEREI: 3, IMBISS: 3, 'OBST & GEMÜSE': 3, DROGERIE: 3, APOTHEKE: 3, BÄCKEREI: 3, CAFÉ: 3, MODE: 5 }, ware = t => t && (WARE[[t[3]].flat()[0]] || 4) * 2;
 // Sucht die Straßenwände des Hauses und ersetzt sie durch Fronten. kanten: diese Wände zeichnet stadtplan.js nicht mehr
 export function fassade(ox, oz, faces, y0, strasse) {
   const D = H[ox + '_' + oz]; if (!D) return null;
@@ -134,8 +136,9 @@ export function fassade(ox, oz, faces, y0, strasse) {
   // Kanten in einer Flucht zusammenfassen
   const gruppe = s => { const M = [s], quer = k => (k.a[0] - s.a[0]) * -s.t[1] + (k.a[2] - s.a[2]) * s.t[0]; for (let neu = 1; neu;) { neu = 0; for (const k of K) if (!M.includes(k) && !kanten.has(k.a) && k.t[0] * s.t[0] + k.t[1] * s.t[1] > .97 && k.ea > s.ea - .8 && Math.abs(quer(k)) < .8 && M.some(o => nah(o.a, k.b, .8) || nah(o.b, k.a, .8))) { M.push(k); neu = 1; } } return M; };
   const bau = (s, art) => { const M = gruppe(s), l = p => (p[0] - s.a[0]) * s.t[0] + (p[2] - s.a[2]) * s.t[1], P = M.flatMap(k => [k.a, k.b]).sort((p, q) => l(p) - l(q)), A = P[0], B = P.at(-1).map((v, i) => v - (art ? 0 : (D.kurz || 0) * 1.3) * [s.t[0], 0, s.t[1]][i]), dx = B[0] - A[0], dz = B[2] - A[2], L = Math.hypot(dx, dz), a = [dx / L, dz / L], n = [-a[1], a[0]], vor = Math.max(...P.map(p => (p[0] - A[0]) * n[0] + (p[2] - A[2]) * n[1])) + .02, h = Math.min(...M.map(k => k.ea)) - y0; if (h < 3) return null;
-    for (const k of M) kanten.set(k.a, y0 + h); fronten.push({ o: [A[0] + n[0] * vor, A[2] + n[1] * vor], a, n, y: y0, w: D.c, stein: D.s || mix(D.c, 1.13), quader: !D.putz, frei: 1, wand: [[0, L / 1.3, 0, 0, h / 1.12]], teile: teile(D, L / 1.3, h / 1.12, art) }); return [A, B, a]; };
+    for (const k of M) kanten.set(k.a, y0 + h); fronten.push({ o: [A[0] + n[0] * vor, A[2] + n[1] * vor], a, n, y: y0, w: D.c, stein: D.s || mix(D.c, 1.13), quader: !D.putz, frei: 1, offen: [.1, .1], zu: [], eg: D.e && [h / 1.12 / (D.n + .15) * 1.15, D.e], wand: [[0, L / 1.3, 0, 0, h / 1.12]], teile: teile(D, L / 1.3, h / 1.12, art) }); return [A, B, a]; };
   const r = bau(best, 0); if (!r) return null;
-  if (D.ecke) for (const e of [0, 1]) { let [A, B, t] = r; for (let i = 0; i < 4; i++) { const k = K.find(k => !kanten.has(k.a) && (e ? nah(k.a, B, .9) : nah(k.b, A, .9))); if (!k || k.t[0] * r[2][0] + k.t[1] * r[2][1] < -.5) break; const breit = gruppe(k).reduce((s, q) => s + q.L, 0), q = bau(k, breit < 5 ? 2 : 1); if (!q) break; [A, B, t] = q; } }
+  if (D.ecke) for (const e of [0, 1]) { let [A, B, t] = r; for (let i = 0; i < 4; i++) { const k = K.find(k => !kanten.has(k.a) && (e ? nah(k.a, B, .9) : nah(k.b, A, .9))); if (!k || k.t[0] * r[2][0] + k.t[1] * r[2][1] < -.5) break; const breit = gruppe(k).reduce((s, q) => s + q.L, 0), q = bau(k, breit < 5 ? 2 : 1); if (!q) break; [A, B, t] = q; const v = fronten[fronten.length - 1], u = i ? fronten[fronten.length - 2] : fronten[0], [li, re] = e ? [u, v] : [v, u], w = li.wand[0]; li.offen[1] = re.offen[0] = 0; // Lücke zwischen den beiden Fronten an der Ecke
+    const dx = re.o[0] - li.o[0], dz = re.o[1] - li.o[1]; li.zu.push([[w[1], 0], [(dx * li.a[0] + dz * li.a[1]) / 1.3, (dx * li.n[0] + dz * li.n[1]) / 1.3], Math.min(w[4], re.wand[0][4])]); } }
   return { fronten, kanten, c: D.c };
 }
