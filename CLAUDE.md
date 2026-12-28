@@ -15,7 +15,7 @@ README auf Englisch, Commit-Nachrichten auf Deutsch, das Spiel auf Deutsch und E
 - Keine Markennamen, Embleme oder echten Ladennamen im Spiel. Das zweite Auto heißt nur „SUV“.
 - Neue Musik hört der Nutzer zuerst an.
 - Vor jedem Commit an `web3d/` die Version in `web3d/js/version.js` anpassen (Nummer = `git rev-list --count HEAD` plus 1, Datum von heute). Sie steht oben rechts auf der Startseite. In der Abschlussantwort die Nummer nennen.
-- Ein wichtiges Merkmal des Spiels sind die Zeittore. Wer weder Turbo noch Bremse benutzt, soll auch auf „Leicht“ nicht gewinnen.
+- Ein wichtiges Merkmal des Spiels sind die Zeittore. Wer weder Turbo noch Bremse benutzt, soll auch auf „Leicht“ nicht gewinnen. Dafür sorgt `aktiv` in `gateBonus()` in `game.js`: Ohne beides gibt das nächste Tor im Rennen auf „Leicht“ weniger Zeit. Die Tore nicht pauschal kürzen, das trifft vor allem Fahrer mit Turbo.
 
 ## Aufbau von `web3d/`
 Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd web3d && python -m http.server 8000`.
