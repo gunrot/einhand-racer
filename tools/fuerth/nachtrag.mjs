@@ -4,11 +4,11 @@ import fs from 'fs'; import { fileURLToPath } from 'url';
 const ZIEL = fileURLToPath(new URL('../../web3d/js/fuerth.js', import.meta.url)); let js = fs.readFileSync(ZIEL, 'utf8');
 const F = (await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))).F, OSM = process.argv[2] && JSON.parse(fs.readFileSync(process.argv[2])).elements;
 let D = Buffer.from(F.houses, 'base64'); if (OSM && F.nachtrag) D = D.subarray(0, F.nachtrag); const ALT = OSM ? D.length : F.nachtrag || 0;
-const LINE = 14.3, STUFE = 3.6, H = []; // Bauflucht wie in bau.py, Geschosshöhe im Spiel
+const LINE = 14.3, STUFE = 3.6, H = [], OHNE = { '-672_364': 17.9 }; // Bauflucht wie in bau.py, Geschosshöhe im Spiel, Höhe für Häuser, die im Gebäudemodell keine haben (Schwabacher Straße 67)
 // Format wie in stadtplan.js. Höhe: Bit 0 = Wand laut bau.py, Bit 15 = Wand hier ergänzt, Bit 14 = davon frei stehend, also mit Fenstern
 for (let o = 0; o < D.length;) {
   const kopf = D.subarray(o, o + 24), ox = D.readInt16LE(o), oz = D.readInt16LE(o + 2), y0 = D.readInt16LE(o + 4) / 10, nf = D[o + 9], dist = D.readUInt16LE(o + 10) / 10, f = []; o += 24;
-  for (let i = 0; i < nf; i++) { const n = D[o++], q = []; for (let k = 0; k < n; k++, o += 6) { const h = D.readUInt16LE(o + 4) & 0x3fff; D.writeUInt16LE(h, o + 4); q.push([ox + D.readInt16LE(o) / 10, y0 + (h >> 1) / 10, oz + D.readInt16LE(o + 2) / 10, h & 1, o + 4]); } f.push(q); }
+  for (let i = 0; i < nf; i++) { const n = D[o++], q = []; for (let k = 0; k < n; k++, o += 6) { let h = D.readUInt16LE(o + 4) & 0x3fff; if (h < 2) h |= Math.round((OHNE[ox + '_' + oz] || 0) * 10) << 1; D.writeUInt16LE(h, o + 4); q.push([ox + D.readInt16LE(o) / 10, y0 + (h >> 1) / 10, oz + D.readInt16LE(o + 2) / 10, h & 1, o + 4]); } f.push(q); }
   haus({ y0, dist, f, kopf });
 }
 function haus(h) { const P = h.f.flat(), X = P.map(p => p[0]), Z = P.map(p => p[2]); h.eb = h.f.map(ebene); h.bb = [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)]; H.push(h); return h; }

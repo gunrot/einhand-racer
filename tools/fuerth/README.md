@@ -26,7 +26,7 @@
    `python3 luft.py` (measures roofs and trees, writes the ground picture), `python3 bau.py` (writes `web3d/js/fuerth.js`).
 
 6. `node nachtrag.mjs osm_nachtrag.json` runs last, after every `bau.py`. It changes `web3d/js/fuerth.js` in place and can be run again:
-   it closes missing house walls, adds large houses next to the road that the building model lacks, and adds fences and walls.
+   it closes missing house walls, adds large houses next to the road that the building model lacks, gives houses without a height one (`OHNE`), and adds fences and walls.
    School grounds that are partly fenced on the map get a closed fence; those pieces are a guess, not map data.
    Without a file only the house walls are redone. `osm_nachtrag.json` is the raw data of this query (© OpenStreetMap contributors, ODbL):
 

@@ -30,6 +30,7 @@ const LIST = [
   ['Karte von Fürth', [['Bayerische Vermessungsverwaltung', 'Häuser, Dachfarben, Bäume, Gelände und Luftbild, verändert', 'https://www.geodaten.bayern.de']], 'CC BY 4.0'],
   ['Karte von Fürth', [['Denkmalliste (BLfD), über Wikipedia', 'Wand, Geschosse, Erker und Balkone der Baudenkmäler', 'https://de.wikipedia.org/wiki/Liste_der_Baudenkm%C3%A4ler_in_F%C3%BCrth']], 'CC BY-SA 4.0'],
   ['Karte von Fürth', [['© OpenStreetMap-Mitwirkende', 'Straßen, Bahn, Gewässer, Läden, Zäune und einzelne Häuser', 'https://www.openstreetmap.org/copyright']], 'ODbL 1.0'],
+  ['Karte von Fürth', [['Gliwi, Janericloebe, Wofro', 'Fotos auf Wikimedia Commons als Vorlage für die Häuser der Schwabacher Straße', 'https://commons.wikimedia.org']], 'CC BY-SA 3.0, CC BY 3.0'],
   ['Karte vom Hickengrund', [['© OpenStreetMap-Mitwirkende', 'Straßen, Häuser, Wald, Bäche und Bahn, verändert', 'https://www.openstreetmap.org/copyright']], 'ODbL 1.0'],
   ['Karte vom Hickengrund', [['Terrain Tiles', 'Höhen: EU-DEM, Copernicus-Daten, gefördert von der Europäischen Union; SRTM, U.S. Geological Survey', 'https://registry.opendata.aws/terrain-tiles/']], ''],
   ['Karte vom Hickengrund', [['Geobasis NRW', 'Boden, Kahlflächen, Bäume, Dachfarben und Haushöhen aus Luftbild und Höhenmodell, verändert', 'https://www.opengeodata.nrw.de/produkte/geobasis/']], 'Datenlizenz Deutschland – Zero – 2.0'],
