@@ -16,21 +16,26 @@ export { mapH };
 // Freibad und Tennisplätze liegen auf ebenem Boden: Hang angeschnitten und aufgefüllt, ringsum eine Böschung 1 : 3
 let EBEN = null, EBENF = null; const ebenen = () => { const Z = MAP.F.zier || {}; if (EBENF !== MAP.F) { EBENF = MAP.F; EBEN = [Z.bad?.boden, ...(Z.tennis || [])].filter(Boolean).map((p, k) => { const X = p.map(a => a[0]), Y = p.map(a => a[1]), cx = X.reduce((a, b) => a + b) / p.length, cz = Y.reduce((a, b) => a + b) / p.length; let s = 0; for (const [x, z] of p) s += mapH(x, z) + mapH((x + cx) / 2, (z + cz) / 2); return { p, rand: k ? 17 : 9 /* Platz mit Auslauf, dazu das grobe Geländenetz */, y: s / p.length / 2, cx, cz, r: Math.max(...p.map(a => Math.hypot(a[0] - cx, a[1] - cz))) + 45 }; }); } return EBEN; };
 const plan = (x, z, h) => { for (const e of ebenen()) { if (Math.hypot(x - e.cx, z - e.cz) > e.r) continue; let d = 1e9, inn = false; for (let i = 0, j = e.p.length - 1; i < e.p.length; j = i++) { const [ax, az] = e.p[i], [bx, bz] = e.p[j], vx = bx - ax, vz = bz - az, t = clamp(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz), 0, 1); d = Math.min(d, Math.hypot(x - ax - vx * t, z - az - vz * t)); if ((az > z) !== (bz > z) && x < vx * (z - az) / vz + ax) inn = !inn; } const w = inn ? 0 : Math.max(0, d - e.rand) * .34; h = clamp(h, e.y - w, e.y + w); } return h; };
+// Verlauf einer erfundenen Strecke t: Punkte [x, y, z] im Abstand DS
+export function verlauf(t) {
+  const n = t.n || 24, fn = v => typeof v === 'function' ? Array.from({ length: n }, (_, i) => v(i / n * Math.PI * 2)) : v, F = fn(t.F), Y = fn(t.Y), P = F.map((f, i) => { const a = -i / n * Math.PI * 2; return [Math.cos(a) * t.ax * f, Y[i], Math.sin(a) * t.az * f]; });
+  const c = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+  const pts = []; for (let i = 0; i < n; i++) for (let k = 0; k < 64; k++) { const q = j => P[(i + j + n) % n]; pts.push([0, 1, 2].map(m => c(q(-1)[m], q(0)[m], q(1)[m], q(2)[m], k / 64))); }
+  // auf gleichmäßigen Abstand bringen und glätten
+  const L = [0]; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; L.push(L[i] + Math.hypot(b[0] - a[0], b[2] - a[2])); }
+  const len0 = L[pts.length], N = Math.round(len0 / DS); let j = 0, R = [];
+  for (let i = 0; i < N; i++) { const s = i / N * len0; while (L[j + 1] < s) j++; const t = (s - L[j]) / (L[j + 1] - L[j]), a = pts[j], b = pts[(j + 1) % pts.length]; R.push([0, 1, 2].map(m => lerp(a[m], b[m], t))); }
+  for (let it = 0; it < (t.weich || 60); it++) R = R.map((p, i) => { const a = R[(i + N - 1) % N], b = R[(i + 1) % N]; return [0, 1, 2].map(m => .5 * p[m] + .25 * (a[m] + b[m])); });
+  return R;
+}
 export function buildTrack() {
   let R = [], N = 0; const F = TH.map && MAP.F;
   if (F?.hg.b && !F.hg.v) F.hg.v = Float32Array.from(new Int16Array(bytes(F.hg.b).buffer), v => v / 10);
   if (F) { N = F.x.length; R = F.x.map((x, i) => [x, F.y[i], F.z[i]]); }
   else {
-  const n = 24, fn = v => typeof v === 'function' ? Array.from({ length: n }, (_, i) => v(i / n * Math.PI * 2)) : v, F = fn(TH.F), Y = fn(TH.Y), P = F.map((f, i) => { const a = -i / n * Math.PI * 2; return [Math.cos(a) * TH.ax * f, Y[i], Math.sin(a) * TH.az * f]; });
-  const c = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
-  const pts = []; for (let i = 0; i < n; i++) for (let k = 0; k < 64; k++) { const q = j => P[(i + j + n) % n]; pts.push([0, 1, 2].map(m => c(q(-1)[m], q(0)[m], q(1)[m], q(2)[m], k / 64))); }
-  // auf gleichmäßigen Abstand bringen und glätten
-  const L = [0]; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; L.push(L[i] + Math.hypot(b[0] - a[0], b[2] - a[2])); }
-  const len0 = L[pts.length]; let j = 0; N = Math.round(len0 / DS);
-  for (let i = 0; i < N; i++) { const s = i / N * len0; while (L[j + 1] < s) j++; const t = (s - L[j]) / (L[j + 1] - L[j]), a = pts[j], b = pts[(j + 1) % pts.length]; R.push([0, 1, 2].map(m => lerp(a[m], b[m], t))); }
-  for (let it = 0; it < 60; it++) R = R.map((p, i) => { const a = R[(i + N - 1) % N], b = R[(i + 1) % N]; return [0, 1, 2].map(m => .5 * p[m] + .25 * (a[m] + b[m])); });
+  R = verlauf(TH); N = R.length;
   // kurze Wellen und Kuppen für Leben in der Fahrt
-  R.forEach((p, i) => { const w = i / N * Math.PI * 2; p[1] += (1.5 * Math.sin(w * 11) + .9 * Math.sin(w * 25 + 2)) * (TH.welle || 1); for (const c of [.135, .465, .715]) { const u = (i - c * N) * DS / 15; p[1] += Math.exp(-u * u); } });
+  R.forEach((p, i) => { const w = i / N * Math.PI * 2; p[1] += (1.5 * Math.sin(w * 11) + .9 * Math.sin(w * 25 + 2)) * (TH.welle || 1); for (const c of TH.kuppen || [.135, .465, .715]) { const u = (i - c * N) * DS / 15; p[1] += Math.exp(-u * u); } });
     // TH.eben: Stücke auf fester Höhe [von, bis, Höhe, Übergang], etwa die Fahrt über den Salzsee und durch die Furt
     for (const [a, b, y, w] of TH.eben || []) R.forEach((p, i) => { const f = i / N, t = Math.min(smooth(a - w, a, f), 1 - smooth(b, b + w, f)); p[1] = lerp(p[1], y, t); });
   }

@@ -6,7 +6,7 @@ sends no requests.
 
 ## How it works
 
-- One board per scene, mode and difficulty. Each player counts once per board and car, with the best run. 100 entries are kept, 10 are shown.
+- One board per route, mode and difficulty. Each player counts once per board and car, with the best run. 100 entries are kept, 10 are shown.
 - At the start of a run the game fetches a signed start mark. Submitting needs that mark, and the claimed driving time
   must fit the time that has really passed. Points have an upper limit that depends on the driving time and difficulty.
 - Only the pages in `ERLAUBT` may submit. Requests are limited per connection, names are checked for length and bad words.

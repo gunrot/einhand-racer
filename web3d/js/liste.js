@@ -1,5 +1,5 @@
 // Zentrale Bestenliste. Den Dienst dazu enthält ../../bestenliste. Ist DIENST leer, gibt es im Spiel keine Bestenliste.
-import { L, tr } from './i18n.js'; import { THEMES, ORDER } from './themes.js'; import { VERSION } from './version.js';
+import { L, tr } from './i18n.js'; import { THEMES, ORDER, routen } from './themes.js'; import { VERSION } from './version.js';
 const DIENST = 'https://einhand-racer-bestenliste.gunrot.workers.dev', LOKAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const ORT = (LOKAL && new URLSearchParams(location.search).get('liste')) || DIENST; // ?liste=http://127.0.0.1:8787 nur beim Entwickeln
 export const GIBTS = !!ORT;
@@ -49,7 +49,7 @@ export function bestenliste({ store, an, fair }) {
     // Seite im Menü
     async zeige(szene, art, stufe) {
       wahl = { szene: szene || wahl.szene, art: art || wahl.art, stufe: stufe || wahl.stufe }; const w = wahl, b = [w.szene, w.art, w.stufe].join('.'), h = $('#bl p'), ol = $('#bl ol'), s = $('#bszene');
-      s.replaceChildren(...ORDER.map(k => { const e = el('option', '', tr(THEMES[k].name)); e.value = k; return e; })); s.value = w.szene;
+      s.replaceChildren(...ORDER.flatMap(routen).map(k => { const t = THEMES[k], e = el('option', '', tr(t.name) + (t.route ? ': ' + tr(t.route) : '')); e.value = k; return e; })); s.value = w.szene;
       for (const [q, M, k] of [['#bart', ARTEN, 'art'], ['#bstufe', STUFEN, 'stufe']]) $(q).replaceChildren(...Object.entries(M).map(([v, t]) => { const e = el('button', '', tr(t)); e.dataset[k === 'art' ? 'ba' : 'bs'] = v; e.setAttribute('aria-pressed', v === w[k]); return e; }));
       const x = $('[data-a=bldel]'); x.hidden = !store.get('id'); x.textContent = tr('Meine Einträge löschen'); x.dataset.sicher = ''; da('#bl', true); zeichne(ol, null, b); sag(h, 'Wird geladen …');
       try { const j = await frage('/liste?b=' + b); if (w !== wahl) return; ordne(b, j.liste); zeichne(ol, j.liste, b); sag(h, j.liste.length ? '' : 'Noch kein Eintrag. Freie Bahn.'); } catch { if (w === wahl) { da('#bl', false); sag(h, 'Die Bestenliste ist gerade nicht erreichbar.'); } }
