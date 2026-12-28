@@ -79,7 +79,7 @@ C.aomap_fragment = ao0 + /* glsl */`
   clearcoatSpecularDirect *= s; clearcoatSpecularIndirect *= 1. - .8 * gTun;
   #endif
   if (uHeadI > 0.) { reflectedLight.directDiffuse += min(diffuseColor.rgb, .28) /* Schnee sonst überstrahlt */ * vec3(1., .66, .34) * bk.b * (.35 + bk.b) * 2.3 * exp(-max(vWP.y - hh - 3., 0.) * uLampK * bk.a) /* a = 0 auf Brücken: das Gelände liegt weit darunter */ * (1. - gTun) * (.30 + .70 * clamp((vec4(normal, 0.) * viewMatrix).y, 0., 1.));
-    vec3 L = vWP - uHeadP; float dl = length(L); L /= dl; float cn = smoothstep(.87, .99, dot(L, uHeadD)); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1., .95, .84) * uHeadI * cn * 9. / (4. + dl * dl * .012) * (.10 + .8 * max(dot(normal, normalize((viewMatrix * vec4(-L, 0.)).xyz)), 0.)); }
+    vec3 L = vWP - uHeadP; float dl = length(L); L /= dl; float cn = smoothstep(.84, .99, dot(L, uHeadD)); reflectedLight.directDiffuse += min(diffuseColor.rgb, .45) * vec3(1., .95, .84) * uHeadI * cn * 9. / (4. + dl * dl * .012) * (.30 + .35 * max(dot(normal, normalize((viewMatrix * vec4(-L, 0.)).xyz)), 0.)); /* Straße liegt fast längs zum Licht, Hecks stehen quer */ }
   reflectedLight.indirectDiffuse += gTun * diffuseColor.rgb * vec3(1., .52, .20) * .55;
 }
 #endif`;
