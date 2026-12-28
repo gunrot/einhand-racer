@@ -85,6 +85,8 @@ C.aomap_fragment = ao0 + /* glsl */`
   reflectedLight.indirectDiffuse += gTun * diffuseColor.rgb * vec3(1., .52, .20) * .55;
 }
 #endif`;
+// Himmelslicht für matte Flächen: Der Weißabgleich einer Kamera nimmt den Schatten einen Teil des Blaus. Spiegelungen behalten die Himmelsfarbe
+C.envmap_physical_pars_fragment = C.envmap_physical_pars_fragment.replace('return PI * envMapColor.rgb * envMapIntensity;', 'return PI * mix(vec3(dot(envMapColor.rgb, vec3(.3, .59, .11))), envMapColor.rgb, .5) * envMapIntensity;');
 // Schattenränder: 3 x 3 Abfragen im gleichmäßigen Raster. Die Scheibe von three.js ließ Lücken (gezackte Kanten), ihre Zufallsdrehung gab ein Punktmuster
 C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(/float phi = interleavedGradientNoise\( gl_FragCoord\.xy \) \* PI2;\s*shadow = \([\s\S]*?\) \* 0\.2;/, 'shadow = 0.0; for ( int i = 0; i < 9; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + ( vec2( i % 3, i / 3 ) - 1.0 ) * radius, shadowCoord.z ) ); shadow /= 9.0;');
 // Zwei Schattenkarten: Licht 0 ist die scharfe Karte um das Auto, Licht 1 (ohne Leuchtkraft) die grobe Karte für die Ferne. Am Rand der ersten gehen sie weich ineinander über
@@ -100,7 +102,7 @@ C.lights_fragment_begin = C.lights_fragment_begin.replace(/#if defined\( USE_SHA
 		#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )${alt}#endif
 		RE_Direct(${rd};
 		#endif`);
-if (!C.lights_fragment_begin.includes('kf > 0.') || !C.shadowmap_pars_fragment.includes('i / 3')) console.error('Schatten-Baustein passt nicht zu dieser three.js-Fassung');
+if (!C.envmap_physical_pars_fragment.includes('vec3(.3, .59') || !C.lights_fragment_begin.includes('kf > 0.') || !C.shadowmap_pars_fragment.includes('i / 3')) console.error('Schatten-Baustein passt nicht zu dieser three.js-Fassung');
 // Bewegtes gehört nicht in die ferne Karte, sie wird nur etwa einmal je Sekunde neu gezeichnet
 const _nur = function (r, o, c, sc) { if (sc.userData.fern) this.modelViewMatrix.elements.fill(0); }; export const nurNah = m => { m.onBeforeShadow = _nur; return m; };
 // Material an die gemeinsamen Werte hängen; patch(shader) für eigene Änderungen

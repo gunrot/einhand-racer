@@ -11,6 +11,7 @@ import { pflanzen, farbe, bauwerke, leben } from './urwald.js';
 import * as detroit from './detroit.js';
 import * as savanne from './savanne.js';
 import { tiere } from './tiere.js';
+import { wiese } from './wiese.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const SEC = 48; let NS = 1;
 export const tex = {};
@@ -34,6 +35,8 @@ const landGlsl = () => { const E = MAP.F.ext; return `vec2 lu = (p.xz - vec2(${E
 const salzGlsl = () => detroit.HASH + `
 vec3 salzK(vec2 q, vec2 wob){ vec2 u1 = vec2(0.), u2 = vec2(0.), sp = q * .34 + (wob - .5) * 1.1, zi = floor(sp), zf = fract(sp); float d1 = 9., d2 = 9.; for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { vec2 o = vec2(float(a), float(b)), h = vec2(hi(zi + o), hi(zi + o + 57.)) * .86; vec2 r = zf - o - h; float e = length(r); if (e < d1) { d2 = d1; u2 = u1; d1 = e; u1 = r / e; } else if (e < d2) { d2 = e; u2 = r / e; } } float t = clamp((d2 - d1 - .008) / .10, 0., 1.); return vec3(1. - t * t * (3. - 2. * t), -6. * t * (1. - t) * (u2 - u1)); }
 vec3 salzF(vec3 nf, float gros, float g){ vec3 c = mix(vec3(.70, .67, .635), vec3(.80, .785, .765), smoothstep(.3, .7, nf.r)) * (.80 + .26 * g); return mix(c, vec3(.74, .58, .52) * (.80 + .26 * g), .75 * smoothstep(.47, .66, gros * .7 + nf.b * .3)) * ${TH.power > 3 && TH.sun[1] > .4 ? .84 : .95}; }`;
+const rasen = () => { const g = TH.g; return `float gt = texture2D(tGrass, p.xz * .23).r, gt2 = texture2D(tGrass, p.xz * .049).r; vec3 dry = ${v3(g.dry)}, grn = ${v3(g.grn)}, soil = ${v3(g.soil)};
+        float fw = smoothstep(70., 280., dist); gt2 = mix(gt2, .55, fw * .7); vec3 gr = mix(dry, grn, smoothstep(${g.gmix[0].toFixed(3)}, ${g.gmix[1].toFixed(3)}, big * .7 + fine * .3)) * (.5 + .75 * gt) * (.6 + .55 * gt2); { float bu = texture2D(tNoise, p.xz * .083).g, bk = texture2D(tNoise, p.zx * .29 + .4).g; gr *= mix(vec3(.50, .56, .48), vec3(1.22, 1.17, 1.10), mix(smoothstep(.34, .62, bu * .6 + bk * .4), .25 + .8 * smoothstep(.3, .7, texture2D(tNoise, p.zx * .0083 + .2).g), fw)); } /* Büschel und Mulden, sonst wirken Hänge wie lackiert */ gr = mix(gr, soil * (.55 + .6 * gt), smoothstep(.55, .70, mix(nf.r, texture2D(tNoise, p.zx * .0061 + .6).r, fw)) * .8);`; }; // Farbe der Wiese, auch für die Halme in wiese.js
 function terrainMat() {
   const g = TH.g, wf = TH.dschungel ? (([f, d]) => { const i = Math.round(f * T.N); return [T.x[i] - T.tz[i] * d, T.z[i] + T.tx[i] * d]; })(TH.fluss[0]) : null; // Fuß des Wasserfalls, dort ist der Fels nass
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .95 });
@@ -60,9 +63,7 @@ function terrainMat() {
         float mo = smoothstep(.44, .62, nf.r * .42 + big * .22 + rl * .16 + .30 * max(rn.y, 0.) + .10 * na + .14 * (1. - fuge)) * (1. - uIceT); rock = mix(rock, ${v3(TH.autumn ? [.085, .085, .026] : [.042, .080, .020])} * (.35 + .9 * rl), mo * .88); rn = normalize(rn + vec3(0., .9 * (1. - smoothstep(0., .16, sf)) - .5 * smoothstep(.86, 1., sf), 0.));` : 'const float na = 0.;' + (TH.map ? '' : `{ float nk = 1. - smoothstep(200., 700., dist); rock *= mix(1., mix(.74, 1.22, smoothstep(.3, .7, la)) * mix(mix(.45, 1., smoothstep(.35, .65, lv.b)), 1., fuge) * (.55 + .70 * smoothstep(.30, .58, kl)) * (1. - .30 * smoothstep(.50, .66, spur)), nk); rn = normalize(rn + vec3((kv.r - .5) * 1.8, .6 * (1. - smoothstep(0., .16, sf)) - .35 * smoothstep(.86, 1., sf), (kv.b - .5) * 1.8) * nk); }`)}
         p = pw;
         // trockenes Gras, Macchia, Erde
-        float gt = texture2D(tGrass, p.xz * .23).r, gt2 = texture2D(tGrass, p.xz * .049).r; vec3 gn = texture2D(tGrassN, p.xz * .23).xyz * 2. - 1.;
-        float wa = 0.; vec3 dry = ${v3(g.dry)}, grn = ${v3(g.grn)}, soil = ${v3(g.soil)};
-        vec3 gr = mix(dry, grn, smoothstep(${g.gmix[0].toFixed(3)}, ${g.gmix[1].toFixed(3)}, big * .7 + fine * .3)) * (.5 + .75 * gt) * (.6 + .55 * gt2); { float bu = texture2D(tNoise, p.xz * .083).g, bk = texture2D(tNoise, p.zx * .29 + .4).g; gr *= mix(vec3(.50, .56, .48), vec3(1.22, 1.17, 1.10), smoothstep(.34, .62, bu * .6 + bk * .4)); } /* Büschel und Mulden, sonst wirken Hänge wie lackiert */ gr = mix(gr, soil * (.55 + .6 * gt), smoothstep(.55, .70, nf.r) * .8);
+        vec3 gn = texture2D(tGrassN, p.xz * .23).xyz * 2. - 1.; float wa = 0.; ${rasen()}
         float st = n.y + (rl - .8) * .10 + (fine - .5) * .16; float kr = smoothstep(${g.slope[0].toFixed(3)}, ${g.slope[1].toFixed(3)}, st);
         // Strand und nasser Saum
         float beach = smoothstep(3.6, 1.6, p.y + (fine - .5) * 2.) * (1. - kr); gr = mix(gr, ${v3(g.sand)} * (.8 + .3 * gt), beach);
@@ -102,6 +103,7 @@ function buildTerrain(scene) {
     for (let i = 0; i < b - a; i++) { const k0 = T.kind[(a + i) % T.N], k1 = T.kind[(a + i + 1) % T.N]; for (let k = 0; k < K - 1; k++) { const mid = k === K / 2 - 1, inner = Math.abs(off[k] + off[k + 1]) / 2 < 12; if (mid && !(k0 === 1 && k1 === 1) && !(tief(a + i) && tief(a + i + 1))) continue; if (inner && (k0 === 1) !== (k1 === 1)) continue; const p = i * K + k; I.push(p, p + 1, p + K, p + 1, p + K + 1, p + K); } }
     add(P, N, R, I);
   }
+  return { row, off };
 }
 // Streifen entlang der Strecke: prof = [[d, y, nx(quer), ny], ...] relativ zur Fahrbahn
 function ribbon(i0, i1, prof, { vs = 1, step = 1, uOff = 0 } = {}) {
@@ -127,8 +129,8 @@ function buildRoad(scene) {
         float lane = abs(fract((d + 7.4) / 3.7) - .5) * 3.7; float tr = smoothstep(.55, .0, abs(lane - .82)); c *= 1. - .20 * tr; gR = mix(.80, .60, tr * .8) + (g1 - .75) * .35 - .10 * smoothstep(.45, .65, n2.r);
         float pa = smoothstep(.61, .625, texture2D(tNoise, vec2(floor(l / 9.) * .137, floor((d + 7.4) / 3.7) * .31)).g) * step(abs(d), 7.3); c *= 1. - .22 * pa;
         { float ds = length(vWP - cameraPosition), w1 = fwidth(d) * .7, korn = .5; { vec2 k0 = mat2(.81, .59, -.59, .81) * q * 3.1, k1 = mat2(.94, -.34, .34, .94) * q * 2.3; korn += texture2D(tNoise, k0).g - textureLod(tNoise, k0, 4.).g + texture2D(tNoise, k1).g - textureLod(tNoise, k1, 4.).g; } /* nur das Feine, die groben Anteile gäben faustgroße Flecken */ float k2 = texture2D(tNoise, mat2(.6, .8, -.8, .6) * q * .23).g; c *= mix(1., .80 + .40 * smoothstep(.30, .70, korn), 1. - smoothstep(3., 14., ds)) * (.88 + .24 * k2); // Splitt nur dicht vor der Kamera, weiter weg sähe er wie Leder aus
-          vec2 rp = vec2(d * .061 + 3., l * .0127); float r0 = texture2D(tNoise, rp).r, zk = (k2 - .5) * .16, ri = abs(r0 - .5) / max(length(vec2(texture2D(tNoise, rp + vec2(.0305, 0.)).r - r0, (texture2D(tNoise, rp + vec2(0., .0127)).r - r0) * .5) * 2.), .06), rk = floor(l / 23. + .5), rq = (.5 - abs(fract(l / 23. + (texture2D(tNoise, vec2(d * .021, rk * .137)).r - .5) * .16) - .5)) * 23.; // Abstand zu Längs- und Querrissen in m
-          float te = max(ln(ri + zk, .022) * smoothstep(.50, .56, texture2D(tNoise, vec2(l * .0023 + .3, d * .012)).r), ln(rq + zk, .022) * step(.6, fract(sin(rk * 12.9898) * 43758.5453))) * (1. - smoothstep(30., 110., ds)); c = mix(c, vec3(.022, .022, .024), te * .85); gR = mix(gR, .42, te);
+          vec2 rp = vec2(d * .061 + 3., l * .0127); float r0 = texture2D(tNoise, rp).r, rg = max(length(vec2(texture2D(tNoise, rp + vec2(.0305, 0.)).r - r0, (texture2D(tNoise, rp + vec2(0., .0127)).r - r0) * .5) * 2.), .06), zk = (k2 - .5) * .16, ri = abs((r0 - .5) / rg + zk), rk = floor(l / 23. + .5), rq = abs((fract(l / 23. + (texture2D(tNoise, vec2(d * .021, rk * .137)).r - .5) * .16 + .5) - .5) * 23. + zk); // Abstand zu Längs- und Querrissen in m
+          float te = max(ln(ri, .016) * smoothstep(.12, .24, rg) /* flaches Rauschen gäbe Kleckse statt Risse */ * smoothstep(.50, .56, texture2D(tNoise, vec2(l * .0023 + .3, d * .012)).r), ln(rq, .016) * step(.6, fract(sin(rk * 12.9898) * 43758.5453))) * (1. - smoothstep(30., 110., ds)); c = mix(c, vec3(.022, .022, .024), te * .85); gR = mix(gR, .42, te);
           float na = ln(abs(d) - 3.62, .018) * (.5 + .5 * no.r); c *= 1. - .55 * na; // Naht zwischen den Asphaltbahnen
           float bs = smoothstep(.70, .76, texture2D(tNoise, vec2(floor(l / 31.) * .173, floor((d + 7.4) / 3.7) * .23 + .1)).g) * smoothstep(.13, .07, abs(lane - .82)) * smoothstep(0., .25, fract(l / 31.)) * smoothstep(1., .8, fract(l / 31.)) * step(abs(d), 7.3); c *= 1. - .55 * bs * (.6 + .5 * k2); } // Bremsspuren
         // Markierung, abgefahren
@@ -228,6 +230,8 @@ function tuftTex() { // trockenes Grasbüschel, selbst gezeichnet
   const d = x.getImageData(0, 0, w, h), a = d.data, o = new Uint8Array(w * h * 4); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const p = (j * w + i) * 4, q = ((h - 1 - j) * w + i) * 4; if (a[p + 3] > 8) { o[q] = a[p]; o[q + 1] = a[p + 1]; o[q + 2] = a[p + 2]; } else { o[q] = 150; o[q + 1] = 126; o[q + 2] = 76; } o[q + 3] = a[p + 3]; }
   const t = new THREE.DataTexture(o, w, h); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
+const reben = i => TH.plants.vine && T.kind[(i + T.N) % T.N] === 0 && fbm(i * .010 + 9, 2.2, 2) > .44;
+function wieseHier(i, d, x, z, h, ny, r) { const k = T.kind[i], k1 = T.kind[(i + 1) % T.N], a = Math.abs(d); if (k === 1 || k === 2 || k1 === 1 || k1 === 2 || k === 3 && d < 0 || h < (TH.map ? -99 : 3.2) || h > TH.g.snow - 60 || ny < TH.g.slope[0] + .04 || a < 11 + r * 1.6 || a > 14.6 && reben(i)) return false; if (houseHit(x, z) || TH.savanne && savanne.kahl(i, d)) return false; return !TH.map || !occ.any(x, z) && r < [1, .5, .15, .25, 0, 1, 0, 1, .4][klass(x, z)]; }
 function buildPlants(scene, q) {
   const LAND = TH.map && MAP.F.land, PL = TH.plants, nah = {}, RN = rng(505), fein = (n, s, k, size) => { if (q >= 1) nah[n] = crown(RN, s, k, size); }; // nah: feine Fassung für die Abschnitte um die Kamera, eigener Zufall, damit alles stehen bleibt
   let R = rng(77); const bark = barkMat(), types = {}; // R wird vor dem Fernbewuchs neu gesetzt, damit er in jeder Jahreszeit gleich steht
@@ -252,9 +256,8 @@ function buildPlants(scene, q) {
   if (PL.dbush) def('dbush', crown(R, [[0, .4, 0, .7, .42], [.5, .3, .2, .5, .3]], Math.round(16 * q), .9), leafMat(tex.bush, 0xc9ad78, 'dbu'), null, 280);
   if (PL.cactus) { const G = (r, h) => new THREE.CapsuleGeometry(r, h, 5, 10), cm = W(new THREE.MeshStandardMaterial({ color: 0x4d5f33, roughness: .8 }), s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nvec3 wn = normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz); diffuseColor.rgb *= .62 + .5 * abs(sin(atan(wn.z, wn.x) * 9.));'); }, 'cac'); types.cactus = { parts: [[merge([{ g: G(.27, 4.2), m: M(0, 2.2, 0) }, { g: G(.18, .7), m: M(.55, 2.2, 0, 0, 0, Math.PI / 2) }, { g: G(.19, 1.5), m: M(.98, 3.0, 0) }, { g: G(.17, .5), m: M(-.5, 1.6, 0, 0, 0, Math.PI / 2) }, { g: G(.18, 1.1), m: M(-.85, 2.2, 0) }]), cm]], dist: 520, sh: true, inst: Array.from({ length: NS }, () => []) }; }
   if (PL.vine) { const L = []; for (let i = 0; i < 9; i++) { const g = card(1.25, 1.15), z = -2 + (i + .5) * 4 / 9, w = i & 1 ? .28 : -.28; g.rotateY(Math.PI / 2 + w + (R() - .5) * .4); g.translate((R() - .5) * .3, .95 + R() * .25, z); const N = g.attributes.normal, P = g.attributes.position; for (let v = 0; v < 4; v++) { const n = V(P.getX(v) * 3 + (i & 1 ? .4 : -.4), .8, 0).normalize(); N.setXYZ(v, n.x, n.y, n.z); } const d = .8 + R() * .3; L.push({ g, color: [d, d, d] }); } def('vine', merge(L, ['position', 'normal', 'uv', 'color']), leafMat(tex.leaf, TH.autumn ? 0xd9cf9a : 0xb4bd84, 'vin'), merge([{ g: BOX, m: M(0, .7, -1.9, 0, 0, 0, .07, 1.5, .07) }, { g: BOX, m: M(0, .7, 0, 0, 0, 0, .07, 1.3, .07) }]), 250); }
-  const field = i => PL.vine && T.kind[(i + T.N) % T.N] === 0 && fbm(i * .010 + 9, 2.2, 2) > .44;
   for (let i = 0; i < T.N; i++) {
-    const k = T.kind[i], v = k === 3, dens = fbm(i * .021, 3.3, 3), grove = fbm(i * .012 + 40, 8, 3), fd = field(i);
+    const k = T.kind[i], v = k === 3, dens = fbm(i * .021, 3.3, 3), grove = fbm(i * .012 + 40, 8, 3), fd = reben(i);
     if (k !== 1 && k !== 2 && PL.gra) { for (let c = 0; c < PL.gra * q; c++) { const sd = R() < .5 ? -1 : 1; if ((v || TH.city) && (sd < 0 || TH.city)) continue; const d = 11 + Math.pow(R(), 1.6) * 22; if (fd && d > 15) continue; put('gra', i, sd * d, .7 + R() * .8, -.03); } }
     if (p('bush', .75) && !fd) put('bush', i, -(11.5 + R() * R() * 95), .7 + R() * 1.5, -.1); if (p('bush', .5) && !fd) put('bush', i, 11.5 + R() * (TH.sea ? 34 : 80), .6 + R() * 1.1, -.1);
     if (p('dbush', .9)) put('dbush', i, (R() < .5 ? -1 : 1) * (11.5 + R() * R() * 100), .7 + R() * 1.2, -.05); if (p('cactus', .16)) put('cactus', i, (R() < .5 ? -1 : 1) * (13 + R() * 75), .7 + R() * .7);
@@ -582,10 +585,11 @@ function buildWeather(g, snow, k = 1, laub = 0) { // laub: 1 Herbstlaub, 2 Blüt
 export function buildWorld(scene, q = 1) {
   NS = Math.ceil(T.N / SEC); const g = new THREE.Group(); scene.add(g);
   if (TH.savanne) savanne.stoffe(W, tex);
-  buildTerrain(g); buildRoad(g); buildWater(g); const L = [...buildVillage(g), ...buildStructures(g), ...buildPlants(g, q), ...tiere(g, q)];
+  const streifen = buildTerrain(g); buildRoad(g); buildWater(g); const L = [...buildVillage(g), ...buildStructures(g), ...buildPlants(g, q), ...tiere(g, q)];
+  const gras = q >= 1 && !TH.ice && !TH.city && !TH.rost && !TH.g.strat && wiese(g, { ...streifen, tex, darf: wieseHier, farbe: TH.map ? { glsl: 'float kr = 0.; vec3 gr; float ' + rasen().slice(6).split(';')[0] + ';' + landGlsl(), namen: ', tGreen, tLand', stoff: s => { s.uniforms.tGreen = { value: landTex() }; s.uniforms.tLand = { value: landBild() }; } } : { glsl: rasen() } });
   if (TH.dschungel) leben(g, { U, FOG_GLSL, W, hAt, frame }); if (TH.rost) detroit.leben(g, { U, FOG_GLSL }); if (TH.savanne) { detroit.leben(g, { U, FOG_GLSL }, savanne.RAUCH); savanne.vorhang(g, { U, FOG_GLSL }); } if (TH.rain) buildWeather(g, false, TH.rain); if (TH.flakes) buildWeather(g, true, TH.flakes); if (TH.laub) buildWeather(g, true, TH.laub, TH.autumn ? 1 : 2);
   g.traverse(o => { if (o.isMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } }); water.matrixAutoUpdate = true;
   const S = new THREE.Vector3(), objs = L.map(([o, d, dach, fein]) => { const b = o.boundingSphere || o.geometry.boundingSphere; return { o, d, dach, fein, c: b.center, r: b.radius }; });
-  return { group: g, update(cam, k = 1, oben = false) { water.position.set(cam.position.x, 0, cam.position.z); let hoch = false; /* Übersicht: Blätterdach ausblenden, es stünde im Bild */ if (TH.dschungel && oben) { const n = nearest(cam.position.x, cam.position.z); hoch = cam.position.y - T.y[n.i] > 6.5; } for (const e of objs) { const l = S.copy(e.c).sub(cam.position).length() - e.r; const nah = l < (k > 1 ? 200 : 70) && k >= 1; e.o.visible = (e.fein > 0 ? nah : l < e.d * k && !(e.fein < 0 && nah)) && !(hoch && e.dach); } },
+  return { group: g, update(cam, k = 1, oben = false, halme = true) { if (gras) gras.update(cam, halme); water.position.set(cam.position.x, 0, cam.position.z); let hoch = false; /* Übersicht: Blätterdach ausblenden, es stünde im Bild */ if (TH.dschungel && oben) { const n = nearest(cam.position.x, cam.position.z); hoch = cam.position.y - T.y[n.i] > 6.5; } for (const e of objs) { const l = S.copy(e.c).sub(cam.position).length() - e.r; const nah = l < (k > 1 ? 200 : 70) && k >= 1; e.o.visible = (e.fein > 0 ? nah : l < e.d * k && !(e.fein < 0 && nah)) && !(hoch && e.dach); } },
     dispose() { scene.remove(g); const shared = new Set(Object.values(tex)); g.traverse(o => { if (o.geometry && o.geometry !== BOX) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material) { for (const k of ['map', 'emissiveMap']) { const t = o.material[k]; if (t && !shared.has(t)) t.dispose(); } o.material.dispose(); } }); } };
 }
