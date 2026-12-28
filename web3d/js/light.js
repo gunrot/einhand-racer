@@ -30,7 +30,7 @@ export function bakeTerrain() {
   }
   if (TH.night) { const g = new Float32Array(n); const extra = []; for (const c of CROSS) for (const d of [-78, -56, -34, -14, 0, 14, 34, 56, 78]) for (const o of d ? [-6, 6] : [0]) { const a = T; extra.push({ x: a.x[c.i] - a.tz[c.i] * d + a.tx[c.i] * o, z: a.z[c.i] + a.tx[c.i] * d + a.tz[c.i] * o }); } // Querstraßen mit ausleuchten
     for (const [a, b, st, ...D] of TH.leuchten || []) for (let i = Math.round(a * T.N); i <= b * T.N; i += st) { const k = (i + T.N) % T.N; for (const d of D) extra.push({ x: T.x[k] - T.tz[k] * d, z: T.z[k] + T.tx[k] * d }); } // Lampen und Glut an Bauwerken: von, bis, Schritt, Querlagen
-    for (const l of [...lampSpots(), ...extra]) { const ci = (l.x - G.x0) / G.c - .5, cj = (l.z - G.z0) / G.c - .5; for (let j = Math.max(0, Math.floor(cj) - 3); j <= Math.min(G.nz - 1, cj + 4); j++) for (let i = Math.max(0, Math.floor(ci) - 3); i <= Math.min(G.nx - 1, ci + 4); i++) { const d = ((i - ci) ** 2 + (j - cj) ** 2) * G.c * G.c; g[j * G.nx + i] += Math.exp(-d / 130); } } for (let i = 0; i < n; i++) B[i * 4 + 2] = Math.min(255, g[i] * 170); }
+    for (const l of [...lampSpots(), ...extra]) { const ci = (l.x - G.x0) / G.c - .5, cj = (l.z - G.z0) / G.c - .5; for (let j = Math.max(0, Math.floor(cj) - 3); j <= Math.min(G.nz - 1, cj + 4); j++) for (let i = Math.max(0, Math.floor(ci) - 3); i <= Math.min(G.nx - 1, ci + 4); i++) { const d = ((i - ci) ** 2 + (j - cj) ** 2) * G.c * G.c; g[j * G.nx + i] += Math.exp(-d / 130); if (l.i !== undefined && T.kind[(l.i + T.N) % T.N] === 2) B[(j * G.nx + i) * 4 + 3] = 0; } } for (let i = 0; i < n; i++) B[i * 4 + 2] = Math.min(255, g[i] * 170); }
   U.tBake.value?.dispose(); U.tHeight.value?.dispose(); const t = new THREE.DataTexture(B, G.nx, G.nz); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.tBake.value = t;
   const hf = new Uint16Array(n); for (let i = 0; i < n; i++) hf[i] = THREE.DataUtils.toHalfFloat(H[i] + cov[i]);
   const q = new THREE.DataTexture(hf, G.nx, G.nz, THREE.RedFormat, THREE.HalfFloatType); q.minFilter = q.magFilter = THREE.LinearFilter; q.needsUpdate = true; U.tHeight.value = q;
@@ -62,11 +62,11 @@ for (const k of ['sprite', 'basic']) { const L = THREE.ShaderLib[k]; for (const 
 const ao0 = C.aomap_fragment;
 C.aomap_fragment = ao0 + /* glsl */`
 #ifdef STANDARD
-{ vec2 g = (vWP.xz - uGrid.xy) * uGrid.zw; vec3 bk = texture2D(tBake, g).rgb; vec2 b = bk.rg; float hh = texture2D(tHeight, g).r; float lift = clamp((vWP.y - hh) * .05, 0., 1.);
+{ vec2 g = (vWP.xz - uGrid.xy) * uGrid.zw; vec4 bk = texture2D(tBake, g); vec2 b = bk.rg; float hh = texture2D(tHeight, g).r; float lift = clamp((vWP.y - hh) * .05, 0., 1.);
   b.r = mix(b.r, 1., lift * .6); b.g = mix(b.g, 1., lift);
   gTun = smoothstep(4., 8., hh - vWP.y);
   #ifdef TUNNEL
-  gTun = max(gTun, smoothstep(2., 16., min(vQ.x - uTun.x, uTun.y - vQ.x)));
+  gTun = max(gTun, smoothstep(uHeadI > 0. ? -1. : 2., uHeadI > 0. ? 3. : 16., min(vQ.x - uTun.x, uTun.y - vQ.x)));
   #endif
   b.r *= 1. - gTun; b.g *= 1. - .93 * gTun; gBake = b;
   float s = smoothstep(.0, .75, b.r);
@@ -75,7 +75,7 @@ C.aomap_fragment = ao0 + /* glsl */`
   #ifdef USE_CLEARCOAT
   clearcoatSpecularDirect *= s; clearcoatSpecularIndirect *= 1. - .8 * gTun;
   #endif
-  if (uHeadI > 0.) { reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1., .66, .34) * bk.b * (.35 + bk.b) * 2.3 * exp(-max(vWP.y - hh - 3., 0.) * uLampK) * (1. - gTun) * (.30 + .70 * clamp((vec4(normal, 0.) * viewMatrix).y, 0., 1.));
+  if (uHeadI > 0.) { reflectedLight.directDiffuse += min(diffuseColor.rgb, .28) /* Schnee sonst überstrahlt */ * vec3(1., .66, .34) * bk.b * (.35 + bk.b) * 2.3 * exp(-max(vWP.y - hh - 3., 0.) * uLampK * bk.a) /* a = 0 auf Brücken: das Gelände liegt weit darunter */ * (1. - gTun) * (.30 + .70 * clamp((vec4(normal, 0.) * viewMatrix).y, 0., 1.));
     vec3 L = vWP - uHeadP; float dl = length(L); L /= dl; float cn = smoothstep(.87, .99, dot(L, uHeadD)); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1., .95, .84) * uHeadI * cn * 9. / (4. + dl * dl * .012) * (.10 + .8 * max(dot(normal, normalize((viewMatrix * vec4(-L, 0.)).xyz)), 0.)); }
   reflectedLight.indirectDiffuse += gTun * diffuseColor.rgb * vec3(1., .52, .20) * .55;
 }
