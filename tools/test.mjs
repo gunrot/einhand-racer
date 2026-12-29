@@ -4,12 +4,12 @@ import assert from 'node:assert/strict'; import http from 'node:http'; import { 
 const WEB = fileURLToPath(new URL('../web3d/', import.meta.url)), TYP = { '.html': 'text/html', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.webmanifest': 'application/json' };
 const CHROME = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', process.env.LOCALAPPDATA + '/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome'].find(p => p && existsSync(p)); if (!CHROME) throw Error('Chrome nicht gefunden, Pfad in CHROME angeben');
 
-let sperre = '', geloescht = 0; // sperre: diese Datei fehlt gerade
+let sperre = '', langsam = '', geloescht = 0; // sperre: diese Datei fehlt gerade, langsam: diese kommt 2 s später
 const server = http.createServer((q, a) => {
   const p = decodeURIComponent(new URL(q.url, 'http://x').pathname), s = (n, t, b) => a.writeHead(n, { 'Content-Type': t, 'Cache-Control': 'no-store' }).end(b);
   if (p.startsWith('/dienst/')) { if (p === '/dienst/loeschen') geloescht++; return s(200, 'application/json', '{"m":"x","weg":true,"liste":[]}'); }
   const f = normalize(join(WEB, p === '/' ? 'index.html' : p)); if (!f.startsWith(normalize(WEB)) || !existsSync(f) || sperre && p.endsWith(sperre)) return s(404, 'text/plain', '');
-  s(200, TYP[extname(f)] || 'application/octet-stream', readFileSync(f));
+  setTimeout(() => s(200, TYP[extname(f)] || 'application/octet-stream', readFileSync(f)), langsam && p.endsWith(langsam) ? 2000 : 0);
 }); await new Promise(r => server.listen(0, '127.0.0.1', r));
 const ORT = `http://127.0.0.1:${server.address().port}/`, warte = ms => new Promise(r => setTimeout(r, ms));
 
@@ -22,7 +22,7 @@ async function seite(t = 'costa') {
   let n = 0; const W = {}, fehler = []; ws.onmessage = m => { const d = JSON.parse(m.data); if (d.method === 'Runtime.exceptionThrown') fehler.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); W[d.id]?.(d.result); };
   const cmd = (method, params = {}) => new Promise(r => { W[++n] = r; ws.send(JSON.stringify({ id: n, method, params })); });
   const js = async e => { const r = await cmd('Runtime.evaluate', { expression: `(async () => { const $ = s => document.querySelector(s), W = ms => new Promise(r => setTimeout(r, ms)); ${e} })()`, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
-  await cmd('Runtime.enable'); await cmd('Page.navigate', { url: `${ORT}?shot&fix&t=${t}&liste=${ORT}dienst` }); let da = false; for (let k = 0; k < 300 && !da; k++) { await warte(100); da = await js("return document.title === 'ok'"); } assert.ok(da, 'Das Spiel startet nicht: ' + fehler[0]); return { js, fehler };
+  await cmd('Runtime.enable'); await cmd('Page.navigate', { url: `${ORT}?shot&fix&t=${t}&liste=${ORT}dienst` }); let da = false; for (let k = 0; k < 300 && !da; k++) { await warte(100); da = await js("return document.title === 'ok'"); } assert.ok(da, 'Das Spiel startet nicht: ' + fehler[0]); return { js, fehler, cmd };
 }
 let gut = 0; const test = async (name, f) => { try { await f(); gut++; console.log('ok     ' + name); } catch (e) { process.exitCode = 1; console.log('FEHLER ' + name + '\n       ' + e.message.split('\n').slice(0, 6).join('\n       ')); } };
 
@@ -37,7 +37,7 @@ async function strecken(ids) {
   });
 }
 async function menue() {
-  const s = await seite(), { js } = s;
+  const s = await seite(), { js, cmd } = s;
   await test('Doppelklick löscht keine Einträge', async () => {
     await js(`localStorage.setItem('er_id', 'a'.repeat(32)); $('#menu [data-a=bl]').click(); await W(300); const b = $('[data-a=bldel]'); b.click(); b.click(); await W(300);`); assert.equal(geloescht, 0); // der zweite Klick kam zu schnell
     await js(`await W(500); $('[data-a=bldel]').click(); for (let k = 0; k < 100 && localStorage.getItem('er_id'); k++) await W(50); $('[data-a=blx]').click();`); assert.equal(geloescht, 1); assert.equal(await js("return localStorage.getItem('er_id')"), null);
@@ -55,6 +55,16 @@ async function menue() {
   await test('Altes Ergebnis stört das neue Rennen nicht', async () => assert.deepEqual(await js(`const taste = () => dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })); __start('race'); __g.count = 0; __g.finish(); taste(); const b = $('#pause [data-a=again]'); b.click(); await W(600); b.click(); await W(1800); return [$('#res').hidden, __g.over];`), [true, false]));
   await test('Pause direkt nach dem Ziel verschluckt das Ergebnis nicht', async () => assert.equal(await js(`__start('race'); __g.finish(); dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })); $('#pause [data-a=resume]').click(); await W(1900); return $('#res').hidden;`), false));
   await test('Musik schweigt, wenn der Tab beim Ergebnis verdeckt ist', async () => assert.deepEqual(await js(`const zu = v => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')); }, L = []; __s.pause(false); await W(100); L.push(__s.el.paused); zu(true); L.push(__s.el.paused); zu(false); await W(100); L.push(__s.el.paused); $('#res [data-a=menu]').click(); return [...L, __s.el.paused];`), [false, true, false, true]));
+  await test('Gehaltene Leertaste im Ziel drückt nicht „Nochmal“', async () => {
+    const taste = (type, autoRepeat = false) => cmd('Input.dispatchKeyEvent', { type, autoRepeat, code: 'Space', key: ' ', windowsVirtualKeyCode: 32, ...(type === 'keyDown' ? { text: ' ' } : {}) });
+    await js(`__start('race'); __g.count = 0;`); await taste('keyDown'); await js(`__g.finish();`); for (let k = 0; k < 100 && await js(`return $('#res').hidden;`); k++) { await taste('keyDown', true); await warte(30); }
+    assert.equal(await js(`return document.activeElement.dataset.a;`), 'again'); for (let k = 0; k < 3; k++) await taste('keyDown', true); await taste('keyUp'); await warte(200); assert.deepEqual(await js(`return [$('#res').hidden, __g.over];`), [false, true]);
+  });
+  await test('Einstellungen kurz vor dem Ergebnis geöffnet: Motor bleibt hörbar', async () => assert.deepEqual(await js(`__start('race'); __g.finish(); $('#gear').click(); const auf = !$('#opt').hidden; await W(1900); const da = !$('#res').hidden; $('#res [data-a=again]').click(); const still = __s.still; __g.setup('menu'); return [auf, da, still];`), [true, true, false]));
+  await test('SUV lädt noch: Das Rennen wartet darauf', async () => {
+    langsam = 'suv.bin'; const wagen = v => `{ const e = $('[data-c]'); e.value = '${v}'; e.dispatchEvent(new Event('change')); }`, r = await js(`dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })); $('#pause [data-a=menu]').click(); await W(600); $('#pause [data-a=menu]').click(); await W(300); ${wagen('suv')} $('#menu [data-a=race]').click(); await W(500); const faehrt = () => document.body.classList.contains('play'), frueh = faehrt(); for (let k = 0; k < 100 && !faehrt(); k++) await W(50); return [frueh, faehrt(), $('#load').hidden, __g.p.f.top];`); langsam = '';
+    assert.deepEqual(r, [false, true, true, .935]); await js(`${wagen('sport')} await W(100); __g.setup('menu');`);
+  });
   await test('Zwei Änderungen kurz nacheinander: die letzte gilt', async () => assert.deepEqual(await js(`${wahl('tag')} await W(450); ${wahl('nacht')} ${fertig} return [$('[data-w=time]').value, ${NACHT}];`), ['nacht', true]));
   await test('Zweiter Finger nimmt das Lenkrad nicht weg', async () => assert.equal(await js(`const P = (t, id, x) => $('#c').dispatchEvent(new PointerEvent(t, { pointerId: id, clientX: x, clientY: 400, bubbles: true })); __start('race'); __g.count = 0; P('pointerdown', 1, 300); P('pointermove', 1, 360); P('pointerdown', 2, 700); P('pointerup', 2, 700); __f(1 / 60); const st = __g.inp.st; P('pointerup', 1, 360); return st;`), 1));
   await test('Grafikkarte kurz weg: danach stimmt die Helligkeit', async () => {
