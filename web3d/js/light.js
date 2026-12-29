@@ -164,3 +164,4 @@ export function makeSky(renderer) {
   const bg = make(1024, 0, TH.disc), refl = make(256, 0, 0), gr = make(256, 1, 0); U.tSky.value = refl.texture;
   const pm = new THREE.PMREMGenerator(renderer), er = pm.fromCubemap(gr.texture); gr.dispose(); pm.dispose(); return { bg: bg.texture, env: er.texture, dispose() { bg.dispose(); refl.dispose(); er.dispose(); mat.dispose(); } };
 }
+export const HSCHNEE = 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .76, .85), smoothstep(.45, .8, (vec4(normalize(vNormal), 0.) * viewMatrix).y + (hn - .5) * .7));'; // Schnee auf Hecken
