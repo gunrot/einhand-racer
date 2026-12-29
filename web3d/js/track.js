@@ -108,8 +108,8 @@ export function at(s, o = {}) {
 const tmp = {};
 export function pos(s, d, out) { const a = at(s, tmp); out.x = a.x - a.tz * d; out.z = a.z + a.tx * d; out.y = a.y = a.y - a.bank * d; return a; } // Rückgabe wie at(), y aber an der Stelle d, die Straße liegt in Kurven schräg
 export function nearest(x, z) {
-  let i = T.grid ? T.grid.g[clamp(Math.floor((z - T.grid.z0) / T.grid.c), 0, T.grid.nz - 1) * T.grid.nx + clamp(Math.floor((x - T.grid.x0) / T.grid.c), 0, T.grid.nx - 1)] : T.near[Math.floor((Math.atan2(z, x) / (Math.PI * 2) + 1) % 1 * 1440) % 1440]; const D = q => { const a = x - T.x[q], b = z - T.z[q]; return a * a + b * b; };
-  let best = i, bd = D(i); for (let st = 64; st >= 1; st >>= 1) for (let g = 0; g < 6; g++) { let m = 0; for (const e of [st, -st]) { const q = (best + e + T.N) % T.N, d = D(q); if (d < bd) { bd = d; m = 1; best = q; } } if (!m) break; }
+  let i = T.grid ? T.grid.g[clamp(Math.floor((z - T.grid.z0) / T.grid.c), 0, T.grid.nz - 1) * T.grid.nx + clamp(Math.floor((x - T.grid.x0) / T.grid.c), 0, T.grid.nx - 1)] : T.near[Math.floor((Math.atan2(z, x) / (Math.PI * 2) + 1) % 1 * 1440) % 1440]; const X = T.x, Z = T.z, N = T.N;
+  let best = i, bd = (x - X[i]) * (x - X[i]) + (z - Z[i]) * (z - Z[i]); for (let st = 64; st >= 1; st >>= 1) for (let g = 0; g < 6; g++) { let m = 0; for (let e = st, k = 0; k < 2; k++, e = -st) { const q = (best + e + N) % N, a = x - X[q], b = z - Z[q], d = a * a + b * b; if (d < bd) { bd = d; m = 1; best = q; } } if (!m) break; } // läuft beim Laden hunderttausendfach, darum ohne Hilfsfunktion
   const dx = x - T.x[best], dz = z - T.z[best]; return { i: best, d: Math.sqrt(bd), side: -dx * T.tz[best] + dz * T.tx[best] };
 }
 // Querlage an Station j in einer Engstelle: Die Fahrbahn wird gestaucht, alles daneben rückt nach

@@ -41,21 +41,24 @@ const nahL = p => LINIEN.filter(L => linie(L, p.x, p.y, p.z) > .002);
 const fein = (L, x, y, z) => { let d = dist(x, y, z); for (const l of L) d -= l.h * linie(l, x, y, z); return d; };
 const grad = (p, L = [], e = .0005) => V(fein(L, p.x + e, p.y, p.z) - fein(L, p.x - e, p.y, p.z), fein(L, p.x, p.y + e, p.z) - fein(L, p.x, p.y - e, p.z), fein(L, p.x, p.y, p.z + e) - fein(L, p.x, p.y, p.z - e)).normalize();
 
-// Netz um dist = 0: Raster ab O mit Zellen S und N Punkten je Achse
-export function netz(dist, S, O, N) {
-  const D = new Float32Array(N[0] * N[1] * N[2]), id = new Int32Array(D.length).fill(-1), at = (i, j, k) => i + N[0] * (j + N[1] * k);
-  for (let k = 0; k < N[2]; k++) for (let j = 0; j < N[1]; j++) for (let i = 0; i < N[0];) { const d = dist(O[0] + i * S, O[1] + j * S, O[2] + k * S); let n = Math.max(1, Math.floor(Math.abs(d) / S * .7)); while (n-- && i < N[0]) D[at(i++, j, k)] = d; } // weit weg von der Haut in großen Schritten
-  const P = [], I = [], E = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3], [2, 6], [3, 7], [4, 5], [4, 6], [5, 7], [6, 7]];
-  for (let k = 0; k < N[2] - 1; k++) for (let j = 0; j < N[1] - 1; j++) for (let i = 0; i < N[0] - 1; i++) {
-    if (Math.abs(D[at(i, j, k)]) > S * 2) continue; const c = [0, 1, 2, 3, 4, 5, 6, 7].map(q => D[at(i + (q & 1), j + (q >> 1 & 1), k + (q >> 2))]); let n = 0, x = 0, y = 0, z = 0;
-    for (const [a, b] of E) if (c[a] < 0 !== c[b] < 0) { const t = c[a] / (c[a] - c[b]), m = s => (a >> s & 1) + t * ((b >> s & 1) - (a >> s & 1)); x += m(0); y += m(1); z += m(2); n++; }
-    if (n) { id[at(i, j, k)] = P.length; P.push(V(O[0] + (i + x / n) * S, O[1] + (j + y / n) * S, O[2] + (k + z / n) * S)); }
+// Netz um dist = 0: Raster ab O mit Zellen S und N Punkten je Achse. Folgt von ein paar Startzellen aus der Haut, der Rest des Rasters wird nie gerechnet
+// shortcut: Startzellen nur in jeder vierten Reihe, ein loses Teil unter 4 Zellen Höhe und Tiefe kann fehlen, dann jede Reihe absuchen
+export function netz(dist, S, O, [A, B, C]) {
+  const F = A * B, D = new Float32Array(F * C).fill(NaN), id = new Int32Array(F * C).fill(-1), ecke = [0, 1, A, A + 1, F, F + 1, F + A, F + A + 1], Z = [];
+  const wert = (i, j, k) => { const c = i + A * j + F * k; if (D[c] !== D[c]) D[c] = dist(O[0] + i * S, O[1] + j * S, O[2] + k * S); return D[c]; };
+  const maske = (i, j, k) => { let m = 0; for (let q = 0; q < 8; q++) if (wert(i + (q & 1), j + (q >> 1 & 1), k + (q >> 2)) < 0) m |= 1 << q; return m; }; // Ecken unter der Haut
+  const pruef = (i, j, k) => { if (i < 0 || j < 0 || k < 0 || i > A - 2 || j > B - 2 || k > C - 2) return; const c = i + A * j + F * k; if (id[c] !== -1) return; const m = maske(i, j, k); id[c] = -2; if (m && m !== 255) Z.push(c); };
+  for (let k = 0; k < C; k += 4) for (let j = 0; j < B; j += 4) for (let i = 0, alt = 0, v = wert(0, j, k); i < A;) { const d = wert(i, j, k); if (d < 0 !== v < 0) for (let q = alt; q < i; q++) pruef(q, j, k); v = d; alt = i; i += Math.max(1, Math.floor(Math.abs(d) / S * .7) | 0); } // weit weg von der Haut in großen Schritten
+  for (let h = 0; h < Z.length; h++) { const c = Z[h], i = c % A, j = Math.floor(c / A) % B, k = Math.floor(c / F), m = maske(i, j, k), quer = f => (m & f) !== 0 && (m & f) !== f; if (quer(0x55)) pruef(i - 1, j, k); if (quer(0xaa)) pruef(i + 1, j, k); if (quer(0x33)) pruef(i, j - 1, k); if (quer(0xcc)) pruef(i, j + 1, k); if (quer(0x0f)) pruef(i, j, k - 1); if (quer(0xf0)) pruef(i, j, k + 1); }
+  Z.sort((a, b) => a - b); const P = [], I = [], E = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3], [2, 6], [3, 7], [4, 5], [4, 6], [5, 7], [6, 7]];
+  for (const c of Z) {
+    const i = c % A, j = Math.floor(c / A) % B, k = Math.floor(c / F); let n = 0, x = 0, y = 0, z = 0;
+    for (const [a, b] of E) { const u = D[c + ecke[a]], v = D[c + ecke[b]]; if (u < 0 === v < 0) continue; const t = u / (u - v); x += (a & 1) + t * ((b & 1) - (a & 1)); y += (a >> 1 & 1) + t * ((b >> 1 & 1) - (a >> 1 & 1)); z += (a >> 2) + t * ((b >> 2) - (a >> 2)); n++; }
+    id[c] = P.length; P.push(V(O[0] + (i + x / n) * S, O[1] + (j + y / n) * S, O[2] + (k + z / n) * S));
   }
-  for (let k = 1; k < N[2] - 1; k++) for (let j = 1; j < N[1] - 1; j++) for (let i = 1; i < N[0] - 1; i++) {
-    if (Math.abs(D[at(i, j, k)]) > S * 2) continue; const a = D[at(i, j, k)] < 0, q = (b, w, x, y, z) => { if (b < 0 === a) return; a ? I.push(w, x, y, w, y, z) : I.push(w, y, x, w, z, y); };
-    q(D[at(i + 1, j, k)], id[at(i, j - 1, k - 1)], id[at(i, j, k - 1)], id[at(i, j, k)], id[at(i, j - 1, k)]);
-    q(D[at(i, j + 1, k)], id[at(i - 1, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], id[at(i, j, k - 1)]);
-    q(D[at(i, j, k + 1)], id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i, j, k)], id[at(i - 1, j, k)]);
+  for (const c of Z) { // je Kante durch die Haut ein Viereck aus den vier Zellen daran
+    const a = D[c] < 0, q = (b, w, x, y, z) => { if (D[b] < 0 === a) return; a ? I.push(id[w], id[x], id[y], id[w], id[y], id[z]) : I.push(id[w], id[y], id[x], id[w], id[z], id[y]); };
+    if (c % A && Math.floor(c / A) % B && c >= F) { q(c + 1, c - A - F, c - F, c, c - A); q(c + A, c - 1 - F, c - 1, c, c - F); q(c + F, c - 1 - A, c - A, c, c - 1); }
   }
   return { P, I };
 }

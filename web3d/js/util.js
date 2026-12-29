@@ -43,14 +43,14 @@ export function merge(list, attrs = ['position', 'normal', 'uv']) {
   for (const [g, m, idx, e] of L) {
     const c = g.attributes.position.count; if (m) nm.getNormalMatrix(m); const flip = m && m.determinant() < 0;
     for (const a of attrs) {
-      const s = sizes[a], src = g.attributes[a];
+      const s = sizes[a], src = g.attributes[a]; if (src?.array.length === c * s && !(m && (a === 'position' || a === 'normal'))) { out[a].set(src.array, vo * s); continue; } // nichts zu drehen: am Stück kopieren
       for (let i = 0; i < c; i++) {
         if (a === 'part') { out[a][vo + i] = src ? src.array[i] : (e.part || 0); continue; }
         if (a === 'color' && !src) { const k = e.color || [1, 1, 1]; out[a].set(k, (vo + i) * 3); continue; }
         if (!src) continue;
         if (s === 2) { out[a][(vo + i) * 2] = src.array[i * 2]; out[a][(vo + i) * 2 + 1] = src.array[i * 2 + 1]; continue; }
         v.fromArray(src.array, i * 3); if (m && a === 'position') v.applyMatrix4(m); else if (m && a === 'normal') v.applyMatrix3(nm).normalize();
-        v.toArray(out[a], (vo + i) * 3);
+        const o = out[a], j = (vo + i) * 3; o[j] = v.x; o[j + 1] = v.y; o[j + 2] = v.z;
       }
     }
     const k = idx ? idx.length : c;
