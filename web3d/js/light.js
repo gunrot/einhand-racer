@@ -7,9 +7,9 @@ export const GRID = { nx: 416, nz: 320, c: 8, x0: -1664, z0: -1280 };
 const G = GRID;
 export const U = { // gemeinsame Uniforms
   uSun: { value: SUN }, uSunCol: { value: new THREE.Color(1.0, .66, .36) }, uTime: { value: 0 }, tBake: { value: null }, tHeight: { value: null }, tNoise: { value: null },
-  uGrid: { value: new THREE.Vector4(G.x0, G.z0, 1 / (G.nx * G.c), 1 / (G.nz * G.c)) }, uA0: col(), uA1: col(), uS0: col(), uS1: col(), uC0: col(), uC1: col(), uGr: col(), uCl: { value: 1 }, uSchatt: { value: 1 }, uFogK: { value: 1 }, uNight: { value: 0 }, uIce: { value: 0 }, uHeadP: { value: new THREE.Vector3() }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uHeadI: { value: 0 }, uLampK: { value: .12 }, uCamV: { value: new THREE.Vector3() }, uIn: { value: 0 }, tSky: { value: null },
+  uGrid: { value: new THREE.Vector4(G.x0, G.z0, 1 / (G.nx * G.c), 1 / (G.nz * G.c)) }, uA0: col(), uA1: col(), uS0: col(), uS1: col(), uC0: col(), uC1: col(), uGr: col(), uCl: { value: 1 }, uSchatt: { value: 1 }, uGlanz: { value: 1 }, uFogK: { value: 1 }, uNight: { value: 0 }, uIce: { value: 0 }, uHeadP: { value: new THREE.Vector3() }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uHeadI: { value: 0 }, uLampK: { value: .12 }, uCamV: { value: new THREE.Vector3() }, uIn: { value: 0 }, tSky: { value: null },
 };
-export function applyTheme() { SUN.set(...TH.sun).normalize(); const S = (k, a) => U[k].value.setRGB(...a); S('uSunCol', TH.sunCol); S('uA0', TH.air[0]); S('uA1', TH.air[1]); S('uS0', TH.sky[0]); S('uS1', TH.sky[1]); S('uC0', TH.cloud[0]); S('uC1', TH.cloud[1]); const g = TH.ice ? [.60, .64, .72] : TH.g.dry, k = (TH.night ? .12 : .55) * (TH.ice ? .5 : 1); /* Licht vom Boden, im Winter vom Schnee */ U.uSchatt.value = TH.night ? 1 : 1.5; S('uGr', [g[0] * k, g[1] * k, g[2] * k]); U.uCl.value = TH.cloudAmt; U.uFogK.value = TH.fog; U.uNight.value = TH.night ? (TH.disc ? 2 : 1) : 0; /* 2 = Sterne */ U.uIce.value = TH.ice && !TH.sea ? 1 : 0; U.uHeadI.value = TH.head; U.uLampK.value = TH.rost ? .012 : .12; /* hohe Brücken liegen weit über dem Gelände */ }
+export function applyTheme() { SUN.set(...TH.sun).normalize(); const S = (k, a) => U[k].value.setRGB(...a); S('uSunCol', TH.sunCol); S('uA0', TH.air[0]); S('uA1', TH.air[1]); S('uS0', TH.sky[0]); S('uS1', TH.sky[1]); S('uC0', TH.cloud[0]); S('uC1', TH.cloud[1]); const g = TH.ice ? [.60, .64, .72] : TH.g.dry, k = (TH.night ? .12 : .55) * (TH.ice ? .5 : 1); /* Licht vom Boden, im Winter vom Schnee */ U.uSchatt.value = TH.night ? 1 : 1.5; S('uGr', [g[0] * k, g[1] * k, g[2] * k]); U.uCl.value = TH.cloudAmt; U.uFogK.value = TH.fog; U.uNight.value = TH.night ? (TH.disc ? 2 : 1) : 0; /* 2 = Sterne */ U.uIce.value = TH.ice && !TH.sea ? 1 : 0; U.uHeadI.value = TH.head; U.uGlanz.value = TH.disc ? TH.head > 0 ? .4 : 1 : .05; /* hinter Wolken spiegelt sich keine Sonne, der Mond auf nassem Asphalt sonst zu grell */ U.uLampK.value = TH.rost ? .012 : .12; /* hohe Brücken liegen weit über dem Gelände */ }
 // Deckenlampen der Galerien, nur nachts. Im Takt der Laternen, damit in der Großstadt die Spiegelungen auf der Fahrbahn dazu passen
 export function galerieLampen() { const L = []; if (TH.night) for (const [a, b] of TH.gallery) for (let i = Math.ceil((a * T.N + 1) / 7) * 7; i < b * T.N - 1; i += 7) for (const d of [-7, 7]) L.push({ i, d, x: T.x[i] - T.tz[i] * d, z: T.z[i] + T.tx[i] * d }); return L; }
 export function lampSpots() { const L = [], o = {}; for (const [a, b] of TH.lamps) for (let i = Math.round(a * T.N); i < b * T.N - 3; i += 7) { const j = (i + T.N) % T.N; if ([1, 4, 6].includes(T.kind[j]) || CROSS.some(c => Math.abs(c.i - j) < 5)) continue; if (TH.map === 1 && j > .603 * T.N && j < .733 * T.N) { pos(i * T.ds, 0, o); L.push({ i, s: 0, x: o.x, z: o.z }); continue; } for (const s of [1, -1]) { const k = i + (s > 0 && !TH.night ? 3 : 0); pos(k * T.ds, quer((k + T.N) % T.N, s * 9.2), o); L.push({ i: k, s, x: o.x, z: o.z }); } } return L; }
@@ -58,7 +58,7 @@ C.fog_vertex = `{ vec4 q = vec4(transformed, 1.);
 q = instanceMatrix * q;
 #endif
 vWP = (modelMatrix * q).xyz; }`;
-C.fog_pars_fragment = 'varying vec3 vWP;\nuniform sampler2D tBake, tHeight; uniform vec4 uGrid; uniform vec3 uHeadP, uHeadD; uniform float uHeadI, uSchatt, uLampK;\n' + FOG_GLSL + 'float gTun; vec2 gBake;';
+C.fog_pars_fragment = 'varying vec3 vWP;\nuniform sampler2D tBake, tHeight; uniform vec4 uGrid; uniform vec3 uHeadP, uHeadD; uniform float uHeadI, uSchatt, uGlanz, uLampK;\n' + FOG_GLSL + 'float gTun; vec2 gBake;';
 C.fog_fragment = 'gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vWP);';
 for (const k of ['sprite', 'basic']) { const L = THREE.ShaderLib[k]; for (const a of ['vertexShader', 'fragmentShader']) L[a] = L[a].replace(/#include <fog_\w+>/g, ''); } // Symbole und Bodenschatten ohne Dunst
 const ao0 = C.aomap_fragment;
@@ -73,9 +73,12 @@ C.aomap_fragment = ao0 + /* glsl */`
   #ifdef TUNNEL
   gTun = max(gTun, smoothstep(uHeadI > 0. ? -1. : 2., uHeadI > 0. ? 3. : 16., min(vQ.x - uTun.x, uTun.y - vQ.x)));
   #endif
+  #ifdef STRASSE
+  if (sTun >= 0.) { gTun = sTun; b.r *= 1. - smoothstep(0., .02, sTun); } // Am Portal endet die Sonne sofort, das Himmelslicht erst nach und nach. Die Geländehöhe taugt dort nicht, das Lampenlicht begänne schon im Freien
+  #endif
   b.r *= 1. - gTun; b.g *= 1. - .93 * gTun; gBake = b;
   float s = smoothstep(.0, .75, b.r);
-  reflectedLight.directDiffuse *= s; reflectedLight.directSpecular *= uHeadI > 0. ? s * .4 : s; // Mondlicht spiegelt auf nassem Asphalt sonst zu grell
+  reflectedLight.directDiffuse *= s; reflectedLight.directSpecular *= s * uGlanz;
   reflectedLight.indirectDiffuse *= b.g * mix(uSchatt, 1., max(s, gTun)); /* Bergschatten am Tag etwas aufhellen */ reflectedLight.indirectSpecular *= mix(b.g, 1., .25) * (1. - .8 * gTun);
   #ifdef USE_CLEARCOAT
   clearcoatSpecularDirect *= s; clearcoatSpecularIndirect *= 1. - .8 * gTun;
