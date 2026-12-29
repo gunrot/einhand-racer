@@ -29,10 +29,10 @@ let gut = 0; const test = async (name, f) => { try { await f(); gut++; console.l
 async function strecken(ids) {
   const s = await seite(ids[0]); for (const id of ids) await test('Strecke ' + id, async () => {
     // Endlos mit Turbo, dann ein ganzes Rennen auf „Leicht“ ohne Turbo und Bremse: Das darf niemand gewinnen
-    const suv = id.length % 2, [endlos, rennen] = await s.js(`await __o({ land: '${suv ? 'winter' : 'auto'}' }, '${id}'); __g.diff = 'leicht'; __g.auto = true; const R = [], alt = __g.ui.finish; let ende = null; __g.ui.finish = r => { ende = r; };
+    const suv = id.length % 2, [endlos, rennen, netze] = await s.js(`await __o({ land: '${suv ? 'winter' : 'auto'}' }, '${id}'); __g.diff = 'leicht'; __g.auto = true; const R = [], alt = __g.ui.finish; let ende = null; __g.ui.finish = r => { ende = r; };
       for (const [art, auto, max] of [['endlos', '${suv ? 'sport' : 'suv'}', 1500], ['race', '${suv ? 'suv' : 'sport'}', 24000]]) { await __g.setCar(auto); if (art === 'race') __g.bot = function () { return { ...Object.getPrototypeOf(this).bot.call(this), boost: false, brake: false }; }; __g.setup(art); __g.count = 0; ende = null; let kaputt = 0;
         for (let n = 0; n < max && !ende; n++) { if (art === 'endlos') { __g.clock = 20; __g.lives = 3; } __g.update(1 / 60); for (const e of [__g.p, ...__g.traffic, ...__g.rivals, ...__g.cops, ...__g.crossing]) if ((e.active || e.player) && ![e.s, e.d, e.y, e.v].every(Number.isFinite)) kaputt++; } __f(1 / 60); R.push([kaputt, Math.round(__g.p.prog), ende]); }
-      delete __g.bot; __g.auto = false; __g.ui.finish = alt; return R;`);
+      delete __g.bot; __g.auto = false; __g.ui.finish = alt; let netze = 0; __g.scene.traverse(({ geometry: g }) => { const p = g?.attributes.position; if (!p) return; if (g.index?.array.some(i => i >= p.count) || p.array.some(v => !Number.isFinite(v))) netze++; }); return [...R, netze]; /* Dreiecke ohne Punkt ragen als Stäbe heraus */`); assert.equal(netze, 0, 'kaputte Formen');
     for (const [kaputt, weg] of [endlos, rennen]) { assert.equal(kaputt, 0, 'ungültige Werte'); assert.ok(weg > 600, 'nur ' + weg + ' m gefahren'); } const e = rennen[2]; assert.ok(e && (e.timeout || e.dead || e.rank > 1), 'ohne Turbo und Bremse gewonnen: ' + JSON.stringify(e)); assert.deepEqual(s.fehler.splice(0), []);
   });
 }
