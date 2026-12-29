@@ -5,10 +5,9 @@ README auf Englisch, Commit-Nachrichten auf Deutsch, das Spiel auf Deutsch und E
 
 ## Regeln
 - Committen und pushen erst nach einem ausdrücklichen Ja. Ein Push auf `main` stellt das Spiel sofort auf GitHub Pages online.
-- Dateien einzeln stagen, nie `git add -A`. Nicht mit committen: `godot/project.godot` (lokale Änderungen durch Godot).
-  Die erste Fassung liegt unter der Marke `godot-v1`, der Ordner `legacy/` nur noch lokal.
+- Dateien einzeln stagen, nie `git add -A`.
+  Die Godot-Fassungen sind eingestellt: die erste unter der Marke `godot-v1` (Ordner `legacy/` nur noch lokal), die Portierung unter `godot-v2`.
 - Nur selbst angelegte Dateien löschen. Vom Nutzer gestartete Programme nicht beenden.
-- Neues kommt zuerst in `web3d/` (three.js). `godot/` ist die Portierung und wird später nachgezogen.
 - Benachbarte Demo-Projekte sind nur Quelle: Daten und Modelle daraus übernehmen, dort nichts ändern, keinen Code kopieren.
 - Karten nur aus offenen Daten mit Quellenangabe, keine Daten aus Google Maps oder Street View.
 - Fremdes Material immer an allen Stellen eintragen: `CREDITS.md`, `web3d/CREDITS.txt`, `web3d/js/credits.js` (mit Übersetzung in `i18n.js`).
@@ -92,6 +91,5 @@ Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd we
 - F3 zeigt im Spiel Bildrate und Ruckler.
 
 ## Offene Punkte
-- Die Godot-Fassung kennt Hickengrund, SUV, Vollbild, SUV-Fahrgefühl und den neuen Ausbau von Fürth noch nicht.
 - Fürth auf „Normal“ schafft der automatische Testfahrer fast nie. Der Nutzer hat es am 26.12.2026 gewonnen, mit 149.000 Punkten (Auto unbekannt). Der Testfahrer taugt dort also nicht als Maß für die Schwierigkeit.
 - Vollbild und Bildrate auf einem echten Handy sind noch nicht bestätigt.

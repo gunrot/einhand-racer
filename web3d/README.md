@@ -1,7 +1,6 @@
 # Einhand-Racer (web version)
 
 The game, built with three.js. No build step, no dependencies to install.
-`.gdignore` keeps Godot out of this folder.
 
 Start (modules do not load by double-click, hence the small server):
 

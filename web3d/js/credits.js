@@ -1,5 +1,5 @@
 // Abspann: alles, was nicht aus diesem Projekt stammt. Texte in Deutsch, englische Fassung in i18n.js.
-// Neue Quelle: hier und in ../CREDITS.txt ergänzen, für Godot in godot/credits.gd.
+// Neue Quelle: hier und in ../CREDITS.txt ergänzen.
 import { tr, known } from './i18n.js';
 const PH = 'https://polyhaven.com/a/';
 // Reihenfolge = Dateien audio/m1.mp3, m2.mp3 …
