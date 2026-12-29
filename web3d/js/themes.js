@@ -53,6 +53,16 @@ export const THEMES = {
     base: 12, inner: { roll: 9, h: 6, rh: 34, r0: 180, r1: 700, crag: 0, bank: 0 }, outer: { roll: 10, h: 26, rh: 150, r0: 210, r1: 560, crag: 3, bank: 0 },
     sun: [.70, .30, .42], sunCol: [1, .70, .36], light: [1, .80, .52], power: 5, env: .9, exp: 1.24, fog: 1.5, air: [[.50, .45, .43], [1, .66, .36]], sky: [[.56, .50, .48], [.16, .28, .48]], cloud: [[.42, .36, .37], [1.15, .82, .56]], cloudAmt: .6,
     g: { rockA: [.15, .105, .085], rockB: [.34, .25, .185], dry: [.47, .315, .115], grn: [.33, .245, .075], soil: [.36, .165, .075], sand: [.44, .29, .16], gmix: [.40, .72], slope: [.80, .62], snow: 9999 }, wasser: [[.105, .070, .038], [.070, .070, .055]], stone: [.70, .50, .36], plants: { gra: 7, bush: .5, dbush: .5, rock: .8 }, far: ['akazie', [1.25, 1.15, .55], .42] },
+  // Hinterm Haus: ein Garten im Maßstab 1 : 60, das Auto ist ein Spielzeugauto. Bauten und Pflanzen in js/garten.js, Zonen und Boden in js/track.js und js/world.js.
+  // zonen = [Art, Station, Querlage, halbe Breite quer, halbe Länge längs]: platte = Terrasse, beet, sand, teich (Ellipse). Der Rest ist Rasen
+  // Anteile der Runde: tisch (Tisch über der Straße), stuhl, ameisen, sprenger, hecke, wand (Schuppen), waesche, zwerg, schlauch
+  garten: { name: 'Hinterm Haus', sub: 'Garten in Riesengröße', diff: 'mittel', race: .94, clock: .95, text: 'Du bist sieben Zentimeter lang. Der Rasen ist ein Wald, der Salat ein Haus und die Schnecke hat Vorfahrt.', garten: 1, laps: 2, welle: .45, kuppen: [.945], ax: 1040, az: 780,
+    F: [1, 1, 1.02, .95, .86, .92, 1.04, 1.02, .92, .90, 1.0, 1.03, 1.0, 1.0, .94, .86, .90, 1.0, 1.04, .95, .88, .96, 1.03, 1.01], Y: [6, 6, 6, 7, 7, 7, 7, 6, 6, 6, 6, 5, 4, 4, 6, 7, 7, 7, 9, 22, 38, 34, 14, 6],
+    eben: [[0, .052, 6, .012], [.965, 1, 6, .012]], zonen: [['platte', 0, -45, 125, 285], ['beet', .33, 0, 190, 330], ['sand', .435, 0, 120, 170], ['teich', .522, 10, 210, 118]],
+    tisch: .014, stuhl: .036, ameisen: [.066, .122], sprenger: .104, hecke: [.152, .206], wand: [.603, .667], waesche: [.71, .775], zwerg: .868, schlauch: .945, katze: .765, fels: .418, leuchten: [[.058, .148, 26, -13.4, 13.4], [.682, .800, 26, -13.4, 13.4], [.928, .962, 26, -13.4, 13.4]], ueber: [[.004, .024], .036, [.150, .208], .945], eng: [[.612, .656]],
+    base: 6, inner: { roll: 5, h: 0, rh: 0, r0: 60, r1: 360, crag: 0, bank: 1 }, outer: { roll: 5, h: 0, rh: 0, r0: 60, r1: 360, crag: 0, bank: 1 }, tunnels: [[.222, .254]], bridges: [[.504, .540]], gallery: [], village: null, villas: 0, bars: ['wood', 'wood'], lamps: [[-.034, .046]],
+    sun: [-.62, .60, .42], sunCol: [1, .86, .64], light: [1, .92, .78], power: 5.1, env: .95, exp: 1.12, fog: .7, air: [[.52, .60, .70], [.92, .84, .72]], sky: [[.44, .57, .75], [.09, .23, .50]], cloud: [[.50, .54, .60], [1.08, 1.0, .92]], cloudAmt: .55,
+    g: { rockA: [.21, .19, .16], rockB: [.38, .35, .30], dry: [.150, .185, .050], grn: [.075, .150, .028], soil: [.105, .070, .042], sand: [.46, .36, .23], gmix: [.30, .60], slope: [.62, .46], snow: 9999 }, wasser: [[.085, .095, .040], [.020, .034, .022]], stone: [.60, .56, .50], plants: { rock: .25 }, far: null },
   // Detroit: frei erfunden, angelehnt an die Industrieecke im Südwesten der Stadt. Bauten in js/detroit.js, Fluss, Pfeiler und Klappbrücke in js/track.js.
   // Anteile der Runde: halle, hoch (Hochstraße mit Pfeilern in der Fahrbahn), klappe (Beginn der hochstehenden Klappe), werk, bahnhof, schrott, viertel. ueber = Stellen mit Bauwerken über der Fahrbahn
   detroit: { name: 'Detroit', sub: 'Stahl, Rost und Ruß', diff: 'schwer', race: .92, cross: [.200, .905], text: 'Rost, Ruß und Eisenpfeiler mitten auf der Straße. Die Klappbrücke klemmt halb offen. Rechts fliegst du, links kommt der Verkehr.', rost: 1, laps: 2, welle: .7, ax: 1040, az: 770,
@@ -75,7 +85,7 @@ export const THEMES = {
     sun: [.58, .60, .55], sunCol: [1, .89, .70], light: [1, .94, .82], power: 4.9, env: .95, exp: 1.12, fog: .85, air: [[.52, .61, .74], [.90, .85, .76]], sky: [[.42, .56, .76], [.08, .21, .48]], cloud: [[.50, .54, .61], [1.08, 1.02, .95]], cloudAmt: .75,
     g: { rockA: [.21, .19, .16], rockB: [.36, .33, .28], dry: [.225, .235, .075], grn: [.095, .165, .038], soil: [.20, .155, .10], sand: [.34, .31, .25], gmix: [.30, .60], slope: [.70, .54], snow: 9999 }, stone: [.19, .185, .18], plants: { gra: 6, bush: 1.2, rock: .25, fir: 3.2, oak: 1.7 }, far: null },
 };
-export const ORDER = ['costa', 'staub', 'wald', 'wein', 'alpen', 'schnee', 'urwald', 'savanne', 'stadt', 'detroit', 'fuerth', 'hicken'];
+export const ORDER = ['costa', 'staub', 'wald', 'wein', 'alpen', 'schnee', 'urwald', 'savanne', 'garten', 'stadt', 'detroit', 'fuerth', 'hicken'];
 // Weitere Routen: eigener Eintrag mit eigenen Rekorden. Alles, was hier nicht steht, kommt von `basis`. Neue Route auch in bestenliste/src/index.js eintragen
 // eck() macht aus einem Vieleck [x, z] einen Verlauf mit echten Ecken, weich = wie oft geglättet wird (runde Ecken)
 const eck = P => a => { const x = c(a), z = -s(a); let r = 0; P.forEach((p, i) => { const q = P[(i + 1) % P.length], ex = q[0] - p[0], ez = q[1] - p[1], d = x * ez - z * ex, v = (p[0] * z - p[1] * x) / d; if (d && v >= 0 && v <= 1) r = Math.max(r, (p[0] * ez - p[1] * ex) / d); }); return r; };
@@ -107,7 +117,7 @@ export let TH = THEMES.costa;
 export const TIMES = { auto: 'Vorgabe', morgen: 'Morgen', tag: 'Tag', abend: 'Abend', nacht: 'Nacht' };
 export const SKIES = { auto: 'Vorgabe', klar: 'Klar', nebel: 'Nebel', regen: 'Regen', gewitter: 'Gewitter', schneeregen: 'Schneeregen', schnee: 'Schneefall' };
 export const LANDS = { auto: 'Vorgabe', fruehling: 'Frühling', sommer: 'Sommer', herbst: 'Herbst', winter: 'Winter' };
-const OWN = { costa: 'abend', staub: 'tag', wald: 'morgen', urwald: 'morgen', savanne: 'abend', wein: 'tag', alpen: 'tag', schnee: 'abend', stadt: 'nacht', detroit: 'abend', fuerth: 'tag', hicken: 'tag' }, OWNSKY = { schnee: 'schnee', stadt: 'regen' }, OWNLAND = { schnee: 'winter', wein: 'herbst' };
+const OWN = { costa: 'abend', staub: 'tag', wald: 'morgen', urwald: 'morgen', savanne: 'abend', garten: 'tag', wein: 'tag', alpen: 'tag', schnee: 'abend', stadt: 'nacht', detroit: 'abend', fuerth: 'tag', hicken: 'tag' }, OWNSKY = { schnee: 'schnee', stadt: 'regen' }, OWNLAND = { schnee: 'winter', wein: 'herbst' };
 for (const k in ROUTEN) { const b = ROUTEN[k].basis; THEMES[k] = { ...THEMES[b], ...ROUTEN[k] }; for (const M of [OWN, OWNSKY, OWNLAND]) if (M[b]) M[k] = M[b]; }
 export const routen = id => [id, ...Object.keys(ROUTEN).filter(k => ROUTEN[k].basis === id)]; // alle Routen einer Umgebung, die erste ist die Hauptstrecke
 export const own = id => ({ time: TIMES[OWN[id]], sky: SKIES[OWNSKY[id] || 'klar'], land: LANDS[OWNLAND[id] || 'sommer'] }); // was „Vorgabe“ je Szene heißt
