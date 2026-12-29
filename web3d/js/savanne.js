@@ -48,8 +48,8 @@ export const schirm = (crown, R, q) => crown(R, [[0, 1.7, 0, 3.0, .5]], q, 3.4, 
 export function pflanzen({ def, put, crown, leafMat, trunk, tex, R, q, mat }) {
   const RR = rng(415), laub = leafMat(tex.bush, TH.spring ? 0x9fb866 : 0xb0ae62, 'aka', .38);
   // Schirmakazie: schräger Stamm, gegabelte Äste, flache Krone in zwei, drei Etagen
-  const ast = (h, r0, r1, l) => trunk(h, r0, r1, l), S = [[0, 6.9, 0, 4.9, .26], [2.6, 6.45, 1.0, 2.7, .22], [-2.7, 6.4, -.8, 2.8, .22], [.3, 7.35, -.4, 2.8, .2], [-.6, 6.2, 2.6, 2.1, .2]];
-  def('akazie', crown(RR, S, Math.round(98 * q), 1.6, .3), laub, merge([ast(3.3, .30, .20, .5), { g: ast(3.9, .17, .05, .9), m: M(.4, 3.0, 0, 0, 0, -.55) }, { g: ast(3.8, .16, .05, .9), m: M(.35, 2.9, 0, 0, Math.PI, .6) }, { g: ast(3.6, .13, .05, .7), m: M(.4, 3.1, 0, 0, 1.7, -.5) }, { g: ast(3.4, .12, .04, .7), m: M(.4, 3.1, 0, 0, -1.4, -.5) }]), 700);
+  const ast = (h, r0, r1, l) => trunk(h, r0, r1, l), S = [[0, 6.9, 0, 4.3, .26], [2.6, 6.45, 1.0, 2.4, .22], [-2.7, 6.4, -.8, 2.4, .22], [.3, 7.2, -.4, 2.4, .2], [-.6, 6.2, 2.6, 2.1, .2]];
+  def('akazie', crown(RR, S, Math.round(130 * q), 1.7, .3), laub, merge([ast(3.3, .30, .20, .5), { g: ast(3.9, .17, .05, .9), m: M(.4, 3.0, 0, 0, 0, -.55) }, { g: ast(3.8, .16, .05, .9), m: M(.35, 2.9, 0, 0, Math.PI, .6) }, { g: ast(3.6, .13, .05, .7), m: M(.4, 3.1, 0, 0, 1.7, -.5) }, { g: ast(3.4, .12, .04, .7), m: M(.4, 3.1, 0, 0, -1.4, -.5) }]), 700);
   // Kleiner Dornbaum
   def('dorn', crown(RR, [[0, 2.6, 0, 1.5, .7], [.7, 2.2, .3, 1.0, .5]], Math.round(30 * q), 1.25), leafMat(tex.bush, 0x9fa05e, 'dor', .4), merge([ast(1.8, .10, .06, .2), { g: ast(1.5, .06, .03, .3), m: M(.1, 1.0, 0, 0, .5, -.7) }]), 420);
   // Baobab: Flaschenstamm, kurze dicke Äste, spärliches Laub
