@@ -51,13 +51,13 @@ export function bestenliste({ store, an, fair }) {
       wahl = { szene: szene || wahl.szene, art: art || wahl.art, stufe: stufe || wahl.stufe }; const w = wahl, b = [w.szene, w.art, w.stufe].join('.'), h = $('#bl p'), ol = $('#bl ol'), s = $('#bszene');
       s.replaceChildren(...ORDER.flatMap(routen).map(k => { const t = THEMES[k], e = el('option', '', tr(t.name) + (t.route ? ': ' + tr(t.route) : '')); e.value = k; return e; })); s.value = w.szene;
       for (const [q, M, k] of [['#bart', ARTEN, 'art'], ['#bstufe', STUFEN, 'stufe']]) $(q).replaceChildren(...Object.entries(M).map(([v, t]) => { const e = el('button', '', tr(t)); e.dataset[k === 'art' ? 'ba' : 'bs'] = v; e.setAttribute('aria-pressed', v === w[k]); return e; }));
-      const x = $('[data-a=bldel]'); x.hidden = !store.get('id'); x.textContent = tr('Meine Einträge löschen'); x.dataset.sicher = ''; da('#bl', true); zeichne(ol, null, b); sag(h, 'Wird geladen …');
+      const x = $('[data-a=bldel]'); x.hidden = !store.get('id'); x.textContent = tr('Meine Einträge löschen'); da('#bl', true); zeichne(ol, null, b); sag(h, 'Wird geladen …');
       try { const j = await frage('/liste?b=' + b); if (w !== wahl) return; ordne(b, j.liste); zeichne(ol, j.liste, b); sag(h, j.liste.length ? '' : 'Noch kein Eintrag. Freie Bahn.'); } catch { if (w === wahl) { da('#bl', false); sag(h, 'Die Bestenliste ist gerade nicht erreichbar.'); } }
     },
-    // Erster Druck fragt nach, zweiter löscht beim Dienst und vergisst Namen und Schlüssel
+    // Löscht beim Dienst und vergisst Namen und Schlüssel. Die Rückfrage stellt main.js
     async loeschen() {
-      const x = $('[data-a=bldel]'), id = store.get('id'); if (!id) return; if (!x.dataset.sicher) { x.dataset.sicher = 1; x.textContent = tr('Wirklich alle löschen?'); return; }
-      try { await frage('/loeschen', { id }); store.weg(k => k === 'id' || k === 'name' || k.startsWith('ol_')); await this.zeige(); sag($('#bl p'), 'Deine Einträge sind gelöscht.'); } catch { x.dataset.sicher = ''; x.textContent = tr('Meine Einträge löschen'); sag($('#bl p'), 'Hat nicht geklappt. Bitte noch einmal versuchen.'); }
+      const id = store.get('id'); if (!id) return;
+      try { await frage('/loeschen', { id }); store.weg(k => k === 'id' || k === 'name' || k.startsWith('ol_')); await this.zeige(); sag($('#bl p'), 'Deine Einträge sind gelöscht.'); } catch { sag($('#bl p'), 'Hat nicht geklappt. Bitte noch einmal versuchen.'); }
     },
   };
 }

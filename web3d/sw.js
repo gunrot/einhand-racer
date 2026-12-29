@@ -6,7 +6,7 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('einhand-racer-') && n !== NAME).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 // Die Seite meldet nach dem ersten Start, was sie geladen hat
 self.addEventListener('message', e => { if (Array.isArray(e.data)) e.waitUntil(caches.open(NAME).then(async c => { for (const u of e.data) if (new URL(u, location).origin === location.origin && !await c.match(u)) await load(c, u).catch(() => {}); })); });
-async function load(c, url) { const r = await fetch(url, { cache: 'no-cache' }); if (r.ok) await c.put(url, r.clone()); return r; }
+async function load(c, url) { const r = await fetch(url, { cache: 'no-cache' }); if (r.ok) await c.put(url, r.clone()).catch(() => {}); /* Gerät voll: nur ohne Kopie, das Spiel lädt trotzdem */ return r; }
 const limit = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('zu langsam')), ms))]);
 self.addEventListener('fetch', e => {
   const q = new URL(e.request.url); if (e.request.method !== 'GET' || q.origin !== location.origin) return; const url = q.origin + q.pathname, page = e.request.mode === 'navigate';

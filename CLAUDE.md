@@ -5,8 +5,8 @@ README auf Englisch, Commit-Nachrichten auf Deutsch, das Spiel auf Deutsch und E
 
 ## Regeln
 - Committen und pushen erst nach einem ausdrücklichen Ja. Ein Push auf `main` stellt das Spiel sofort auf GitHub Pages online.
-- Dateien einzeln stagen, nie `git add -A`. Nicht mit committen: `godot/project.godot`, `legacy/project.godot` (lokale Änderungen durch Godot)
-  und die unversionierten Addons unter `legacy/addons/`.
+- Dateien einzeln stagen, nie `git add -A`. Nicht mit committen: `godot/project.godot` (lokale Änderungen durch Godot).
+  Die erste Fassung liegt unter der Marke `godot-v1`, der Ordner `legacy/` nur noch lokal.
 - Nur selbst angelegte Dateien löschen. Vom Nutzer gestartete Programme nicht beenden.
 - Neues kommt zuerst in `web3d/` (three.js). `godot/` ist die Portierung und wird später nachgezogen.
 - Benachbarte Demo-Projekte sind nur Quelle: Daten und Modelle daraus übernehmen, dort nichts ändern, keinen Code kopieren.
@@ -83,6 +83,7 @@ Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd we
 - `bestenliste/`: Cloudflare Worker mit D1 (Anleitung im README dort). Neue Szene, Spielart oder Schwierigkeit auch in `src/index.js` eintragen. Bringt etwas mehr Punkte, dort `SOCKEL` und `JE_SEKUNDE` prüfen. Das Geheimnis `GEHEIM` nie ins Repository.
 
 ## Testen
+- `node tools/test.mjs` lädt jede Strecke in einem unsichtbaren Chrome, fährt darauf Endlos und ein Rennen auf „Leicht“ ohne Turbo und Bremse (das darf niemand gewinnen) und prüft Menü, Rückfragen, Bildautomatik und Offline-Speicher. Mit Namen dahinter nur diese Strecken. Vor jedem Push laufen lassen, bei einem neuen Fehler dort den Fall ergänzen.
 - `index.html?shot&fix&t=fuerth` lädt eine Szene ohne Bildschleife. Fertig ist sie, wenn der Titel `ok` lautet. Weitere Kürzel stehen in `themes.js`.
 - Danach ist das Spiel als `__g` erreichbar: `__g.setup('race' | 'jagd' | 'endlos')`, `__g.setCar('suv' | 'sport')`, `__g.inp`, `__g.update(1/60)`; `__f(1/60)` zeichnet ein Bild.
   `__o({ land: 'fruehling' | 'sommer' | 'herbst' | 'winter', time, sky }, 'wald')` lädt eine Szene mit Jahreszeit, Tageszeit und Wetter.

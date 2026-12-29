@@ -1,6 +1,6 @@
 // Detroit (TH.rost): Fabrikhalle, Hochstraße auf Eisenstützen, Klappbrücke, Stahlwerk, Güterbahnhof, Fachwerkbrücke, Schrottplatz und leere Häuser.
 // Alles selbst gebaut und gezeichnet, Vorbild ist die Industrieecke im Südwesten der Stadt. Die Anteile der Runde stehen in themes.js.
-import { THREE, clamp, lerp, smooth, rng, noise2, merge, M } from './util.js';
+import { THREE, clamp, lerp, rng, noise2, merge, M } from './util.js';
 import { track as T, terrain, quer, pos, FLUSS, RAMPS, PFEILER, CROSS } from './track.js';
 import { TH } from './themes.js';
 import { tr } from './i18n.js';

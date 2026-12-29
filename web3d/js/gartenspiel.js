@@ -1,6 +1,6 @@
 // Spielregeln in „Hinterm Haus“ (TH.garten): Katze, Rasensprenger, Schnecke, im Winter Eis statt Sprenger und Schnecke.
 // Kein Tier wird verletzt: Die Katze zieht die Pfote zurück, die Schnecke zuckt nur kurz zusammen.
-import { THREE, clamp, lerp, damp, smooth, M } from './util.js';
+import { THREE, clamp, lerp, smooth, M } from './util.js';
 import { track as T, LEN, RAMPS, pos, wrap, terrain } from './track.js';
 import { TH } from './themes.js';
 import { U, W, nurNah } from './light.js';

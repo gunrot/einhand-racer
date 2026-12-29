@@ -4,7 +4,7 @@ import { THREE, clamp, lerp, damp, smooth, rng, merge, M } from './util.js';
 import { track as T, LEN, GLEIS, aufGleis, pos, wrap, nearest } from './track.js';
 import { TH } from './themes.js';
 import { U, W, FOG_GLSL, hAt, nurNah } from './light.js';
-import { schlauch, loewen, BLINK, boden } from './savanne.js';
+import { schlauch, loewen, BLINK } from './savanne.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), ATT = ['position', 'normal', 'color', 'part'], TAU = Math.PI * 2, BOX = new THREE.BoxGeometry(1, 1, 1), KUGEL = new THREE.IcosahedronGeometry(1, 1);
 const rel = (a, b) => { let d = (a - b) % LEN; if (d > LEN / 2) d -= LEN; if (d < -LEN / 2) d += LEN; return d; };
 export let TIER = null; // Zustand der laufenden Szene, sonst null

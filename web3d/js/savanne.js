@@ -1,8 +1,8 @@
 // Jua Kali (TH.savanne): Pflanzen, hohler Baobab, Löwenfelsen, Vulkan, Salzsee, Furt, Bahnlinie und Marktstadt. Alles selbst gebaut und erfunden.
 // Die Tiere und der Zug stehen in tiere.js, die Anteile der Runde in themes.js.
 import { THREE, clamp, lerp, smooth, rng, fbm, noise2, merge, M } from './util.js';
-import { track as T, terrain, nearest, quer, GLEIS, aufGleis, RAMPS } from './track.js';
-import { TH, v3 } from './themes.js';
+import { track as T, terrain, nearest, quer, GLEIS, aufGleis } from './track.js';
+import { TH } from './themes.js';
 import { HASH } from './detroit.js';
 import { tr } from './i18n.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), ATT = ['position', 'normal', 'uv', 'color', 'part'], TAU = Math.PI * 2, BOX = new THREE.BoxGeometry(1, 1, 1), RUND = new THREE.CylinderGeometry(1, 1, 1, 12);

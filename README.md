@@ -51,10 +51,12 @@ and on Hard it pays to brake or drift in tight corners.
 | Folder | Contents |
 |---|---|
 | `web3d/` | The game, built with three.js. This is where new features go first |
-| `godot/` | A port to Godot 4.7 with the same cars, scenes, driving rules and settings, in English and German |
-| `legacy/` | The first version, built with Godot 4 (git tag `godot-v1`). Its README is in German |
+| `godot/` | A port of an earlier state to Godot 4.7: the sports car and eight of the scenes, in English and German |
+| `tools/` | Builds the map and car data, `node tools/test.mjs` tests the game |
 
-To open a Godot version, choose *Import* in Godot and select `godot/project.godot` or `legacy/project.godot`.
+The first version, built with Godot 4, is kept under the tag [`godot-v1`](https://github.com/gunrot/einhand-racer/tree/godot-v1). Its README is in German.
+
+To open the port, choose *Import* in Godot and select `godot/project.godot`.
 
 ## License
 

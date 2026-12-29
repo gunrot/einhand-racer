@@ -1,5 +1,5 @@
 // Effekte: Rauch, Funken, Turboflammen, Reifenspuren, Bodenschatten.
-import { THREE, clamp, lerp } from './util.js';
+import { THREE, lerp } from './util.js';
 import { U, FOG_GLSL } from './light.js';
 export const keepA = { blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, blendEquationAlpha: THREE.AddEquation };
 export class Particles {

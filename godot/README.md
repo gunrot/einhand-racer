@@ -1,7 +1,7 @@
 # Einhand-Racer (Godot 4)
 
-A port of `web3d/` to Godot 4.7 with the same cars, scenes, textures, music, driving rules and settings, in English
-and German. The neon signs in the city stay German.
+A port of an earlier state of `web3d/` to Godot 4.7, in English and German. It has the sports car and eight scenes;
+the SUV, the newer scenes and routes and the later changes to driving and graphics are missing. The neon signs in the city stay German.
 
 To open it, choose *Import* in Godot, select `godot/project.godot` and press F5. No add-ons needed.
 

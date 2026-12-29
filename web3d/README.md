@@ -52,8 +52,8 @@ forwards to `web3d/`. Open it and install:
 - iPhone: Safari, Share, Add to Home Screen
 - Android and PC: Chrome or Edge, Install app
 
-`sw.js` keeps a copy of the game, so it also runs offline after the first visit. With a connection, the latest
-version always loads.
+`sw.js` keeps a copy of the game, so it also runs offline after the first visit. The installed app stores all
+music as well (25 MB), in the browser only the tracks already played. With a connection, the latest version always loads.
 
 ## Sources and licenses
 
