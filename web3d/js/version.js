@@ -1,2 +1,2 @@
 // Steht oben rechts auf der Startseite. Vor jedem Commit an web3d/ anpassen: Nummer = git rev-list --count HEAD, plus 1
-export const VERSION = 208, DATUM = '2026-12-30';
+export const VERSION = 209, DATUM = '2026-12-30';

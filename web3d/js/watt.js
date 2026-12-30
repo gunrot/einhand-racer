@@ -34,9 +34,9 @@ const pegel = (g, prog) => g.mode === 'race' ? EBBE + HUB * clamp(prog / (g.laps
 const watt = (s, vor, nach) => { if (S) for (const w of S.W) { const r = rel(w.m, s); if (r < w.h + vor && r > -w.h - nach) return w; } return null; };
 // Spur des Verkehrs auf dem Damm, null = außerhalb gilt die eigene
 export const spur = (s, dir) => watt(s, RAND, RAND) ? dir > 0 ? -1.9 : -5.7 : null;
-// Auf „Leicht“ wartet der Gegenverkehr bei Flut am Ende des Damms, denn dort bleibt je Richtung nur eine Spur
-export const gesperrt = (g, s, dir) => S && g.diff === 'leicht' && dir < 0 && S.W.some(w => w.tief > TIEF - .15 && Math.abs(rel(s, w.m)) < w.h + 12);
-export const tempo = (g, e, vt) => { if (S && g.diff === 'leicht' && e.dir < 0) for (const w of S.W) if (w.tief > TIEF - .15) { const q = rel(e.s, w.m) - w.h - 12; if (q > -1.5 && q < 85) return Math.min(vt, Math.max(0, q * .85)); } return vt; };
+// Außer auf „Schwer“ wartet der Gegenverkehr bei Flut am Ende des Damms, denn dort bleibt je Richtung nur eine Spur
+export const gesperrt = (g, s, dir) => S && g.diff !== 'schwer' && dir < 0 && S.W.some(w => w.tief > TIEF - .15 && Math.abs(rel(s, w.m)) < w.h + 35); // mit Bremsweg
+export const tempo = (g, e, vt) => { if (S && g.diff !== 'schwer' && e.dir < 0) for (const w of S.W) if (w.tief > TIEF - .15) { const q = rel(e.s, w.m) - w.h - 12; if (q > -1.5 && q < 85) return Math.min(vt, Math.max(0, q * .85)); } return vt; };
 // Spurwahl von Gegnern und Testfahrer: nicht auf die Böschung, bei Flut nicht nach rechts, und vom Schlick kommt man erst am Ende wieder hoch
 export const kosten = (s, d, ist) => { const w = watt(s, 150, 0); if (!w) return 0; if (w.tief > TIEF - .15) return d > -.5 ? 90 : 0; if (ist > 3.4 && at(s, _l).watt > .3) return d < 4 ? 200 : 0; return d > -1 && d < 4.4 ? 45 : 0; };
 // Wer unten auf dem Schlick fährt, stößt links an die Böschung
@@ -49,7 +49,7 @@ export function takt(g) {
 export function fahren(g, dt) {
   if (!S) return; const p = g.p; if (kante(p)) { p.th = Math.max(p.th, 0); p.psi = Math.max(p.psi, 0); p.vd = Math.max(p.vd, 0); p.v = Math.max(0, p.v - (3 + p.v * .03) * dt); p.scrape = 1; if (Math.random() < .3) g.burst(p, -1, 2); }
   if (p.air) return void (S.t = 0); p.y = pos(p.s, p.d, _a).y + (p.rh || 0); const t = S.t = Math.max(0, U.uPegel.value - p.y); if (t < SEICHT) return;
-  if (p.v > 30) p.v -= (p.v - 30) * (.2 + 1.1 * t) * dt; if (p.v > 8 && Math.random() < dt * 90) for (const x of [-.85, .85]) { const a = at(p.s, _l), w = () => Math.random() - .5; pos(p.s + 1.2 + w(), p.d + x, _a); const c = TH.night ? .12 : .74; g.fx.add(_a.x, U.uPegel.value + .15, _a.z, a.tx * p.v * .8 - a.tz * x * 7 + w() * 3, 3 + p.v * .05 + Math.random() * 2.5, a.tz * p.v * .8 + a.tx * x * 7 + w() * 3, .8, .25, 1.5, c, c, c * .95, .5, 11); }
+  if (p.v > 30) p.v -= (p.v - 30) * (.2 + 1.1 * t) * dt; if (p.v > 8 && Math.random() < dt * 90) for (const x of [-.85, .85]) { const a = at(p.s, _l), w = () => Math.random() - .5; pos(p.s + 1.2 + w(), p.d + x, _a); const c = TH.night ? .12 : .74; g.fx.add(_a.x, U.uPegel.value + .15, _a.z, a.tx * p.v * .8 - a.tz * x * 7 + w() * 3, 3 + p.v * .05 + Math.random() * 2.5, a.tz * p.v * .8 + a.tx * x * 7 + w() * 3, .7, .14, .8, c, c, c * .95, .42, 13); }
   if (t > TIEF && !g.over) { g.crash('Flut'); if (p.st === 'drive') { p.hoch = true; p.unten = false; p.vd = -16; } else { p.vs = p.v * .3; p.vd = 0; p.vy = 4; } } // mit Schild spült es ihn auf den Damm
 }
 export function andere(g, e) { if (!S || e.st !== 'drive') return; if (kante(e)) { e.lat = Math.max(e.lat || 0, 0); e.vd = Math.max(e.vd, 0); } if (e.d > 1.5 && at(e.s, _l).watt > .5 && U.uPegel.value - pos(e.s, e.d, _a).y > TIEF) g.wreck(e, e.v * e.dir * .3, 0, 3, g.t - e.lastHit < 3); }
