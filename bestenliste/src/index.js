@@ -5,12 +5,13 @@
 // POST /loeschen { id }             alle Einträge eines Spielers
 // Die Anfragen kommen als text/plain, das spart dem Browser die Vorabfrage.
 // costa2 bis schnee2 gibt es im Spiel nicht mehr, ihre Einträge bleiben erhalten
-const SZENEN = ['costa', 'costa2', 'costa3', 'costa4', 'staub', 'staub2', 'staub3', 'staub4', 'wald', 'wald2', 'wald3', 'wald4', 'wein', 'wein2', 'wein3', 'wein4', 'alpen', 'alpen2', 'alpen3', 'alpen4', 'schnee', 'schnee2', 'schnee3', 'schnee4', 'stadt2', 'stadt3', 'garten2', 'garten3', 'urwald', 'ebbe', 'ebbe2', 'ebbe3', 'savanne', 'stadt', 'detroit', 'fuerth', 'hicken', 'hicken2', 'garten'], ARTEN = ['race', 'jagd', 'endlos', 'weit'], STUFEN = { leicht: .7, normal: 1, schwer: 1.5 }, AUTOS = ['sport', 'suv'];
+const SZENEN = ['costa', 'costa2', 'costa3', 'costa4', 'staub', 'staub2', 'staub3', 'staub4', 'wald', 'wald2', 'wald3', 'wald4', 'wein', 'wein2', 'wein3', 'wein4', 'alpen', 'alpen2', 'alpen3', 'alpen4', 'schnee', 'schnee2', 'schnee3', 'schnee4', 'stadt2', 'stadt3', 'garten2', 'garten3', 'urwald', 'ebbe', 'ebbe2', 'ebbe3', 'savanne', 'stadt', 'detroit', 'fuerth', 'hicken', 'hicken2', 'garten'], ARTEN = ['race', 'jagd', 'endlos', 'weit', 'fang'], STUFEN = { leicht: .7, normal: 1, schwer: 1.5 }, AUTOS = ['sport', 'suv'];
 const ZEIGEN = 10, BEHALTEN = 100, ALT = 6 * 3600e3, LUFT = 5;
 // Mehr ist nicht glaubhaft: Grundbetrag für einzelne Glückstreffer (Salto mit voller Serie) und Punkte je Sekunde, mal Schwierigkeit
 const SOCKEL = 120000, JE_SEKUNDE = 2500;
 // „weit“ ist Endlos ab Spielversion 216: punkte sind Meter, schneller als 110 m/s fährt kein Auto. „endlos“ sind die Punkte von früher
-const hoechstens = (brett, zeit) => brett.split('.')[1] === 'weit' ? 500 + 110 * zeit : (SOCKEL + JE_SEKUNDE * zeit) * STUFEN[brett.split('.')[2]];
+// „fang“ ist die Jagd ab 217: Abschüsse mal 1.000.000 plus Punkte. Fünf Streifen, jede fehlt nach einem Abschuss gut 6 Sekunden. „jagd“ sind die Punkte von früher
+const glaubhaft = (brett, p, zeit) => { const [, art, stufe] = brett.split('.'), punkte = (SOCKEL + JE_SEKUNDE * zeit) * STUFEN[stufe]; return art === 'weit' ? p <= 500 + 110 * zeit : art === 'fang' ? Math.floor(p / 1e6) <= 5 + zeit && p % 1e6 <= 2 * punkte : p <= punkte; };
 // Grobes und Verbotenes, geprüft ohne Leerzeichen und mit zurückübersetzten Ziffern
 const SPERRE = /fuck|fick|fotz|^hure|nutte|wichs|arschl|schlamp|^cunt|bitch|whore|nigger|nigga|^neger|kanak|faggot|schwuchtel|retard|spast|hitler|^nazi|nazi$|siegheil|heilh|rapist|vergewalt|porn|kinderf/;
 
@@ -40,7 +41,7 @@ async function eintragen(env, d, jetzt) {
   if (!brettOk(brett) || !AUTOS.includes(d.auto) || !Number.isInteger(d.v) || d.v < 1 || d.v > 1e6) throw new Fehler(400, 'angaben');
   if (!Number.isInteger(d.punkte) || d.punkte < 10 || d.punkte % 10 || !Number.isFinite(d.zeit) || d.zeit < 5) throw new Fehler(400, 'angaben');
   if (jetzt - start > ALT) throw new Fehler(403, 'alt');
-  if (d.zeit > (jetzt - start) / 1000 + LUFT || d.punkte > hoechstens(brett, d.zeit)) throw new Fehler(403, 'unglaubhaft');
+  if (d.zeit > (jetzt - start) / 1000 + LUFT || !glaubhaft(brett, d.punkte, d.zeit)) throw new Fehler(403, 'unglaubhaft');
   const zeile = [brett, wer, name, d.punkte, Math.round(d.zeit), d.auto, d.v, lauf, new Date(jetzt).toISOString().slice(0, 10)];
   const fremd = await env.DB.prepare('SELECT 1 FROM eintrag WHERE lauf = ? AND spieler <> ?').bind(lauf, wer).first(); if (fremd) throw new Fehler(409, 'lauf');
   await env.DB.batch([

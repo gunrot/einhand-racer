@@ -17,6 +17,7 @@ README auf Englisch, Commit-Nachrichten auf Deutsch, das Spiel auf Deutsch und E
 - Ein wichtiges Merkmal des Spiels sind die Zeittore. Wer weder Turbo noch Bremse benutzt, soll auch auf „Leicht“ nicht gewinnen. Dafür sorgt `aktiv` in `gateBonus()` in `game.js`: Ohne beides gibt das nächste Tor im Rennen auf „Leicht“ weniger Zeit. Die Tore nicht pauschal kürzen, das trifft vor allem Fahrer mit Turbo.
 - Lenkhilfe: Das Auto folgt der Straße, in Kurven drückt `schub()` in `game.js` nach außen. `kurve` und `kmax` in `DIFF` staffeln das: „Leicht“ lenkt fast allein, auf „Normal“ muss man lenken, auf „Schwer“ lohnt sich Bremsen in engen Ecken. In der Luft gilt immer der einfache Wert. Den Hinweis dazu im Menü (`#hilf`) setzt `setDiff()` in `main.js`.
 - Endlos zählt Meter statt Punkte: Rekord unter `weit_<Route>_<Stufe>` (alte Punkte bleiben unter `best_…_endlos_…`), in der Bestenliste die Spielart `weit` mit eigener Grenze je Sekunde. Alle 2 km eine Etappe (`stufe()` in `game.js`): zwei Autos mehr, schnellerer Gegenverkehr. Keine Polizei. Die Rekordmarke baut `makeMarke()`.
+- Jagd: Es zählen die Abschüsse (nur Streifen), bei Gleichstand die Punkte. `jagdWert()` in `i18n.js` packt beides in eine Zahl (Abschüsse × 1.000.000 + Punkte), Rekord unter `jagd_<Route>_<Stufe>`, in der Bestenliste die Spielart `fang` (`glaubhaft()` im Dienst rechnet genauso). Eine Streife zum Start, je Abschuss eine mehr, höchstens fünf (`cops` in `game.js`).
 
 ## Aufbau von `web3d/`
 Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd web3d && python -m http.server 8000`.
@@ -90,7 +91,7 @@ Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd we
 - `bestenliste/`: Cloudflare Worker mit D1 (Anleitung im README dort). Neue Szene, Spielart oder Schwierigkeit auch in `src/index.js` eintragen. Bringt etwas mehr Punkte, dort `SOCKEL` und `JE_SEKUNDE` prüfen. Das Geheimnis `GEHEIM` nie ins Repository.
 
 ## Testen
-- `node tools/test.mjs` lädt jede Strecke in einem unsichtbaren Chrome, fährt darauf Endlos und ein Rennen auf „Leicht“ ohne Turbo und Bremse (das darf niemand gewinnen) und prüft Menü, Rückfragen, Bildautomatik und Offline-Speicher. Mit Namen dahinter nur diese Strecken. Vor jedem Push laufen lassen, bei einem neuen Fehler dort den Fall ergänzen.
+- `node tools/test.mjs` lädt jede Strecke in einem unsichtbaren Chrome, fährt darauf Endlos, Jagd und ein Rennen auf „Leicht“ ohne Turbo und Bremse (das darf niemand gewinnen) und prüft Menü, Rückfragen, Bildautomatik und Offline-Speicher. Mit Namen dahinter nur diese Strecken. Vor jedem Push laufen lassen, bei einem neuen Fehler dort den Fall ergänzen.
 - `index.html?shot&fix&t=fuerth` lädt eine Szene ohne Bildschleife. Fertig ist sie, wenn der Titel `ok` lautet. Weitere Kürzel stehen in `themes.js`.
 - Danach ist das Spiel als `__g` erreichbar: `__g.setup('race' | 'jagd' | 'endlos')`, `__g.setCar('suv' | 'sport')`, `__g.inp`, `__g.update(1/60)`; `__f(1/60)` zeichnet ein Bild.
   `__o({ land: 'fruehling' | 'sommer' | 'herbst' | 'winter', time, sky }, 'wald')` lädt eine Szene mit Jahreszeit, Tageszeit und Wetter.
