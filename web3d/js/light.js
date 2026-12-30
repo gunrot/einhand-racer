@@ -73,6 +73,9 @@ C.aomap_fragment = ao0 + /* glsl */`
   #ifdef TUNNEL
   gTun = max(gTun, smoothstep(uHeadI > 0. ? -1. : 2., uHeadI > 0. ? 3. : 16., min(vQ.x - uTun.x, uTun.y - vQ.x)));
   #endif
+  #ifdef GELAENDE
+  gTun = 0.; // steiler Fels liegt unter dem groben Höhenbild und leuchtete sonst wie ein Tunnel
+  #endif
   #ifdef STRASSE
   if (sTun >= 0.) { gTun = sTun; b.r *= 1. - smoothstep(0., .02, sTun); } // Am Portal endet die Sonne sofort, das Himmelslicht erst nach und nach. Die Geländehöhe taugt dort nicht, das Lampenlicht begänne schon im Freien
   #endif
@@ -83,7 +86,7 @@ C.aomap_fragment = ao0 + /* glsl */`
   #ifdef USE_CLEARCOAT
   clearcoatSpecularDirect *= s; clearcoatSpecularIndirect *= 1. - .8 * gTun;
   #endif
-  if (uHeadI > 0.) { float ma = 1. - .55 * metalnessFactor; /* Lack streut wenig */ reflectedLight.directDiffuse += ma * min(diffuseColor.rgb, .28) /* Schnee sonst überstrahlt */ * vec3(1., .66, .34) * bk.b * (.35 + bk.b) * 2.3 * exp(-max(vWP.y - hh - 3., 0.) * uLampK * bk.a) /* a = 0 auf Brücken: das Gelände liegt weit darunter */ * (1. - gTun) * (.30 + .70 * clamp((vec4(normal, 0.) * viewMatrix).y, 0., 1.));
+  if (uHeadI > 0.) { float ma = 1. - .55 * metalnessFactor; /* Lack streut wenig */ reflectedLight.directDiffuse += ma * min(diffuseColor.rgb, .28) /* Schnee sonst überstrahlt */ * vec3(1., .66, .34) * bk.b * (.35 + bk.b) * 2.3 * exp(-max(vWP.y - hh - 3., 0.) * uLampK * bk.a) /* a = 0 auf Brücken: das Gelände liegt weit darunter */ * (1. - gTun) * (.30 + (uLampK > .1 ? mix(.70, -.24, smoothstep(4.5, 6.5, vWP.y - hh) * bk.a) : .70) /* Dächer liegen über den Lampen */ * clamp((vec4(normal, 0.) * viewMatrix).y, 0., 1.));
     for (float se = -.62; se < 1.; se += 1.24) { /* zwei Lampen, ohne harten Rand */ vec3 L = vWP - uHeadP - vec3(-uHeadD.z, 0., uHeadD.x) * se; float dl = length(L); L /= dl; float ch = max(dot(L, uHeadD), 0.), cn = (.52 * pow(ch, 32.) + .16 * pow(ch, 6.)) * mix(1., .16, smoothstep(.02, .20, L.y - uHeadD.y * ch)) /* Abblendlicht: über der Fahrbahn schwach, sonst steht eine helle Scheibe an der Tunneldecke */; reflectedLight.directDiffuse += ma * min(diffuseColor.rgb, .45) * vec3(1., .95, .84) * uHeadI * cn * 9. / (4. + dl * dl * .012) * (.30 + .35 * max(dot(normal, normalize((viewMatrix * vec4(-L, 0.)).xyz)), 0.)); } /* Straße liegt fast längs zum Licht, Hecks stehen quer */ }
   reflectedLight.indirectDiffuse += gTun * diffuseColor.rgb * vec3(1., .52, .20) * .55;
 }
