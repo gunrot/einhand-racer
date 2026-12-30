@@ -37,6 +37,14 @@ async function strecken(ids) {
     for (const [kaputt, weg] of [endlos, rennen]) { assert.equal(kaputt, 0, 'ungültige Werte'); assert.ok(weg > 600, 'nur ' + weg + ' m gefahren'); } const e = rennen[2]; assert.ok(e && (e.timeout || e.dead || e.rank > 1), 'ohne Turbo und Bremse gewonnen: ' + JSON.stringify(e)); assert.deepEqual(s.fehler.splice(0), []);
   });
 }
+async function watt() {
+  const s = await seite('ebbe');
+  await test('Ebbe und Flut: rechts erst frei, dann überflutet, der Verkehr bleibt auf dem Damm', async () => {
+    const r = await s.js(`const { LEN, track: T } = await import('./js/track.js'), L = [], lauf = (runde, f, schild) => { __g.setup('race'); __g.count = 0; __g.nCars = () => 0; for (const e of [...__g.traffic, ...__g.rivals]) e.active = false; Object.assign(__g.p, { s: f * LEN, prog: (runde + f) * LEN, v: 60, d: 5.6, inv: 0 }); __g.shield = schild; __g.nextGate = () => 1e12; for (let n = 0; n < 150; n++) { __g.clock = 60; __g.inp.st = ((__g.p.hoch || __g.p.d < 0 ? -1.9 : 5.6) - __g.p.d) * .3; __g.update(1 / 60); } delete __g.nCars; delete __g.nextGate; L.push([__g.lives, Math.round(__g.p.v)]); };
+      lauf(0, .21, 0); lauf(1, .205, 0); lauf(1, .65, 0); lauf(1, .65, 9); __g.inp.st = 0; __g.setup('race'); __g.count = 0; Object.assign(__g.p, { s: .64 * LEN, prog: 1.64 * LEN, v: 60 }); __g.auto = true; let neben = 0; for (let n = 0; n < 900; n++) { __g.clock = 60; __g.lives = 3; __g.update(1 / 60); for (const e of __g.traffic) if (e.active && e.st === 'drive' && T.watt[Math.floor(e.s / T.ds) % T.N] > .9 && e.d > 1) neben++; } __g.auto = false; __g.setup('menu'); return [L, neben];`);
+    const [[trocken, seicht, tief, schild], neben] = r; assert.equal(trocken[0], 3); assert.equal(seicht[0], 3); assert.ok(seicht[1] < trocken[1] - 10, 'flaches Wasser bremst nicht: ' + r); assert.equal(tief[0], 2, 'die Flut kostet kein Leben'); assert.equal(schild[0], 3, 'der Schild hilft nicht'); assert.equal(neben, 0, 'Verkehr im Watt'); assert.deepEqual(s.fehler.splice(0), []);
+  });
+}
 async function menue() {
   const s = await seite(), { js, cmd } = s;
   await test('Doppelklick löscht keine Einträge', async () => {
@@ -89,6 +97,6 @@ await test('Routen: Die Bestenliste kennt jede, kein Stück Straße liegt zu nah
   for (const k of alle) { assert.ok(dienst.includes(`'${k}'`), k + ' fehlt im Dienst'); if (!THEMES[k].weg) continue; const P = verlauf(THEMES[k]), N = P.length; for (let i = 0; i < N; i += 3) for (let j = i + 1; j < N; j += 3) { const d = Math.hypot(P[i][0] - P[j][0], P[i][2] - P[j][2]), w = Math.min(j - i, N - j + i) * 4; assert.ok(d > 78 || w < 1.7 * d + 20, `${k}: ${d.toFixed()} m Abstand bei ${(i / N).toFixed(3)} und ${(j / N).toFixed(3)}`); } }
 });
 const ids = process.argv.slice(2); for (const i of ids) if (!alle.includes(i)) throw Error('unbekannte Strecke ' + i);
-try { const L = ids.length ? ids : alle, gruppen = [0, 1, 2].map(k => L.filter((_, i) => i % 3 === k)).filter(g => g.length); await Promise.all([menue(), ...gruppen.map(strecken)]); } catch (e) { process.exitCode = 1; console.log('ABBRUCH ' + e.message); }
+try { const L = ids.length ? ids : alle, gruppen = [0, 1, 2].map(k => L.filter((_, i) => i % 3 === k)).filter(g => g.length); await Promise.all([menue().then(() => L.includes('ebbe') && watt()), ...gruppen.map(strecken)]); } catch (e) { process.exitCode = 1; console.log('ABBRUCH ' + e.message); }
 await Promise.all(offen.map(async ([c, prof, cmd]) => { const weg = new Promise(r => c.on('exit', r)); cmd ? cmd('Browser.close') : c.kill(); /* hart beendet hält Chrome sein Profil noch minutenlang fest */ await Promise.race([weg, warte(15000)]); await warte(300); try { rmSync(prof, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); } catch { console.log('Profil bleibt bis zum nächsten Lauf liegen: ' + prof); } }));
 server.close(); console.log(gut + ' Prüfungen bestanden'); process.exit();

@@ -7,12 +7,12 @@ Runs in the browser on PC and phone. The game is available in English and German
 
 ![Cockpit and overview camera](docs/cameras.jpg)
 
-- Thirteen scenes: coast, desert, an African savanna with a crossing wildebeest herd, a lava tube, elephants in the ford and a race against a steam train, forest, vineyards, two mountain passes, a jungle valley with a river gorge, a waterfall and an overgrown temple, a big city, a rusty Detroit with iron columns in the road and a drawbridge jammed half open, a back garden seen from a toy car seven centimetres long, with a cat, a lawn sprinkler and a snail that has right of way, the real town of Fürth in Bavaria and a 19 km country lap through the real Hickengrund in the Siegerland, both built from open map data
+- Fourteen scenes: coast, desert, an African savanna with a crossing wildebeest herd, a lava tube, elephants in the ford and a race against a steam train, forest, vineyards, two mountain passes, a North Sea coast where the road splits in two and the tide decides whether you can take the mudflats, a jungle valley with a river gorge, a waterfall and an overgrown temple, a big city, a rusty Detroit with iron columns in the road and a drawbridge jammed half open, a back garden seen from a toy car seven centimetres long, with a cat, a lawn sprinkler and a snail that has right of way, the real town of Fürth in Bavaria and a 19 km country lap through the real Hickengrund in the Siegerland, both built from open map data
 - Three modes: Race, Hunt and Endless
 - Time gates, traffic lights with cross traffic, ramps and flips, drifting, turbo, police, takedowns
 - Two cars to choose from, a sports car and an SUV
 - Three cameras: behind the car, overview, and a cockpit with a working rear-view mirror
-- Three routes in eight of the scenes, from alpine hairpins to a cloverleaf, each with its own records and leaderboard
+- Three routes in nine of the scenes, from alpine hairpins to a cloverleaf, each with its own records and leaderboard
 - Any scene at any time of day, in spring, summer, autumn or winter, in sunshine, fog, rain, thunderstorm, sleet or snow
 
 ![Night, winter night, thunderstorm and clear winter day](docs/weather.jpg)
