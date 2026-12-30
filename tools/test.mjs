@@ -83,7 +83,12 @@ await test('Bildautomatik: 50 und 30 Hz bleiben scharf, eine langsame Grafikkart
   for (const ms of [16.7, 20, 33.3]) assert.deepEqual(lauf(() => ms), [1.5, 0], ms + ' ms je Bild');
   for (const last of [30, 60]) { const stufen = (s, t) => Math.ceil(last * (s / 1.5) ** 2 * (1 - t * .15) / 16.7) * 16.7, [s, t] = lauf(stufen); assert.ok(stufen(s, t) < stufen(1.5, 0), last + ' ms Rechenzeit: ' + [s, t]); } // Bilder erscheinen nur zum nächsten Takt des Bildschirms
 });
-const { THEMES } = await import('../web3d/js/themes.js'), alle = Object.keys(THEMES), ids = process.argv.slice(2); for (const i of ids) if (!alle.includes(i)) throw Error('unbekannte Strecke ' + i);
+const { THEMES } = await import('../web3d/js/themes.js'), { verlauf } = await import('../web3d/js/track.js'), alle = Object.keys(THEMES);
+await test('Routen: Die Bestenliste kennt jede, kein Stück Straße liegt zu nah am nächsten', () => {
+  const dienst = readFileSync(WEB + '../bestenliste/src/index.js', 'utf8').match(/SZENEN = \[.*?\]/)[0];
+  for (const k of alle) { assert.ok(dienst.includes(`'${k}'`), k + ' fehlt im Dienst'); if (!THEMES[k].weg) continue; const P = verlauf(THEMES[k]), N = P.length; for (let i = 0; i < N; i += 3) for (let j = i + 1; j < N; j += 3) { const d = Math.hypot(P[i][0] - P[j][0], P[i][2] - P[j][2]), w = Math.min(j - i, N - j + i) * 4; assert.ok(d > 78 || w < 1.7 * d + 20, `${k}: ${d.toFixed()} m Abstand bei ${(i / N).toFixed(3)} und ${(j / N).toFixed(3)}`); } }
+});
+const ids = process.argv.slice(2); for (const i of ids) if (!alle.includes(i)) throw Error('unbekannte Strecke ' + i);
 try { const L = ids.length ? ids : alle, gruppen = [0, 1, 2].map(k => L.filter((_, i) => i % 3 === k)).filter(g => g.length); await Promise.all([menue(), ...gruppen.map(strecken)]); } catch (e) { process.exitCode = 1; console.log('ABBRUCH ' + e.message); }
 await Promise.all(offen.map(async ([c, prof, cmd]) => { const weg = new Promise(r => c.on('exit', r)); cmd ? cmd('Browser.close') : c.kill(); /* hart beendet hält Chrome sein Profil noch minutenlang fest */ await Promise.race([weg, warte(15000)]); await warte(300); try { rmSync(prof, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); } catch { console.log('Profil bleibt bis zum nächsten Lauf liegen: ' + prof); } }));
 server.close(); console.log(gut + ' Prüfungen bestanden'); process.exit();

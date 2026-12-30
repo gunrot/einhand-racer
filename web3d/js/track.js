@@ -16,16 +16,28 @@ export { mapH };
 // Freibad und Tennisplätze liegen auf ebenem Boden: Hang angeschnitten und aufgefüllt, ringsum eine Böschung 1 : 3
 let EBEN = null, EBENF = null; const ebenen = () => { const Z = MAP.F.zier || {}; if (EBENF !== MAP.F) { EBENF = MAP.F; EBEN = [Z.bad?.boden, ...(Z.tennis || [])].filter(Boolean).map((p, k) => { const X = p.map(a => a[0]), Y = p.map(a => a[1]), cx = X.reduce((a, b) => a + b) / p.length, cz = Y.reduce((a, b) => a + b) / p.length; let s = 0; for (const [x, z] of p) s += mapH(x, z) + mapH((x + cx) / 2, (z + cz) / 2); return { p, rand: k ? 17 : 9 /* Platz mit Auslauf, dazu das grobe Geländenetz */, y: s / p.length / 2, cx, cz, r: Math.max(...p.map(a => Math.hypot(a[0] - cx, a[1] - cz))) + 45 }; }); } return EBEN; };
 const plan = (x, z, h) => { for (const e of ebenen()) { if (Math.hypot(x - e.cx, z - e.cz) > e.r) continue; let d = 1e9, inn = false; for (let i = 0, j = e.p.length - 1; i < e.p.length; j = i++) { const [ax, az] = e.p[i], [bx, bz] = e.p[j], vx = bx - ax, vz = bz - az, t = clamp(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz), 0, 1); d = Math.min(d, Math.hypot(x - ax - vx * t, z - az - vz * t)); if ((az > z) !== (bz > z) && x < vx * (z - az) / vz + ax) inn = !inn; } const w = inn ? 0 : Math.max(0, d - e.rand) * .34; h = clamp(h, e.y - w, e.y + w); } return h; };
+// Freier Verlauf (weg): Ecken [x, z, Radius], dazwischen Geraden. Passt ein Bogen nicht zwischen seine Nachbarn, wird er enger. Die erste Ecke ist der Start
+function linie(W) {
+  const n = W.length, E = W.map((p, i) => { const q = W[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [(q[0] - p[0]) / l, (q[1] - p[1]) / l, l]; }), v = i => E[(i + n - 1) % n];
+  const B = W.map((p, i) => { const a = v(i), b = E[i], w = Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]); return { w, t: (p[2] || 150) * Math.tan(Math.abs(w) / 2) }; }), P = [];
+  W.forEach((p, i) => { const { w, t } = B[i], f = Math.min(1, E[i][2] / (t + B[(i + 1) % n].t || 1), v(i)[2] / (t + B[(i + n - 1) % n].t || 1)), r = (p[2] || 150) * f, a = v(i), s = Math.sign(w) * r, x = p[0] - a[0] * t * f, z = p[1] - a[1] * t * f, k = Math.ceil(Math.abs(w) * r / 3);
+    for (let j = 0; j <= k; j++) { const u = k ? w * j / k : 0, c = Math.cos(u), q = Math.sin(u), dx = a[1] * s, dz = -a[0] * s; P.push([x - dx + dx * c - dz * q, 0, z - dz + dx * q + dz * c]); } });
+  return P;
+}
+// Höhen (hoehe): [Anteil der Runde, Höhe], dazwischen weich
+const hoch = (H, f) => { let i = H.length - 1; while (H[i][0] > f) i--; const [a, y] = H[i], [b, z] = H[i + 1] || [1, H[0][1]]; return lerp(y, z, smooth(a, b, f)); };
 // Verlauf einer erfundenen Strecke t: Punkte [x, y, z] im Abstand DS
 export function verlauf(t) {
+  let pts = t.weg && linie(t.weg); if (!pts) {
   const n = t.n || 24, fn = v => typeof v === 'function' ? Array.from({ length: n }, (_, i) => v(i / n * Math.PI * 2)) : v, F = fn(t.F), Y = fn(t.Y), P = F.map((f, i) => { const a = -i / n * Math.PI * 2; return [Math.cos(a) * t.ax * f, Y[i], Math.sin(a) * t.az * f]; });
   const c = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
-  const pts = []; for (let i = 0; i < n; i++) for (let k = 0; k < 64; k++) { const q = j => P[(i + j + n) % n]; pts.push([0, 1, 2].map(m => c(q(-1)[m], q(0)[m], q(1)[m], q(2)[m], k / 64))); }
+  pts = []; for (let i = 0; i < n; i++) for (let k = 0; k < 64; k++) { const q = j => P[(i + j + n) % n]; pts.push([0, 1, 2].map(m => c(q(-1)[m], q(0)[m], q(1)[m], q(2)[m], k / 64))); } }
   // auf gleichmäßigen Abstand bringen und glätten
   const L = [0]; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; L.push(L[i] + Math.hypot(b[0] - a[0], b[2] - a[2])); }
   const len0 = L[pts.length], N = Math.round(len0 / DS); let j = 0, R = [];
   for (let i = 0; i < N; i++) { const s = i / N * len0; while (L[j + 1] < s) j++; const t = (s - L[j]) / (L[j + 1] - L[j]), a = pts[j], b = pts[(j + 1) % pts.length]; R.push([0, 1, 2].map(m => lerp(a[m], b[m], t))); }
-  for (let it = 0; it < (t.weich || 60); it++) R = R.map((p, i) => { const a = R[(i + N - 1) % N], b = R[(i + 1) % N]; return [0, 1, 2].map(m => .5 * p[m] + .25 * (a[m] + b[m])); });
+  for (let it = 0; it < (t.weich || (t.weg ? 14 : 60)); it++) R = R.map((p, i) => { const a = R[(i + N - 1) % N], b = R[(i + 1) % N]; return [0, 1, 2].map(m => .5 * p[m] + .25 * (a[m] + b[m])); });
+  if (t.hoehe) R.forEach((p, i) => p[1] = hoch(t.hoehe, i / N));
   return R;
 }
 export function buildTrack() {
@@ -51,9 +63,9 @@ export function buildTrack() {
   // Abschnitte: 1 = Tunnel, 2 = Brücke, 3 = Dorf, 4 = Galerie, 6 = Bahnunterführung
   const mark = (r, v) => { if (r) for (let i = Math.round(r[0] * N); i < Math.round(r[1] * N); i++) T.kind[(i + N) % N] = v; };
   TH.tunnels.forEach(r => mark(r, 1)); TH.bridges.forEach(r => mark(r, 2)); [...TH.gallery, TH.halle, TH.hoch].forEach(r => mark(r, 4)); /* unter Fabrikhalle und Hochstraße gilt dasselbe wie in der Galerie */ if (F) F.uf.forEach(r => mark(r, 6)); T.ort = new Uint8Array(N); if (F?.land) { for (const [a, b] of F.br) for (let i = a; i < b; i++) T.kind[(i + N) % N] = 2; for (const [a, b] of F.ort) for (let i = a; i < b; i++) T.ort[i % N] = 1; TH.lamps = F.ort.map(([a, b]) => [a / N, b / N]); } mark(TH.village, 3); mark(TH.village2, 3);
-  T.near = new Int32Array(1440).fill(-1); // Winkel -> Streckenindex (die Strecke ist sternförmig)
+  T.near = new Int32Array(1440).fill(-1); // Winkel -> Streckenindex (sternförmige Strecken)
   for (let i = 0; i < N; i++) { const a = Math.atan2(T.z[i], T.x[i]); T.near[Math.floor((a / (Math.PI * 2) + 1) % 1 * 1440) % 1440] = i; } for (let r = 0; r < 6; r++) for (let i = 0; i < 1440; i++) if (T.near[i] < 0) T.near[i] = T.near[(i + 1) % 1440];
-  T.grid = null; if (F) { const E = F.ext || [-1700, -1300, 3400, 2600], c = F.land ? 36 : 20, x0 = E[0], z0 = E[1], nx = Math.ceil(E[2] / c), nz = Math.ceil(E[3] / c), st = F.land ? 5 : 2, g = new Int16Array(nx * nz); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + (i + .5) * c, z = z0 + (j + .5) * c; let b = 0, d = 1e18; for (let k = 0; k < N; k += st) { const q = (x - T.x[k]) ** 2 + (z - T.z[k]) ** 2; if (q < d) { d = q; b = k; } } g[j * nx + i] = b; } T.grid = { c, nx, nz, g, x0, z0 }; } // nicht sternförmig: Raster statt Winkel
+  T.grid = null; if (F || TH.weg) { const E = F?.ext || [-1700, -1300, 3400, 2600], c = F?.land ? 36 : 20, x0 = E[0], z0 = E[1], nx = Math.ceil(E[2] / c), nz = Math.ceil(E[3] / c), st = F?.land ? 5 : 2, g = new Int16Array(nx * nz); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + (i + .5) * c, z = z0 + (j + .5) * c; let b = 0, d = 1e18; for (let k = 0; k < N; k += st) { const q = (x - T.x[k]) ** 2 + (z - T.z[k]) ** 2; if (q < d) { d = q; b = k; } } g[j * nx + i] = b; } T.grid = { c, nx, nz, g, x0, z0 }; if (TH.weg) nachbarn(); } // nicht sternförmig: Raster statt Winkel
   if (F) { T.sp.forEach(a => a.set(T.corner)); for (const [w, q] of F.ways) if (w > 5 || !F.land) for (let i = 0; i + 3 < q.length; i += 2) { const L = Math.hypot(q[i + 2] - q[i], q[i + 3] - q[i + 1]), n = Math.ceil(L / 2); for (let k = 0; k <= n; k++) { const x = q[i] + (q[i + 2] - q[i]) * k / n, z = q[i + 1] + (q[i + 3] - q[i + 1]) * k / n, h = nearest(x, z); if (h.d < 8 || h.d > 13) continue; const c = Math.abs(((q[i + 2] - q[i]) * T.tx[h.i] + (q[i + 3] - q[i + 1]) * T.tz[h.i]) / (L || 1)); if (c > .8) continue; const r = Math.ceil((w / 2 + .8) / Math.sqrt(1 - c * c) / DS); for (let m = -r; m <= r; m++) T.sp[h.side > 0 ? 0 : 1][(h.i + m + N) % N] = 1; } } }
   zonenbau(); flussbau(); { const st = q => { const i = Math.round(q[0] * N) % N; return { x: T.x[i] - T.tz[i] * q[1], z: T.z[i] + T.tx[i] * q[1], r: q[2], h: q[3] }; }; T.vulk = TH.vulkan ? st(TH.vulkan) : null; T.see = TH.see ? st(TH.see) : null; }
   // T.ueb: 1 = Bauwerk über der Fahrbahn (keine Rampe davor, Übersicht sinkt ab), 2 = Straßenrand zugebaut. T.loch: rechte Fahrbahn fehlt, weil die Klappe hochsteht
@@ -120,27 +132,35 @@ export function rueck(x, z) {
   const s = Math.sign(n.side) * 1.5 * w * (1 - smooth(20, 70, n.d)); return [x + T.tz[i] * s, z - T.tx[i] * s];
 }
 export const crossY = (c, d, along) => c.y - T.bank[c.i] * clamp(d, -9, 9) + T.gr[c.i] * along * (1 - smooth(12, 45, Math.abs(d))); // Höhe der Querstraße
-function flank(S, e, x, z, yr, w1, f) { // eine Straßenseite: sanfte Wellen, Anstieg, Felsen, See
+const imSee = (L, f) => smooth(L[0] - .04, L[0] + .04, f) * (1 - smooth(L[1] - .04, L[1] + .04, f));
+function flank(S, e, x, z, yr, w1, f, see) { // eine Straßenseite: sanfte Wellen, Anstieg, Felsen, See
   let h = smooth(10, 90, e) * S.roll * (fbm(x * .008, z * .008, 4) - .35) + Math.pow(smooth(S.r0, S.r1, e), 1.15) * (S.h + S.rh * ridged(x * .0021 + 3, z * .0021 + 9, 6)) + smooth(10, 45, e) * (S.costa ? (yr > 26 ? 20 : 5) : S.bank) * (w1 + .2) + (S.crag ? (ridged(x * .018, z * .018, 4) - .4) * S.crag * smooth(14, 70, e) : 0);
   if (S.mesa && h > 0) { const k = h / S.mesa + .35 * (fbm(x * .004 + 30, z * .004, 3) - .5), fl = Math.floor(k), t = k - fl; h = Math.max(0, S.mesa * (fl + .22 * t + .78 * smooth(.50, .74, t))) * smooth(24, 60, e) + h * (1 - smooth(24, 60, e)); }
-  h += yr; if (S.lake) { const L = S.lakeAt, m = smooth(L[0] - .04, L[0] + .04, f) * (1 - smooth(L[1] - .04, L[1] + .04, f)); if (m > 0) h = lerp(h, -12, m * smooth(20, S.lake * (.7 + .6 * w1) + yr * .7, e)); }
+  h += yr; if (S.lake) { const L = S.lakeAt, m = see ?? imSee(L, f); if (m > 0) h = lerp(h, -12, m * smooth(20, S.lake * (.7 + .6 * w1) + yr * .7, e)); }
   return h;
 }
+// Freier Verlauf: Zwischen zwei nahen Stücken der Strecke mischt `y` ihre Höhen, sonst stünde in der Mitte eine Stufe. `l` ebenso den See (nur eine Seite darf einen haben). `a` = Anteil des nächsten Stücks, in der Mitte .5
+function nachbarn() {
+  const G = T.grid, N = T.N, st = 3; G.y = new Float32Array(G.g.length); G.a = new Float32Array(G.g.length); G.l = new Float32Array(G.g.length); const S = TH.inner.lake ? TH.inner : TH.outer, nass = Float32Array.from({ length: N }, (_, k) => S?.lake ? imSee(S.lakeAt, k / N) : 0);
+  for (let j = 0, o = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++, o++) { const x = G.x0 + (i + .5) * G.c, z = G.z0 + (j + .5) * G.c, b = G.g[o], nah = (Math.hypot(x - T.x[b], z - T.z[b]) * 2 + 40) / DS; let s = 0, h = 0, e = 0, l = 0; for (let k = 0; k < N; k += st) { const d = (x - T.x[k]) ** 2 + (z - T.z[k]) ** 2 + 25, w = 1e9 / (d * d * d), m = Math.abs(k - b); s += w; h += w * T.y[k]; l += w * nass[k]; if (Math.min(m, N - m) < nah) e += w; } G.y[o] = h / s; G.a[o] = e / s; G.l[o] = l / s; }
+}
+const feld = (A, x, z) => { const G = T.grid, u = clamp((x - G.x0) / G.c - .5, 0, G.nx - 1.001), v = clamp((z - G.z0) / G.c - .5, 0, G.nz - 1.001), i = Math.floor(u), j = Math.floor(v), o = j * G.nx + i; return lerp(lerp(A[o], A[o + 1], u - i), lerp(A[o + G.nx], A[o + G.nx + 1], u - i), v - j); };
+export const fremd = (x, z, d) => TH.weg && nearest(x, z).d < d; // im freien Verlauf kann neben der Straße schon das nächste Stück Straße liegen
 export function terrain(x, z) {
-  const n = nearest(x, z), q = n.side > 0 ? n.d : -n.d, yr = lerp(T.y[n.i], TH.base, smooth(90, 420, TH.sea ? -q : n.d)), kind = T.kind[n.i], w1 = fbm(x * .006 + 7, z * .006, 4), w2 = noise2(x * .03, z * .03);
+  const n = nearest(x, z), q = n.side > 0 ? n.d : -n.d, allein = TH.weg ? smooth(.5, .9, feld(T.grid.a, x, z)) : 1, yr = lerp(TH.weg ? lerp(T.y[n.i], feld(T.grid.y, x, z), smooth(12, 35, n.d)) : T.y[n.i], TH.base, smooth(90, 420, TH.sea ? -q : n.d)), kind = T.kind[n.i], w1 = fbm(x * .006 + 7, z * .006, 4), w2 = noise2(x * .03, z * .03);
   let h, cov = 0; const f = n.i / T.N;
   if (TH.map) { h = mapH(x, z); if (MAP.F.land) h = plan(x, z, h); /* Bahn liegt auf eigenem Damm */ else { const r = railAt(x); if (z > r[0] && z < r[1]) cov = RAIL; } } else
   if (q > 0 && TH.sea) { const shore = 24 + 78 * w1 * w1 * 1.6 + (yr < 14 ? 12 : 0), t = smooth(9, shore + yr * .35, q); h = lerp(yr + 1.2 * (w2 - .5) * smooth(10, 20, q), -14, t) + 7 * (ridged(x * .02, z * .02, 4) - .35) * Math.sin(t * Math.PI) * clamp(yr / 22, .25, 1.6); }
-  else h = flank(q > 0 ? TH.outer : TH.inner, n.d, x, z, yr, w1, f);
+  else h = flank(q > 0 ? TH.outer : TH.inner, n.d, x, z, yr, w1, f, TH.weg ? feld(T.grid.l, x, z) : null);
   const o = TH.sea ? q : n.d;
-  for (const [a, b] of TH.tunnels) { const tu = Math.max(0, 1 - Math.pow(Math.abs(f - (a + b) / 2) / ((b - a) * .75), 2)); if (tu > 0) h = Math.max(h, lerp(h, yr + 52 * Math.pow(tu, .6) + 14 * (w1 - .5) + 8 * (w2 - .5), (1 - smooth(60, 190, o)) * smooth(0, .22, tu))); }
+  for (const [a, b] of TH.tunnels) { const tu = Math.max(0, 1 - Math.pow(Math.abs(f - (a + b) / 2) / ((b - a) * .75), 2)); if (tu > 0) h = Math.max(h, lerp(h, yr + 52 * Math.pow(tu, .6) + 14 * (w1 - .5) + 8 * (w2 - .5), allein * (1 - smooth(60, 190, o)) * smooth(0, .22, tu))); }
   if (TH.savanne) { // Vulkan mit Krater, dazu der flache Salzsee zu beiden Seiten der Fahrbahn
     const k = T.vulk, dv = Math.hypot(x - k.x, z - k.z); if (dv < k.r) { const u = dv / k.r, rin = ridged(Math.atan2(z - k.z, x - k.x) * 2.2 + 9, u * 1.6 + 4, 4) - .4; h += (k.h * Math.pow(1 - u, 1.75) * (1 + .20 * rin * smooth(.10, .35, u)) - 62 * (1 - smooth(.035, .125, u + .02 * rin))) * smooth(10, 95, n.d); }
     const s = T.see, ds = Math.hypot(x - s.x, z - s.z), m = Math.max(1 - smooth(s.r * .78, s.r, ds + 60 * (w1 - .5)), Math.min(smooth(TH.salz[0] - .008, TH.salz[0] + .008, f), 1 - smooth(TH.salz[1] - .008, TH.salz[1] + .008, f)) * (1 - smooth(90, 150, n.d))); if (m > 0) h = lerp(h, lerp(.62 + .3 * w2, -.42 - .5 * w1, smooth(22 + 26 * w1, 42 + 46 * w1, n.d)), m); }
   for (const q of ZONEN) { const r = rand(q, x, z); if (r < -20) continue; // Terrasse eben, Furchen im Beet, Sandhügel, Teichmulde
     if (q.art === 'platte') h = lerp(h, q.y - .35, smooth(-14, 0, r)); else if (q.art === 'beet') h += smooth(0, 25, r) * smooth(13, 34, n.d) * (1.5 * Math.sin(((x - q.x) * q.tz - (z - q.z) * q.tx) * .21) + 2.2 * (w2 - .3)); else if (q.art === 'sand') h += smooth(2, 26, r) * smooth(12, 40, n.d) * 13 * (w1 - .28); else h = lerp(h, -7 - 2 * w2, smooth(0, 34, r + 16 * (w1 - .5))); }
   if (FLUSS) { const r = flussD(x, z) * (.85 + .35 * w2), w = 21; if (r < FR) h = lerp(-5.5, h, smooth(w, w + 15 + clamp(h, 0, 60) * .45, r)); }
-  for (const [a, b] of TH.bridges) { const g = Math.abs(f - (a + b) / 2) / ((b - a) * .34), p = TH.sea ? -q : n.d; if (g < 1.9 && p < 230) h = lerp(h, -9 - 3 * w2, (1 - smooth(.72, 1.35, g + .5 * (w1 - .5))) * (1 - (TH.dschungel && q > 0 && a < .5 ? smooth(120, 133, p + 9 * (w2 - .5)) /* Felskante des Wasserfalls */ : smooth(110, 230, p)))); }
+  for (const [a, b] of TH.bridges) { const g = Math.abs(f - (a + b) / 2) / ((b - a) * .34), p = TH.sea ? -q : n.d; if (g < 1.9 && p < 230) h = lerp(h, -9 - 3 * w2, allein * (1 - smooth(.72, 1.35, g + .5 * (w1 - .5))) * (1 - (TH.dschungel && q > 0 && a < .5 ? smooth(120, 133, p + 9 * (w2 - .5)) /* Felskante des Wasserfalls */ : smooth(110, 230, p)))); }
   if (TH.rost && kind === 4) cov = f < TH.hoch[0] || f > TH.hoch[1] ? 5.6 * (1 - smooth(11, 17, n.d)) : 5.3 * (1 - smooth(9, 15, n.d)); // Halle und Hochstraße halten Regen ab und dämpfen das Licht
   const nat = h;
   if (kind !== 1 && kind !== 2) { const t = smooth(10.5, 15 + Math.min(26, Math.abs(h - yr) * .8), n.d); h = lerp(yr - .35 - T.bank[n.i] * clamp(q, -11, 11), h, t); }
