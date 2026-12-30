@@ -1,6 +1,6 @@
 // Grashalme am Straßenrand: ein Vorrat an Reihen wandert mit der Kamera mit. Jeder Halm steht genau auf dem feinen Geländestreifen und hat die Farbe des Bodens darunter.
 import { THREE, rng } from './util.js';
-import { track as T, nearest } from './track.js';
+import { track as T, MAP, nearest } from './track.js';
 import { TH } from './themes.js';
 import { W } from './light.js';
 const REIHEN = 24, HINTEN = 4, ZAHL = 300, HALME = 12, WEIT = 74; // Reihen zu je 4 m, Büschel je Reihe, Halme je Büschel, Sichtweite in m
@@ -26,8 +26,9 @@ export function wiese(scene, { row, off, tex, darf, farbe }) {
   }, 'wiese' + TH.key);
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.receiveShadow = true; scene.add(o);
   const reihe = (u, i) => { // u = Platz im Vorrat, i = Stützpunkt der Strecke
-    const Z = rng(i * 7 + 3), a = row[i], b = row[(i + 1) % T.N];
+    const Z = rng(i * 7 + 3), a = row[i], n = (i + 1) % T.N, b = row[n], feld = T.schmal && i > MAP.F.feld[0] + 1 && i < MAP.F.feld[1] - 2;
     for (let k = 0; k < ZAHL; k++) {
+      if (feld && k % 3 === 0) { const q = (u * ZAHL + k) * 4, v = Z(), d = (Z() + Z() - 1) * .42, g = (S, D) => T[S][i] + (T[S][n] - T[S][i]) * v + D; ort.array.set([g('x', -T.tz[i] * d), g('y', -.02), g('z', T.tx[i] * d), .25 + .35 * Z()], q); art.array.set([0, 0, Z() * 6.28, Z()], q); continue; } // Grasnarbe mitten im Feldweg
       const d = (Z() < .5 ? -1 : 1) * (GR ? 11.2 + Math.pow(Z(), 1.4) * 36 : 10.6 + Math.pow(Z(), 1.5) * 15), v = Z(), z1 = Z(), z2 = Z(), z3 = Z(), q = (u * ZAHL + k) * 4; let c = 0; while (c < K - 2 && off[c + 1] < d) c++;
       const f = (d - off[c]) / (off[c + 1] - off[c]), e = f + v < 1, L = (S, j) => { const p = c * 3 + j; return e ? a[S][p] + f * (a[S][p + 3] - a[S][p]) + v * (b[S][p] - a[S][p]) : b[S][p + 3] + (1 - f) * (b[S][p] - b[S][p + 3]) + (1 - v) * (a[S][p + 3] - b[S][p + 3]); }; // auf demselben Dreieck wie das Gelände
       const x = L(0, 0), y = L(0, 1), z = L(0, 2), ny = L(1, 1), ja = darf(i, d, x, z, y, ny, z3);

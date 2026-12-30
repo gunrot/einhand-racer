@@ -53,6 +53,10 @@ async function dorf() {
       __g.diff = 'schwer'; __g.auto = true; __g.setup('race'); __g.count = 0; for (let n = 0; n < 6000; n++) { __g.clock = 60; __g.lives = 3; __g.gi = 0; __g.nextGate = () => 1e12; __g.update(1 / 60); for (const e of __g.traffic) if (e.active && e.st === 'drive') { const i = e.s / T.ds; feld += i > a && i < b && Math.abs(i - __g.p.s / T.ds) < 37; quer += Math.sign(e.home) !== e.dir; } } delete __g.nextGate; __g.auto = false; __g.setup('menu'); return [[Math.min(...B), Math.max(...B)], RAMPS.length, ab, feld, quer];`);
     assert.ok(breit[0] < 6.5 && breit[1] < 9, 'zu breit: ' + breit); assert.equal(rampen, 0); assert.ok(abstand < 1.2, 'Abstand zur Straße falsch: ' + abstand); assert.equal(feld, 0, 'Verkehr auf dem Feldweg'); assert.equal(quer, 0, 'Verkehr auf der falschen Seite'); assert.deepEqual(s.fehler.splice(0), []);
   });
+  await test('Dorfrunde: auf „Schwer“ reicht die Zeit mit Turbo', async () => { // einmal kam niemand bis zum ersten Tor
+    const r = await s.js(`__g.diff = 'schwer'; __g.auto = true; __g.setup('race'); __g.count = 0; for (let n = 0; n < 9000 && !__g.over && __g.gi < 4; n++) { __g.lives = 3; __g.update(1 / 60); } const r = __g.gi; __g.auto = false; __g.setup('menu'); return r;`);
+    assert.equal(r, 4, 'Zeit abgelaufen nach Tor ' + r); assert.deepEqual(s.fehler.splice(0), []);
+  });
 }
 async function menue() {
   const s = await seite(), { js, cmd } = s;
