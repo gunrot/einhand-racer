@@ -1,25 +1,13 @@
 // Ergänzt web3d/js/hickengrund.js aus Luftbild, Infrarotbild und Objekthöhen (Geobasis NRW). Läuft nach bau.py, darf mehrfach laufen.
 // Aufruf: node luft.mjs <Ordner mit rgb.png, nir.png, h00.tif, h01.tif, h10.tif, h11.tif> ; schreibt dort auch boden.png
+import { W, H, M, X0, Z0, luftbild, kronen, lin, klar } from './quelle.mjs';
 import fs from 'fs'; import zlib from 'zlib'; import path from 'path'; import { fileURLToPath, pathToFileURL } from 'url';
 const Q = path.resolve(process.argv[2] || '.'), ZIEL = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../web3d/js/hickengrund.js');
-const W = 3552, H = 3276, M = 2, X0 = -3500, Z0 = -3220; // Bildpunkt (i, j) liegt bei x = X0 + 2 i, z = Z0 + 2 j
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), roh = s => Uint8Array.from(Buffer.from(s, 'base64')), b64 = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
-function png(f) {
-  const b = fs.readFileSync(path.join(Q, f)); let o = 8, w, h, ct; const id = []; while (o < b.length) { const n = b.readUInt32BE(o), t = b.toString('latin1', o + 4, o + 8), d = b.subarray(o + 8, o + 8 + n); if (t === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); ct = d[9]; if (d[8] !== 8 || d[12]) throw Error(f + ': nur 8 Bit ohne Zeilensprung'); } else if (t === 'IDAT') id.push(d); o += 12 + n; }
-  if (w !== W || h !== H) throw Error(f + ': ' + w + ' x ' + h); const c = { 0: 1, 2: 3, 4: 2, 6: 4 }[ct], r = zlib.inflateSync(Buffer.concat(id)), s = w * c, out = new Uint8Array(s * h);
-  for (let y = 0; y < h; y++) { const f = r[y * (s + 1)], q = y * (s + 1) + 1, p = y * s; for (let x = 0; x < s; x++) { const A = x >= c ? out[p + x - c] : 0, B = y ? out[p + x - s] : 0, C = x >= c && y ? out[p + x - s - c] : 0; let v = r[q + x]; if (f === 1) v += A; else if (f === 2) v += B; else if (f === 3) v += (A + B) >> 1; else if (f === 4) { const k = A + B - C, a = Math.abs(k - A), e = Math.abs(k - B), g = Math.abs(k - C); v += a <= e && a <= g ? A : e <= g ? B : C; } out[p + x] = v; } }
-  return { c, d: out };
-}
-function tif(f) { // unkomprimiert, 32 Bit Gleitkomma
-  const b = fs.readFileSync(path.join(Q, f)), o = b.readUInt32LE(4), T = {}; for (let i = 0; i < b.readUInt16LE(o); i++) { const p = o + 2 + i * 12, t = b.readUInt16LE(p), ty = b.readUInt16LE(p + 2), n = b.readUInt32LE(p + 4), sz = ty === 3 ? 2 : 4, at = n * sz <= 4 ? p + 8 : b.readUInt32LE(p + 8); if (ty === 3 || ty === 4) T[t] = Array.from({ length: n }, (_, k) => ty === 3 ? b.readUInt16LE(at + k * 2) : b.readUInt32LE(at + k * 4)); }
-  if (T[259][0] !== 1 || T[258][0] !== 32) throw Error(f + ': Format'); const r = Buffer.concat(T[273].map((s, i) => b.subarray(s, s + T[279][i]))), w = T[256][0], h = T[257][0], d = new Float32Array(w * h); for (let i = 0; i < d.length; i++) d[i] = r.readFloatLE(i * 4); return { w, h, d };
-}
 function pngOut(f, w, h, d) { const s = w * 3, r = Buffer.alloc((s + 1) * h); for (let y = 0; y < h; y++) Buffer.from(d.buffer, d.byteOffset + y * s, s).copy(r, y * (s + 1) + 1); const ch = (t, b) => { const q = Buffer.alloc(12 + b.length); q.writeUInt32BE(b.length, 0); q.write(t, 4, 'latin1'); b.copy(q, 8); q.writeUInt32BE(zlib.crc32(q.subarray(4, 8 + b.length)) >>> 0, 8 + b.length); return q; }, i = Buffer.alloc(13); i.writeUInt32BE(w, 0); i.writeUInt32BE(h, 4); i[8] = 8; i[9] = 2; fs.writeFileSync(path.join(Q, f), Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ch('IHDR', i), ch('IDAT', zlib.deflateSync(r)), ch('IEND', Buffer.alloc(0))])); }
 
-const rgb = png('rgb.png'), nir = png('nir.png'), HO = new Float32Array(W * H);
-for (const i of [0, 1]) for (const j of [0, 1]) { const t = tif(`h${i}${j}.tif`); if (t.w !== W / 2 || Math.abs(t.h - H / 2) > 2) throw Error('Höhen: ' + t.w + ' x ' + t.h); for (let y = 0; y < H / 2; y++) { const q = Math.min(t.h - 1, Math.floor((y + .5) * t.h / (H / 2))); HO.set(t.d.subarray(q * t.w, (q + 1) * t.w), ((1 - j) * H / 2 + y) * W + i * W / 2); } }
-const F = (await import(pathToFileURL(ZIEL))).F, c3 = rgb.c, cn = nir.c, R = o => rgb.d[o * c3], G = o => rgb.d[o * c3 + 1], B = o => rgb.d[o * c3 + 2], N = o => nir.d[o * cn];
-const leer = o => R(o) > 252 && G(o) > 252 && B(o) > 252, gruen = o => (N(o) - R(o)) / (N(o) + R(o) + 1); // außerhalb der Landesgrenze weiß
+const { R, G, B, N, HO, leer, gruen } = luftbild(Q);
+const F = (await import(pathToFileURL(ZIEL))).F;
 // Abstand zur Straße: Stützpunkte in Kästchen
 const CE = 60, KA = new Map(); F.x.forEach((x, i) => { const k = Math.floor(x / CE) + '_' + Math.floor(F.z[i] / CE); (KA.get(k) || KA.set(k, []).get(k)).push(i); });
 const nah = (x, z, max) => { let d = max * max, b = -1; const n = Math.ceil(max / CE), a = Math.floor(x / CE), c = Math.floor(z / CE); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (const q of KA.get((a + i) + '_' + (c + j)) || []) { const e = (F.x[q] - x) ** 2 + (F.z[q] - z) ** 2; if (e < d) { d = e; b = q; } } return b < 0 ? null : { d: Math.sqrt(d), i: b }; };
@@ -42,14 +30,12 @@ for (let k = 0; k < nb; k++) { const o = k * 17, x = dv.getInt16(o, true) / 5, z
   idx.push(null); if (best.g < .5 || best.hs.length < 6) continue; gem++; const mitte = a => a.sort((p, q) => p - q)[a.length >> 1]; idx[k] = farb.length; farb.push([mitte(best.fs.map(R)), mitte(best.fs.map(G)), mitte(best.fs.map(B))]);
   if (ty >= 6) continue; best.hs.sort((p, q) => p - q); const oben = best.hs[Math.floor(best.hs.length * (ri > .3 ? .95 : .5))], voll = ty === 0 && ri > 2 ? (w * d > 260 ? 11 : 7.2) : 16, ea = clamp(oben - ri, 2.2, Math.max(2.4, Math.min(voll, oben))); /* am Hang misst das Höhenmodell die Talseite mit */ dh += Math.abs(ea - bx[o + 10] / 10); bx[o + 10] = Math.round(ea * 10); }
 // 24 Dachfarben
-const lin = v => Math.pow(clamp(v, 0, 255) / 255, 2.2), klar = ([r, g, b]) => [(r - 14) * 1.10, (g - 18) * 1.10, (b - 24) * 1.10]; // Dunst des Luftbilds abziehen
 const P = farb.map(klar), MIT = Array.from({ length: 24 }, (_, i) => P[Math.floor((i + .5) * P.length / 24)].slice()), zu = new Uint8Array(P.length);
 for (let it = 0; it < 25; it++) { const s = MIT.map(() => [0, 0, 0, 0]); P.forEach((p, i) => { let b = 1e9; MIT.forEach((m, k) => { const e = (p[0] - m[0]) ** 2 + (p[1] - m[1]) ** 2 + (p[2] - m[2]) ** 2; if (e < b) { b = e; zu[i] = k; } }); const q = s[zu[i]]; q[0] += p[0]; q[1] += p[1]; q[2] += p[2]; q[3]++; }); s.forEach((q, k) => { if (q[3]) MIT[k] = [q[0] / q[3], q[1] / q[3], q[2] / q[3]]; }); }
 const dachf = MIT.map(m => m.map(v => +lin(v).toFixed(3))), dach = Uint8Array.from(idx, v => v === null ? 255 : zu[v]); console.log('Dächer gemessen', gem, 'von', nb, 'Traufe im Mittel geändert um', (dh / gem).toFixed(1), 'm'); console.log('Dachfarben', JSON.stringify(dachf));
 
 // ---- Einzelne Bäume und Büsche außerhalb des Waldes: höchste Punkte der Kronen
-const kand = []; for (let j = 3; j < H - 3; j++) for (let i = 3; i < W - 3; i++) { const o = j * W + i, h = HO[o]; if (h < 1.6 || h > 40 || gruen(o) < .08 || leer(o)) continue; let ok = 1; const r = h > 9 ? 2 : 1; for (let y = -r; y <= r && ok; y++) for (let x = -r; x <= r; x++) { const v = HO[o + y * W + x]; if (v > h || (v === h && (y < 0 || (y === 0 && x < 0)))) { ok = 0; break; } } if (!ok) continue; const x = X0 + i * M, z = Z0 + j * M, f = flaeche(x, z); if (f === 1 || f === 8) continue; let s = 0, n = 0, dicht = 0; for (let y = -1; y <= 1; y++) for (let q = -1; q <= 1; q++) { const p = o + y * W + q; if (HO[p] > h * .5) { s += N(p); n++; } if (HO[p] > 1.2) dicht++; } if (dicht < (h > 4 ? 4 : 5)) continue; kand.push([h, x, z, s / n]); }
-kand.sort((a, b) => b[0] - a[0]); const be = new Map(), aus = []; let nb2 = 0, nn2 = 0;
+const kand = kronen({ R, G, B, N, HO, leer, gruen }, flaeche); kand.sort((a, b) => b[0] - a[0]); const be = new Map(), aus = []; let nb2 = 0, nn2 = 0;
 for (const [h, x, z, ni] of kand) { const e = nah(x, z, 420); if (!e) continue; const busch = h < 4; if (busch && e.d > 75) continue; if (e.d > 160 && h < 6) continue; let X = x, Z = z; if (e.d < 13.6) { if (e.d < 3.5) continue; /* die Straße ist im Spiel breiter: Bäume am Rand nach außen */ const k = 14.2 / e.d; X = F.x[e.i] + (x - F.x[e.i]) * k; Z = F.z[e.i] + (z - F.z[e.i]) * k; }
   const ab = busch ? 3.6 : clamp(h * .42, 4, 9) * (e.d > 200 ? 1.5 : 1), a = Math.floor(X / 10), c = Math.floor(Z / 10); let frei = 1; for (let i = -1; i <= 1 && frei; i++) for (let j = -1; j <= 1; j++) if ((be.get((a + i) + '_' + (c + j)) || []).some(p => (p[0] - X) ** 2 + (p[1] - Z) ** 2 < ab * ab)) { frei = 0; break; } if (!frei) continue; const k = a + '_' + c; (be.get(k) || be.set(k, []).get(k)).push([X, Z]); const nadel = !busch && ni < 92; if (busch) nb2++; if (nadel) nn2++; aus.push(Math.round(X * 5), Math.round(Z * 5), Math.round(h * 10) * (nadel ? -1 : 1)); }
 console.log('Bäume', aus.length / 3 - nb2, 'davon Nadel', nn2, 'Büsche', nb2);

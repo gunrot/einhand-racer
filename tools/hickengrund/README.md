@@ -49,6 +49,10 @@
 6. Run `node friedhof.mjs` last (no extra data needed, safe to repeat). It adds the cemetery on the road to Lützeln as `grab`: paths, rows of
    graves, hedge, gates, funeral hall, war memorial and trees, traced by hand from the aerial picture of Geobasis NRW and OpenStreetMap.
    Headstones, flowers, gates and the look of the hall are made up; there are no names on the stones. `web3d/js/friedhof.js` builds it.
+7. Run `node dorfrunde.mjs osm_nachtrag.json <folder>` after all other tools (same files as in steps 4 and 5). It writes
+   `web3d/js/niederdresselndorf.js`, the second lap through Niederdresselndorf at true road width. Terrain, railway, ground picture and
+   cemetery come from `hickengrund.js`. The line, the road widths (estimates) and eleven side roads in `dorfrunde.json` are traced by hand
+   from the aerial picture. `quelle.mjs` holds the readers shared by the tools.
 
 The lap keeps its real length of 19 km. Tight corners are widened to a radius of about 60 m, houses next to the road are
 moved outwards because the road is wider than in reality. Houses are only left out where the wider road or a junction with

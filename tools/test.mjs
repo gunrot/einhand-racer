@@ -45,6 +45,15 @@ async function watt() {
     const [[trocken, seicht, tief, schild], neben, gegen] = r; assert.equal(trocken[0], 3); assert.equal(seicht[0], 3); assert.ok(seicht[1] < trocken[1] - 10, 'flaches Wasser bremst nicht: ' + r); assert.equal(tief[0], 2, 'die Flut kostet kein Leben'); assert.equal(schild[0], 3, 'der Schild hilft nicht'); assert.equal(neben, 0, 'Verkehr im Watt'); assert.equal(gegen, 0, 'Gegenverkehr auf dem überfluteten Damm'); assert.deepEqual(s.fehler.splice(0), []);
   });
 }
+async function dorf() {
+  const s = await seite('hicken2');
+  await test('Dorfrunde: echte Straßenbreite, je Richtung eine Spur, niemand auf dem Feldweg', async () => {
+    const [breit, rampen, abstand, feld, quer] = await s.js(`const { track: T, MAP, RAMPS, RAND, nearest } = await import('./js/track.js'), [a, b] = MAP.F.feld, B = [...T.eng].map(e => 2 * (RAND - e)); let ab = 0, feld = 0, quer = 0;
+      for (let i = 0; i < T.N; i += 7) for (const d of [2, 9.4, 14]) { const w = T.eng[i], q = d < RAND ? d * (1 - w / RAND) : d - w, n = nearest(T.x[i] - T.tz[i] * q, T.z[i] + T.tx[i] * q); if (Math.abs(n.i - i) < 2) ab = Math.max(ab, Math.abs(n.d - d)); }
+      __g.diff = 'schwer'; __g.auto = true; __g.setup('race'); __g.count = 0; for (let n = 0; n < 6000; n++) { __g.clock = 60; __g.lives = 3; __g.gi = 0; __g.nextGate = () => 1e12; __g.update(1 / 60); for (const e of __g.traffic) if (e.active && e.st === 'drive') { const i = e.s / T.ds; feld += i > a && i < b && Math.abs(i - __g.p.s / T.ds) < 37; quer += Math.sign(e.home) !== e.dir; } } delete __g.nextGate; __g.auto = false; __g.setup('menu'); return [[Math.min(...B), Math.max(...B)], RAMPS.length, ab, feld, quer];`);
+    assert.ok(breit[0] < 6.5 && breit[1] < 9, 'zu breit: ' + breit); assert.equal(rampen, 0); assert.ok(abstand < 1.2, 'Abstand zur Straße falsch: ' + abstand); assert.equal(feld, 0, 'Verkehr auf dem Feldweg'); assert.equal(quer, 0, 'Verkehr auf der falschen Seite'); assert.deepEqual(s.fehler.splice(0), []);
+  });
+}
 async function menue() {
   const s = await seite(), { js, cmd } = s;
   await test('Doppelklick löscht keine Einträge', async () => {
@@ -97,6 +106,6 @@ await test('Routen: Die Bestenliste kennt jede, kein Stück Straße liegt zu nah
   for (const k of alle) { assert.ok(dienst.includes(`'${k}'`), k + ' fehlt im Dienst'); if (!THEMES[k].weg) continue; const P = verlauf(THEMES[k]), N = P.length; for (let i = 0; i < N; i += 3) for (let j = i + 1; j < N; j += 3) { const d = Math.hypot(P[i][0] - P[j][0], P[i][2] - P[j][2]), w = Math.min(j - i, N - j + i) * 4; assert.ok(d > 78 || w < 1.7 * d + 20, `${k}: ${d.toFixed()} m Abstand bei ${(i / N).toFixed(3)} und ${(j / N).toFixed(3)}`); } }
 });
 const ids = process.argv.slice(2); for (const i of ids) if (!alle.includes(i)) throw Error('unbekannte Strecke ' + i);
-try { const L = ids.length ? ids : alle, gruppen = [0, 1, 2].map(k => L.filter((_, i) => i % 3 === k)).filter(g => g.length); await Promise.all([menue().then(() => L.includes('ebbe') && watt()), ...gruppen.map(strecken)]); } catch (e) { process.exitCode = 1; console.log('ABBRUCH ' + e.message); }
+try { const L = ids.length ? ids : alle, gruppen = [0, 1, 2].map(k => L.filter((_, i) => i % 3 === k)).filter(g => g.length); await Promise.all([menue().then(() => L.includes('ebbe') && watt()).then(() => L.includes('hicken2') && dorf()), ...gruppen.map(strecken)]); } catch (e) { process.exitCode = 1; console.log('ABBRUCH ' + e.message); }
 await Promise.all(offen.map(async ([c, prof, cmd]) => { const weg = new Promise(r => c.on('exit', r)); cmd ? cmd('Browser.close') : c.kill(); /* hart beendet hält Chrome sein Profil noch minutenlang fest */ await Promise.race([weg, warte(15000)]); await warte(300); try { rmSync(prof, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); } catch { console.log('Profil bleibt bis zum nächsten Lauf liegen: ' + prof); } }));
 server.close(); console.log(gut + ' Prüfungen bestanden'); process.exit();

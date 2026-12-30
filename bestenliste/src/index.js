@@ -5,7 +5,7 @@
 // POST /loeschen { id }             alle Einträge eines Spielers
 // Die Anfragen kommen als text/plain, das spart dem Browser die Vorabfrage.
 // costa2 bis schnee2 gibt es im Spiel nicht mehr, ihre Einträge bleiben erhalten
-const SZENEN = ['costa', 'costa2', 'costa3', 'costa4', 'staub', 'staub2', 'staub3', 'staub4', 'wald', 'wald2', 'wald3', 'wald4', 'wein', 'wein2', 'wein3', 'wein4', 'alpen', 'alpen2', 'alpen3', 'alpen4', 'schnee', 'schnee2', 'schnee3', 'schnee4', 'stadt2', 'stadt3', 'garten2', 'garten3', 'urwald', 'ebbe', 'ebbe2', 'ebbe3', 'savanne', 'stadt', 'detroit', 'fuerth', 'hicken', 'garten'], ARTEN = ['race', 'jagd', 'endlos'], STUFEN = { leicht: .7, normal: 1, schwer: 1.5 }, AUTOS = ['sport', 'suv'];
+const SZENEN = ['costa', 'costa2', 'costa3', 'costa4', 'staub', 'staub2', 'staub3', 'staub4', 'wald', 'wald2', 'wald3', 'wald4', 'wein', 'wein2', 'wein3', 'wein4', 'alpen', 'alpen2', 'alpen3', 'alpen4', 'schnee', 'schnee2', 'schnee3', 'schnee4', 'stadt2', 'stadt3', 'garten2', 'garten3', 'urwald', 'ebbe', 'ebbe2', 'ebbe3', 'savanne', 'stadt', 'detroit', 'fuerth', 'hicken', 'hicken2', 'garten'], ARTEN = ['race', 'jagd', 'endlos'], STUFEN = { leicht: .7, normal: 1, schwer: 1.5 }, AUTOS = ['sport', 'suv'];
 const ZEIGEN = 10, BEHALTEN = 100, ALT = 6 * 3600e3, LUFT = 5;
 // Mehr ist nicht glaubhaft: Grundbetrag für einzelne Glückstreffer (Salto mit voller Serie) und Punkte je Sekunde, mal Schwierigkeit
 const SOCKEL = 120000, JE_SEKUNDE = 2500;
