@@ -8,7 +8,7 @@ sends no requests.
 
 - One board per route, mode and difficulty. Each player counts once per board and car, with the best run. 100 entries are kept, 10 are shown.
 - At the start of a run the game fetches a signed start mark. Submitting needs that mark, and the claimed driving time
-  must fit the time that has really passed. Points have an upper limit that depends on the driving time and difficulty.
+  must fit the time that has really passed. Points have an upper limit that depends on the driving time and difficulty. Endless counts metres (mode `weit`, points from before version 216 stay under `endlos`).
 - Only the pages in `ERLAUBT` may submit. Requests are limited per connection, names are checked for length and bad words.
 - None of this makes cheating impossible, the game runs in the player's browser. Delete obvious fakes by hand, see below.
 - Runs with changed traffic or a more relaxed gate time do not count.
