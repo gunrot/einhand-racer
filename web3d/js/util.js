@@ -60,3 +60,5 @@ export function merge(list, attrs = ['position', 'normal', 'uv']) {
   const r = new THREE.BufferGeometry(); for (const a of attrs) r.setAttribute(a, new THREE.BufferAttribute(out[a], sizes[a])); r.setIndex(new THREE.BufferAttribute(I, 1)); return r;
 }
 export const M = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
+// Art eines Wandteils im Rotwert, gelesen in plasterMat() in world.js
+export const art = (nr, c) => [c[0] + 2 * nr, c[1], c[2]];

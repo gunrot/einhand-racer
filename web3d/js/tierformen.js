@@ -150,6 +150,19 @@ export function flamingo() {
   const P = [], N = [], C = [], F = [[0, .13, -.15], [.22, .16, -.22], [.46, .15, -.20], [.70, .08, -.14], [.90, -.06, -.10]], ro = [.93, .18, .25], hr = [.92, .42, .47]; for (const e of [-1, 1]) for (let i = 0; i < 4; i++) for (const [q0, q1, a, b] of [[0, .45, ro, hr], [.45, 1, i < 1 ? hr : s, i < 1 ? hr : s]]) { const p = (j, q) => { const [x, v, hi] = F[j]; return [x * e, 1.0 + .02 * Math.sin(q * 3), v + (hi - v) * q]; }, D = [[p(i, q0), a], [p(i + 1, q0), a], [p(i + 1, q1), b], [p(i, q0), a], [p(i + 1, q1), b], [p(i, q1), b]]; for (const [w, f] of D) { P.push(...w); N.push(0, 1, 0); C.push(...f); } }
   const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', P], ['normal', N], ['color', C]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); L.push({ g, part: 2 }); return merge(L, ATT);
 }
+// Straußenhahn, 2,5 m hoch: schwarzes Gefieder, weiße Flügel- und Schwanzfedern, nackte Beine und nackter Hals. Läuft auf zwei Beinen, in fell() die Zonen 1 und 2
+export function strauss(S = .045) {
+  const K = [], L = [], sw = [.030, .027, .026], haut = [.52, .36, .30], bein = [.50, .39, .33], ws = [.80, .77, .71], R = rng(83);
+  kette(K, 0, .16, [0, 1.46, -.50, .20], [0, 1.42, -.12, .335], [0, 1.47, .28, .27], [0, 1.60, .46, .12]); zwei(K, 1, .08, [.17, 1.34, -.04, .20], [.19, 1.10, .05, .135], [.17, .94, .05, .075]);
+  const zo = zonen(K), h = huelle(K, .12, GROB ? S * 1.8 : S, (x, y, z, n) => { const D = zo(x, y, z); return Math.min(D[1], D[2]) < D[0] - .02 ? mix(sw, haut, smooth(1.30, 1.16, y)) : sw; }, (x, y, z) => { const D = zo(x, y, z); return [teil(D, .06), 0, 0]; }); L.push({ g: h });
+  laeufe(L, 1, [[.17, 1.00, .05, .070], [.165, .84, -.02, .048], [.16, .64, -.13, .052], [.158, .56, -.13, .044], [.155, .34, -.05, .032], [.15, .10, .02, .036]], bein, bein, [.085, .052, [.12, .09, .08]]);
+  L.push({ g: uvs(rohr([[0, 1.50, .40, .125], [0, 1.66, .56, .078], [0, 1.88, .62, .055], [0, 2.14, .58, .047], [0, 2.32, .60, .050]], 9, 4), 0, -.1), color: haut }, kugel([0, 2.385, .655], .058, .056, .088, haut, .15, 0, 0, 14, -.1), kugel([0, 2.43, .62], .046, .030, .062, [.12, .09, .08], .1, 0, 0, 10, 0)); // Hals, Kopf, Flaum
+  L.push({ g: uvs(rohr([[0, 2.385, .70, .046, .032], [0, 2.375, .77, .034, .020], [0, 2.362, .83, .018, .010], [0, 2.352, .845, .003, .003]], 8, 3), 0, -.4), color: [.46, .32, .22] }); for (const s of [1, -1]) L.push(kugel([s * .050, 2.405, .668], .016, .021, .021, [.010, .007, .005]));
+  const feder = (n, test, d, b, w, sp, fa) => L.push({ g: haare(streu(h, n, R, test, (p, q) => [p, V(q.x * .5 + (R() - .5) * .4, d[1] + (R() - .5) * .3, d[2] + (R() - .5) * .3).normalize().multiplyScalar(d[0] * (.7 + R() * .6)), q, b, .7 + R() * .7]), w, sp, fa) });
+  feder(1100, (p, n) => p.y > 1.22 && p.z < .40, [.20, -.25, -.9], .060, sw, [.055, .050, .048], .35); // Deckfedern
+  feder(230, (p, n) => p.z < -.10 && p.z > -.46 && p.y > 1.26 && p.y < 1.50 && Math.abs(n.x) > .75, [.34, -.55, -.7], .070, [.45, .43, .40], ws, .25); feder(170, (p, n) => p.z < -.58 && p.y > 1.38, [.36, .25, -.7], .075, [.40, .37, .33], [.70, .64, .55], .5); // Flügelspitzen, Schwanz
+  return merge(L, ATT);
+}
 // Affe im Lianental, sitzt mit den Händen auf den Knien, 0,8 m hoch, der Schwanz hängt hinten herunter
 export function affe() {
   const K = [], Q = [], L = [], N = rng(23), c = [.115, .068, .040], he = [.44, .31, .19], ha = [.20, .125, .085], y = .665, z = .045;
