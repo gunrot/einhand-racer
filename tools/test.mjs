@@ -45,6 +45,21 @@ async function watt() {
     const [[trocken, seicht, tief, schild], neben, gegen] = r; assert.equal(trocken[0], 3); assert.equal(seicht[0], 3); assert.ok(seicht[1] < trocken[1] - 10, 'flaches Wasser bremst nicht: ' + r); assert.equal(tief[0], 2, 'die Flut kostet kein Leben'); assert.equal(schild[0], 3, 'der Schild hilft nicht'); assert.equal(neben, 0, 'Verkehr im Watt'); assert.equal(gegen, 0, 'Gegenverkehr auf dem überfluteten Damm'); assert.deepEqual(s.fehler.splice(0), []);
   });
 }
+async function dschungel() {
+  // Fahrt auf fester Querlage ohne andere Autos: [Leben, Grund, größter Bonus]
+  const fahrt = `const { LEN } = await import('./js/track.js'), { TH } = await import('./js/themes.js'), fahr = (f, v, spur, n) => { __g.diff = 'leicht'; __g.setup('race'); __g.count = 0; __g.nCars = () => 0; __g.nextGate = () => 1e12; for (const e of [...__g.traffic, ...__g.rivals]) e.active = false; const p = __g.p, alt = __g.ui.crash, R = __g.R; let warum = '', bonus = ''; __g.ui.crash = w => { if (w) warum = w; }; __g.gain = (b, k, t) => { if (/Kugel|geschnappt/.test(t)) bonus = t; }; __g.R = () => 0; Object.assign(p, { s: f * LEN, prog: f * LEN, d: spur(0), v, inv: 0 });
+    for (let k = 0; k < n && !warum; k++) { __g.clock = 60; p.v = v; p.d = spur(k); p.vd = 0; __g.update(1 / 60); } delete __g.nCars; delete __g.nextGate; delete __g.gain; __g.R = R; __g.ui.crash = alt; const r = [__g.lives, warum, bonus]; __g.setup('menu'); return r; };`;
+  let s = await seite('urwald2');
+  await test('Anakonda: das Krokodil trifft nur die bedrohte Fahrbahnhälfte', async () => {
+    const [drin, weg] = await s.js(fahrt + `const f = TH.kroko[0] - 260 / LEN; return [fahr(f, 60, () => 4.6, 330), fahr(f, 60, k => Math.max(-4.6, 4.6 - Math.max(0, k - 60) * .12), 330)];`);
+    assert.equal(drin[1], 'Krokodil'); assert.equal(weg[1], '', 'trifft auch die freie Seite'); assert.equal(weg[2], 'Daneben geschnappt!'); assert.deepEqual(s.fehler.splice(0), []);
+  });
+  s = await seite('urwald3');
+  await test('Stufentempel: die Steinkugel holt nur ein, wer trödelt', async () => {
+    const [lahm, flott] = await s.js(fahrt + `const f = TH.kugel[0] - 60 / LEN; return [fahr(f, 38, () => 1.9, 1500), fahr(f, 74, () => 1.9, 1500)];`);
+    assert.equal(lahm[1], 'Steinkugel'); assert.equal(flott[1], ''); assert.equal(flott[2], 'Kugel abgehängt!'); assert.deepEqual(s.fehler.splice(0), []);
+  });
+}
 async function dorf() {
   const s = await seite('hicken2');
   await test('Dorfrunde: echte Straßenbreite, je Richtung eine Spur, niemand auf dem Feldweg', async () => {
@@ -139,6 +154,6 @@ await test('Routen: Die Bestenliste kennt jede, kein Stück Straße liegt zu nah
   for (const k of alle) { assert.ok(dienst.includes(`'${k}'`), k + ' fehlt im Dienst'); if (!THEMES[k].weg) continue; const P = verlauf(THEMES[k]), N = P.length; for (let i = 0; i < N; i += 3) for (let j = i + 1; j < N; j += 3) { const d = Math.hypot(P[i][0] - P[j][0], P[i][2] - P[j][2]), w = Math.min(j - i, N - j + i) * 4; assert.ok(d > 78 || w < 1.7 * d + 20, `${k}: ${d.toFixed()} m Abstand bei ${(i / N).toFixed(3)} und ${(j / N).toFixed(3)}`); } }
 });
 const ids = process.argv.slice(2); for (const i of ids) if (!alle.includes(i)) throw Error('unbekannte Strecke ' + i);
-try { const L = ids.length ? ids : alle, gruppen = [0, 1, 2].map(k => L.filter((_, i) => i % 3 === k)).filter(g => g.length); await Promise.all([menue().then(() => L.includes('ebbe') && watt()).then(() => L.includes('hicken2') && dorf()), ...gruppen.map(strecken)]); } catch (e) { process.exitCode = 1; console.log('ABBRUCH ' + e.message); }
+try { const L = ids.length ? ids : alle, gruppen = [0, 1, 2].map(k => L.filter((_, i) => i % 3 === k)).filter(g => g.length); await Promise.all([menue().then(() => L.includes('ebbe') && watt()).then(() => L.includes('hicken2') && dorf()).then(() => L.includes('urwald2') && dschungel()), ...gruppen.map(strecken)]); } catch (e) { process.exitCode = 1; console.log('ABBRUCH ' + e.message); }
 await Promise.all(offen.map(async ([c, prof, cmd]) => { const weg = new Promise(r => c.on('exit', r)); cmd ? cmd('Browser.close') : c.kill(); /* hart beendet hält Chrome sein Profil noch minutenlang fest */ await Promise.race([weg, warte(15000)]); await warte(300); try { rmSync(prof, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); } catch { console.log('Profil bleibt bis zum nächsten Lauf liegen: ' + prof); } }));
 server.close(); console.log(gut + ' Prüfungen bestanden'); process.exit();
