@@ -9,7 +9,7 @@ export class Post {
     this.up = mat(`varying vec2 vUv; uniform sampler2D t, t2; uniform vec2 px; uniform float k; void main(){ vec3 c = vec3(0.); for(int i = -1; i <= 1; i++) for(int j = -1; j <= 1; j++) c += texture2D(t, vUv + vec2(float(i), float(j)) * px).rgb * (2. - abs(float(i))) * (2. - abs(float(j))); gl_FragColor = vec4(texture2D(t2, vUv).rgb + c / 16. * k, 1.); }`, { t: { value: null }, t2: { value: null }, px: { value: new THREE.Vector2() }, k: { value: .9 } });
     // Umgebungsverdeckung: weiche Schatten in Ecken, unter Autos und Dachkanten, in halber Auflösung aus der Bildtiefe. r = Licht, g = Entfernung
     this.ver = mat(`varying vec2 vUv; uniform sampler2D tD; uniform mat4 ip; uniform vec2 px, f;
-      vec3 P(vec2 u){ vec4 p = ip * vec4(vec3(u, texture2D(tD, u).r) * 2. - 1., 1.); return p.xyz / p.w; }
+      vec3 P(vec2 u){ vec4 p = ip * vec4(vec3(u, textureLod(tD, u, 0.).r) * 2. - 1., 1.); return p.xyz / p.w; }
       void main(){ vec3 p = P(vUv); float z = -p.z; if (z > 170.) { gl_FragColor = vec4(1., z, 0., 1.); return; }
         vec3 l = p - P(vUv - vec2(px.x, 0.)), r = P(vUv + vec2(px.x, 0.)) - p, u = p - P(vUv - vec2(0., px.y)), o = P(vUv + vec2(0., px.y)) - p, n = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(u.z) < abs(o.z) ? u : o));
         float R = 1.7 + z * .022, s = min(R * f.y * .5 / z, .16); R = s * z / f.y * 2.; float a = 0., w = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))) * 6.2832;
