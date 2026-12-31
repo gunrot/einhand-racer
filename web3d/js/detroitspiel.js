@@ -24,7 +24,7 @@ function haut({ P, ort }, k, a, b, f, color, part = 0) {
 }
 const flaeche = P => new THREE.ShapeGeometry(new THREE.Shape(P.map(p => new THREE.Vector2(...p))));
 // Seecontainer, 6,1 m lang entlang x, unten bei y = 0
-const container = (bx, i, m, c) => { bx('stahl', i, m, 0, 1.3, 0, 6.1, 2.55, 2.4, c); for (let x = -2.9; x < 3; x += .42) for (const z of [-1.21, 1.21]) bx('stahl', i, m, x, 1.3, z, .16, 2.4, .06, c.map(v => v * .8)); };
+const container = (bx, i, m, c) => { bx('stahl', i, m, 0, 1.3, 0, 6.1, 2.6, 2.4, c) /* so hoch wie der Stapelabstand, sonst scheint der Himmel durch die Fuge */; for (let x = -2.9; x < 3; x += .42) for (const z of [-1.21, 1.21]) bx('stahl', i, m, x, 1.3, z, .16, 2.4, .06, c.map(v => v * .8)); };
 // Hafenkran am Kai: Portal rechts neben der Straße, der Ausleger reicht über Straße und Schiff
 function kran({ bx, balken, frame, ort, frei, WAG, SCHW, GELB, lose }, i, nr) {
   const c = [[.40, .15, .035], [.10, .20, .24], [.38, .28, .05]][nr % 3], o = V(T.tx[i], 0, T.tz[i]), Q = (d, y, e = 0) => ort(i, d, y).addScaledVector(o, e), D = [13, 33];

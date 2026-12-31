@@ -173,6 +173,14 @@ async function detroit() {
     const [drin, weg, oben, unten] = await s.js(fahrt + `const { imWeg } = await import('./js/detroitspiel.js'), f = TH.kran[0] - 160 / LEN, q = TH.steil[0] + .06, zu = () => imWeg(__g.p.s, 5.7) ? 1 : -1; return [fahr(f, 60, () => 5.7 * zu(), 200), fahr(f, 60, () => -5.7 * zu(), 200), fahr(q, 60, () => 5.6, 240), fahr(q, 60, () => 1.9, 240)];`);
     assert.equal(drin[1], 'Container'); assert.equal(weg[1], '', 'trifft auch die freie Seite'); assert.equal(weg[2], 'Unterm Haken durch!'); assert.ok(oben[3] > unten[3] + .3, 'Turbo ' + oben[3] + ' statt ' + unten[3]); assert.deepEqual(s.fehler.splice(0), []);
   });
+  await test('Regen: im Schiff bleibt es trocken, davor nicht', async () => {
+    const [innen, vor, weit] = await s.js(`await __o({ sky: 'regen' }, 'detroit2'); const { LEN } = await import('./js/track.js'), { TH } = await import('./js/themes.js'), { U } = await import('./js/light.js'), [a, b] = TH.schiff; __g.setup('race'); return [(a + b) / 2, a, a - 80 / LEN].map(f => { __g.p.s = f * LEN; __g.first = true; __f(1 / 60); return U.uDach.value.toArray().slice(2); });`);
+    assert.deepEqual(innen, [-99, 99]); assert.ok(vor[0] > 0 && vor[0] < 15 && vor[1] === 99, 'vor dem Tor: ' + vor); assert.deepEqual(weit, [0, 0]); assert.deepEqual(s.fehler.splice(0), []);
+  });
+  await test('Winter: in Galerie und Tunnel haftet die Straße voll, gebremst wird überall gleich', async () => {
+    const r = await s.js(`await __o({ land: 'winter', sky: 'auto' }, 'alpen'); const { LEN } = await import('./js/track.js'), { TH } = await import('./js/themes.js'), mitte = ([a, b]) => (a + b) / 2, bremse = f => { __g.setup('race'); __g.count = 0; Object.assign(__g.p, { s: f * LEN, d: 1.9, v: 50 }); __g.update(1 / 60); const v = __g.p.v; __g.inp.brake = true; __g.update(1 / 60); __g.inp.brake = false; return [__g.grip, v - __g.p.v]; }; return [mitte(TH.gallery[0]), mitte(TH.tunnels[0]), TH.gallery[0][0] - 60 / LEN].map(bremse);`);
+    const [galerie, tunnel, draussen] = r; assert.equal(galerie[0], 1); assert.equal(tunnel[0], 1); assert.ok(Math.abs(draussen[0] - .8) < 1e-6, 'draußen: ' + r); assert.ok(Math.abs(galerie[1] - draussen[1]) < .15, 'bremst unterschiedlich: ' + JSON.stringify(r)); assert.deepEqual(s.fehler.splice(0), []);
+  });
   s = await seite('detroit3');
   await test('Zahnrad: Fließband schiebt rechts und bremst links, die Abrissbirne trifft nur ihre Hälfte', async () => {
     const [mit, gegen, zu, frei] = await s.js(fahrt + `const f = TH.fabrik[0][0] + 5 / LEN, [b, h] = TH.birne[0], R = d => Array.from({ length: 8 }, (_, k) => fahr(b - (90 + k * 30) / LEN, 60, () => h * d, 130 + k * 30)); return [fahr(f, 40, () => 5, 180)[5], fahr(f, 40, () => -5, 180)[5], R(5.6), R(-1.9)];`);

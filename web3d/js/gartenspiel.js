@@ -37,7 +37,7 @@ const frei = r => r < -150 || r > 420;
 // Fahrbahnhälfte, auf der die Pfote gleich landet, oder die Spur der Schnecke: für die Spurwahl der anderen und des Testfahrers
 export const imWeg = (s, d, dir = 1, weit = 110) => { if (!S) return false; if (S.haus && Math.abs(d - S.d) < 3.2) { const q = rel(S.s, s) * dir; if (q > -7 && q < weit) return true; } if (S.ph && S.ph < 3 && d * S.seite > 0) { const q = rel(S.ks, s) * dir; if (q > -5 && q < weit) return true; } return false; };
 export function takt(g, dt) {
-  if (!S) return; const p = g.p, f0 = TH.grip || 1; g.grip = f0; if (g.mode === 'menu') return; const geist = g.ghost > 0, faehrt = p.st === 'drive' && !g.over, by = pos(p.s, p.d, _a) && _a.y;
+  if (!S) return; const p = g.p, f0 = g.grip; if (g.mode === 'menu') return; const geist = g.ghost > 0, faehrt = p.st === 'drive' && !g.over, by = pos(p.s, p.d, _a) && _a.y;
   // ---- Katze: 1 = droht, 2 = schlägt zu, 3 = zieht zurück, 4 = Ruhe bis zur nächsten Runde
   const r = rel(S.ks, p.s); S.t += dt; if (S.ph === 4 && frei(r)) S.ph = 0;
   if (!S.ph && r > 60 && r < 300 && g.count <= 0 && faehrt) { S.ph = 1; S.t = 0; S.seite = (p.d > 0 ? 1 : -1) * (g.R() < .65 ? 1 : -1); S.kh = S.kd = S.seite * 4.6; S.y = 0; g.say(g.diff === 'schwer' ? 'Katze!' : S.seite > 0 ? 'Katze! Nach links!' : 'Katze! Nach rechts!', 1.6, 'red'); g.snd.fauch?.(); }
