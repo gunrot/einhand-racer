@@ -71,7 +71,7 @@ C.aomap_fragment = ao0 + /* glsl */`
   b.r = mix(b.r, 1., lift * .6); b.g = mix(b.g, 1., lift);
   gTun = uRoehre * smoothstep(4., 8., hh - vWP.y); // uRoehre = 0 ohne Tunnel: Wände unter einem Bahndamm bekämen sonst Lampenlicht
   #ifdef TUNNEL
-  gTun = max(gTun, smoothstep(uHeadI > 0. ? -1. : 2., uHeadI > 0. ? 3. : 16., min(vQ.x - uTun.x, uTun.y - vQ.x)));
+  gTun = max(gTun, smoothstep(0., 4., min(vQ.x - uTun.x, uTun.y - vQ.x)));
   #endif
   #ifdef GELAENDE
   gTun = 0.; // steiler Fels liegt unter dem groben Höhenbild und leuchtete sonst wie ein Tunnel
