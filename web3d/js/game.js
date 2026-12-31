@@ -4,7 +4,7 @@ import { track as T, LEN, RAMPS, PFEILER, GATES, CROSS, MAP, crossY, at, griff, 
 import { TH } from './themes.js'; import { textTex } from './world.js';
 import { hAt, U, W } from './light.js';
 import { makeCar } from './car.js'; import { solid, sep, reach, sink } from './solid.js';
-import { Particles, Skids, blob, flame, ring } from './fx.js'; import * as tiere from './tiere.js'; import * as savanne from './savanne.js'; import { lineal, sand } from './garten.js'; import * as gartenspiel from './gartenspiel.js'; import * as urwaldspiel from './urwaldspiel.js'; import * as savannenspiel from './savannenspiel.js'; import * as detroitspiel from './detroitspiel.js'; import * as watt from './watt.js';
+import { Particles, Skids, blob, blobFit, flame, ring } from './fx.js'; import * as tiere from './tiere.js'; import * as savanne from './savanne.js'; import { lineal, sand } from './garten.js'; import * as gartenspiel from './gartenspiel.js'; import * as urwaldspiel from './urwaldspiel.js'; import * as savannenspiel from './savannenspiel.js'; import * as detroitspiel from './detroitspiel.js'; import * as watt from './watt.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), LANES = [1.9, 5.6], EDGE = [9.42, 8.96], /* Innenkante der Wand, im Tunnel der Bordstein */ VMAX = 77, VB = 102;
 const rel = (a, b) => { let d = (a - b) % LEN; if (d > LEN / 2) d -= LEN; if (d < -LEN / 2) d += LEN; return d; };
 // Bremslicht der anderen Autos: folgt der geglätteten Verzögerung und bleibt mindestens kurz an, damit es nicht flackert. Sprünge (Stoß, neu gesetzt) zählen nicht
@@ -42,12 +42,12 @@ export class Game {
     this.diff = 'normal'; const xk = ['SEDAN', 'HATCH', 'SUV', 'TAXI', 'VAN', 'KOMBI', 'KLEIN', 'PICKUP']; this.crossing = xk.map((k, i) => { const e = this.car(k, k === 'TAXI' ? 0xc08a10 : COL[(i * 3 + 1) % 10], { q: .55, simple: true, metal: .35 }); e.cross = true; e.active = false; e.g.visible = false; return e; });
     this.cockpit = new Cockpit(ren, 0xa30d0d); this.p.g.userData.body.add(this.cockpit.g); this.makeItems(); this.camP = V(0, 0, 0); this.cd = 1.9; this.cy = 0; this.sh = 0; this.fov = 62; this.load();
   }
-  car(kind, color, o) { const g = makeCar(kind, color, o); g.rotation.order = 'YXZ'; const b = blob(); g.add(b); this.scene.add(g); return { box: solid(g.userData.S), g, kind, blob: b, u: g.userData.u, s: 0, d: 0, v: 0, y: 0, vy: 0, vd: 0, psi: 0, th: 0, roll: 0, pit: 0, dir: 1, st: 'drive', dmg: 0, lastHit: -9, spin: 0, m: g.userData.S.m ?? 1, q: o.q }; }
+  car(kind, color, o) { const g = makeCar(kind, color, o); g.rotation.order = 'YXZ'; const b = blob(g.userData.S); g.add(b); this.scene.add(g); return { box: solid(g.userData.S), g, kind, blob: b, u: g.userData.u, s: 0, d: 0, v: 0, y: 0, vy: 0, vd: 0, psi: 0, th: 0, roll: 0, pit: 0, dir: 1, st: 'drive', dmg: 0, lastHit: -9, spin: 0, m: g.userData.S.m ?? 1, q: o.q }; }
   // Fahrerauto wechseln: Karosserie, Räder, Umriss, Cockpit und Auspuffflammen
   async setCar(id) {
     const p = this.p, g = p.g; this.garage ||= { sport: g.userData }; this.want = id; if (id === 'suv' && !this.garage.suv) { const c = await makeSuv(0x7e1220, 0x2c0610); for (const w of c.wheels) g.add(w); g.add(c.body); c.body.visible = false; for (const w of c.wheels) w.visible = false; this.garage.suv = c; }
     if (this.want !== id || g.userData === this.garage[id]) return; const old = g.userData, c = this.garage[id], suv = id === 'suv'; for (const o of [old.body, ...old.wheels]) o.visible = false; for (const o of [c.body, ...c.wheels]) o.visible = true;
-    for (const k of ['uBrake', 'uHead', 'uDamage', 'uSiren', 'uCock']) c.u[k].value = old.u[k].value; g.userData = c; p.u = c.u; p.box = solid(c.S); c.body.rotation.copy(old.body.rotation);
+    for (const k of ['uBrake', 'uHead', 'uDamage', 'uSiren', 'uCock']) c.u[k].value = old.u[k].value; g.userData = c; p.u = c.u; p.box = solid(c.S); blobFit(p.blob, c.S); c.body.rotation.copy(old.body.rotation);
     this.fl.forEach((f, i) => { c.body.add(f); f.position.set((i ? 1 : -1) * (suv ? .56 : .17), suv ? .34 : .43, suv ? -2.2 : -2.39); }); c.body.add(this.cockpit.g); this.cockpit.fit(suv); this.ring.scale.y = suv ? 1.3 : 1; this.eye = suv ? [.38, .17] : [0, 0]; p.f = FEEL[id]; this.first = true;
   }
   makeItems() {
