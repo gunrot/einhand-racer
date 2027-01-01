@@ -41,7 +41,7 @@ const rund = (a, b, r) => { const s = new THREE.Shape(); s.moveTo(-a + r, -b); s
 export class Cockpit {
   constructor(ren, paint) {
     this.ren = ren; const g = this.g = new THREE.Group(); g.visible = false; this.t = 0; this.n = 0; this.on = false;
-    this.dy = this.dz = 0; this.side = []; const soft = leder(0x2b2b2f, .62, 'a'), trim = leder(0x5a4032, .58, 'a'), faden = std(0x9a8c78, .8, 0, 'n0'), alu = std(0xa7a9ac, .32, .9, 'c'), red = this.red = std(paint, .35, .3, 'd'), roof = leder(0x3a393b, .95, 'a', .35);
+    this.dy = this.dz = 0; this.side = []; const soft = leder(0x2b2b2f, .62, 'a'), trim = this.trim = leder(0x5a4032, .58, 'a'), faden = std(0x9a8c78, .8, 0, 'n0'), alu = std(0xa7a9ac, .32, .9, 'c'), red = this.red = std(paint, .35, .3, 'd'), roof = leder(0x3a393b, .95, 'a', .35);
     const add = (list, m, p = g) => { const o = new THREE.Mesh(merge(list), m); o.frustumCulled = false; p.add(o); return o; };
     // Armaturenbrett: gerundetes Profil, über die Breite leicht gewölbt, mit Hutze über den Instrumenten
     const prof = new THREE.CatmullRomCurve3([[1.10, .58], [1.04, .685], [.88, .722], [.70, .735], [.625, .722], [.60, .69], [.625, .645]].map(a => V(0, a[1], a[0])));
@@ -104,10 +104,13 @@ export class Cockpit {
     const face = new THREE.PlaneGeometry(2 * a - .008, 2 * b - .008).rotateY(Math.PI), uv = face.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); this.glass = new THREE.Mesh(face, own(new THREE.MeshBasicMaterial({ map: this.rt.texture, color: new THREE.Color(.8, .83, .86), fog: false }), 'm')); this.glass.position.z = -.0005; mir.add(this.glass);
     // Außenspiegel: jeder mit eigenem Bild von seiner Seite nach hinten, die Flanke des Autos ist mit im Bild
     this.sc = new THREE.PerspectiveCamera(20, 1.9, .05, 700);
-    for (const s of [1, -1]) { const d = [flach(new THREE.Shape().absarc(0, 0, 1, 0, 2 * Math.PI), (x, y) => [.5 + x / 2, .5 + y / 2]), flach(new THREE.Shape(GLAS.map(p => new THREE.Vector2(-s * p[0], p[1]))), (x, y) => [.5 - s * .05 + x / .293, .5 + y / .154])], rt = new THREE.WebGLRenderTarget(256, 136, { type: THREE.HalfFloatType, samples: 2 }), o = new THREE.Mesh(d[0], own(new THREE.MeshBasicMaterial({ map: rt.texture, fog: false }), 'm')); o.userData = { s, rt, d }; this.side.push(o); o.frustumCulled = false; g.add(o); } this.fit(false);
+    for (const s of [1, -1]) { const d = [flach(new THREE.Shape().absarc(0, 0, 1, 0, 2 * Math.PI), (x, y) => [.5 + x / 2, .5 + y / 2]), flach(new THREE.Shape(GLAS.map(p => new THREE.Vector2(-s * p[0], p[1]))), (x, y) => [.5 - s * .05 + x / .293, .5 + y / .154])], rt = new THREE.WebGLRenderTarget(256, 136, { type: THREE.HalfFloatType, samples: 2 }), o = new THREE.Mesh(d[0], own(new THREE.MeshBasicMaterial({ map: rt.texture, fog: false }), 'm')); o.userData = { s, rt, d }; this.side.push(o); o.frustumCulled = false; g.add(o); } this.fit('sport', [0, 0, 1]);
   }
-  // Sitzhöhe und Außenspiegel an das Auto anpassen
-  fit(suv) { this.ablage.visible = suv; this.dy = suv ? .38 : 0; this.dz = suv ? .17 : 0; this.red.color.set(suv ? 0x7e1220 : 0xa30d0d); for (const o of this.side) { const { s, d } = o.userData; o.geometry = d[+suv]; o.rotation.y = s * (suv ? .385 : .12); if (suv) { o.position.set(s * .947, .794, .449); o.scale.set(1, 1, 1); } else { o.position.set(s * .986, .884, .573); o.scale.set(.099, .051, 1); } } }
+  // Sitz [höher, weiter vorn, Maßstab], Farben und Außenspiegel an das Auto anpassen
+  fit(id, [dy, dz, mass]) {
+    const suv = id === 'suv', klein = this.klein = id === 'klein'; this.ablage.visible = id !== 'sport'; Object.assign(this, { dy, dz }); this.g.scale.setScalar(mass); this.red.color.set({ suv: 0x7e1220, klein: 0x0f8a86 }[id] ?? 0xa30d0d); this.trim.color.set(klein ? 0xa8977c : 0x5a4032);
+    for (const o of this.side) { const { s, d } = o.userData; o.geometry = d[+suv]; o.rotation.y = s * (suv ? .385 : .12); if (suv) { o.position.set(s * .947, .794, .449); o.scale.set(1, 1, 1); } else if (klein) { o.position.set(s * 1.029, .735, .727); o.scale.set(.115, .0593, 1); } else { o.position.set(s * .986, .884, .573); o.scale.set(.099, .051, 1); } }
+  }
   update(p, game, dt, tall) {
     this.t += dt; this.wheel.rotation.z = (p.stS || 0) * .95 + (p.drift ? -p.psi * .6 : 0); const k = p.v / 77, j = this.t * 47; this.g.position.set(Math.sin(j * 1.3) * .0006 * k, this.dy + (Math.sin(j) + Math.sin(j * 1.7)) * .0008 * k + (p.scrape || 0) * Math.sin(j * 3) * .002, this.dz);
     this.mir.position.x = tall ? .20 : -.02; this.mir.rotation.y = tall ? -.14 : -.32;
@@ -116,14 +119,20 @@ export class Cockpit {
   }
   gear(p) { const lim = [0, 14, 25, 38, 52, 66, 112], v = p.v; let i = 1; while (i < 6 && v > lim[i]) i++; const lo = i === 1 ? 0 : lim[i - 1] * .62; return [i, clamp(.12 + .82 * (v - lo) / (lim[i] - lo), .1, 1)]; }
   draw(p, game, gear) {
-    const x = this.x, F = (s, t = 700) => `italic ${t} ${s}px "Barlow Condensed","Arial Narrow",sans-serif`, kmh = Math.round(p.v * 3.6), lit = TH.night ? 1 : .92;
+    const x = this.x, F = (s, t = 700) => `italic ${t} ${s}px "Barlow Condensed","Arial Narrow",sans-serif`, kmh = Math.round(p.v * 3.6), lit = TH.night ? (this.klein ? .55 : 1) : .92;
     x.fillStyle = '#090a0c'; x.fillRect(0, 0, 768, 384); x.textAlign = 'center'; x.textBaseline = 'middle';
+    if (this.klein) { // ein großes Zeigerinstrument mit hellem Blatt
+      const C = 384, Y = 196, at = k => Math.PI * (.75 + 1.5 * k / 360), strich = (a, r, q, w, f) => { x.strokeStyle = f; x.lineWidth = w; x.lineCap = 'round'; x.beginPath(); x.moveTo(C + Math.cos(a) * r, Y + Math.sin(a) * r); x.lineTo(C + Math.cos(a) * q, Y + Math.sin(a) * q); x.stroke(); }; x.fillStyle = '#a9adb0'; x.beginPath(); x.arc(C, Y, 184, 0, 7); x.fill(); x.fillStyle = '#e9e1cc'; x.beginPath(); x.arc(C, Y, 174, 0, 7); x.fill();
+      for (let k = 0; k <= 360; k += 20) { const a = at(k), g = k % 60 === 0; strich(a, 166, g ? 144 : 154, g ? 6 : 4, '#1c1a17'); if (g) { x.fillStyle = '#1c1a17'; x.font = F(38, 600); x.fillText(k, C + Math.cos(a) * 115, Y + Math.sin(a) * 115); } }
+      x.fillStyle = '#1c1a17'; x.font = F(68); x.fillText(kmh, C - 3, Y + 100); x.fillStyle = '#6d675b'; x.font = F(25, 600); x.fillText('km/h', C, Y + 146); x.fillStyle = '#0f8a86'; x.font = F(46); x.fillText(gear, C, Y - 56); strich(at(Math.min(kmh, 372)), -22, 136, 9, '#d8402c'); x.fillStyle = '#1c1a17'; x.beginPath(); x.arc(C, Y, 17, 0, 7); x.fill();
+    } else {
     // Drehzahl als großer Bogen, Tempo in der Mitte
     const cx = 384, cy = 214, A0 = Math.PI * .80, A1 = Math.PI * 2.20, at = t => lerp(A0, A1, t); x.lineCap = 'butt';
     x.lineWidth = 9; x.strokeStyle = '#2b2d31'; x.beginPath(); x.arc(cx, cy, 158, A0, A1); x.stroke(); x.strokeStyle = '#d8402c'; x.beginPath(); x.arc(cx, cy, 158, at(.86), A1); x.stroke();
     for (let i = 0; i <= 8; i++) { const a = at(i / 8), c = Math.cos(a), s = Math.sin(a); x.strokeStyle = i > 6 ? '#ff7a62' : '#f4efe4'; x.lineWidth = 5; x.beginPath(); x.moveTo(cx + c * 163, cy + s * 163); x.lineTo(cx + c * 143, cy + s * 143); x.stroke(); x.fillStyle = x.strokeStyle; x.font = F(29, 600); x.fillText(i, cx + c * 121, cy + s * 121); }
     const a = at(this.rpm), c = Math.cos(a), s = Math.sin(a); x.strokeStyle = '#ff5a36'; x.lineWidth = 9; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx + c * 92, cy + s * 92); x.lineTo(cx + c * 154, cy + s * 154); x.stroke();
     x.fillStyle = '#fbf6ea'; x.font = F(108); x.fillText(kmh, cx - 4, cy + 2); x.fillStyle = '#a9a69d'; x.font = F(28, 500); x.fillText('km/h', cx, cy + 66); x.fillStyle = '#e9b872'; x.font = F(48); x.fillText(gear, cx, cy + 118);
+    }
     // links Turbo, rechts Zustand: senkrechte Balken
     const col = (X, v, name, on, fill) => { for (let i = 0; i < 12; i++) { x.fillStyle = i / 12 < v - .01 ? fill : '#24262a'; const w = 78 - i * 1.5; x.fillRect(X - w / 2, 300 - i * 18, w, 12); } x.fillStyle = on; x.font = F(29, 600); x.fillText(tr(name), X, 338, 150); };
     col(92, p.boost, 'TURBO', p.boosting ? '#fff1cf' : '#a9a69d', p.boosting ? '#fff1cf' : '#e9b872'); const z = 1 - p.dmg; col(676, z, 'ZUSTAND', z < .4 ? '#ff7a62' : '#a9a69d', z < .4 ? '#ff5a36' : '#cfd3d8');

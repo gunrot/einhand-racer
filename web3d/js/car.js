@@ -111,7 +111,16 @@ const LKW = {
   gw: [[1.2, .93], [2.0, .93], [2.6, .82]], gr: [[1.2, .80], [2.0, .80], [2.6, .76]], g0: 1.2, g1: 2.6, roofZ: [0, 1.95], pB: [-9, -9], sideR: [1.2, 2.5],
   m: 2.4, koffer: [1.03, .92, 3.02, -3.32, 1.03], f: { ly: .80, ty: .72, lo: .44, ky: .575, kv: .56, gy: .46, hy: 1.06, gs: -1, lx: .72, t: [1.45, 9, 1.6, 9] }, // Koffer: halbe Breite, unten, oben, hinten, vorn
 };
-export const SPECS = { SPORT, SEDAN, HATCH, SUV, VAN, BUS, KOMBI, KLEIN, COUPE, PICKUP, KLASSIK, LKW };
+const FLOH = { // Kleinwagen des Spielers
+  ...KLEIN, id: 7, z0: -1.74, z1: 1.76, axF: 1.16, axR: -1.14, rF: .32, rR: .32, track: .735, tw: .23,
+  W: [[-1.74, .76], [-1.5, .835], [-1.14, .865], [-.5, .825], [.5, .825], [1.16, .865], [1.5, .82], [1.76, .69]],
+  sh: [[-1.74, .90], [-1.14, .955], [0, .925], [.8, .915], [1.16, .91], [1.5, .85], [1.76, .74]],
+  c: [[-1.74, .98], [-1.1, 1.0], [.6, .985], [1.1, .955], [1.45, .905], [1.76, .77]],
+  s: [[-1.74, .31], [-1.4, .20], [1.4, .17], [1.76, .22]],
+  roof: [[-1.70, 1.02], [-1.60, 1.24], [-1.40, 1.385], [-.95, 1.44], [-.1, 1.445], [.28, 1.395], [.72, 1.175], [1.08, .955]],
+  gw: [[-1.70, .65], [-1.2, .72], [0, .74], [.7, .715], [1.08, .60]], gr: [[-1.70, .54], [-.8, .59], [.7, .59], [1.08, .55]], g0: -1.70, g1: 1.08, roofZ: [-1.50, .24], pB: [-.46, -.36], sideR: [-1.34, .80],
+};
+export const SPECS = { SPORT, SEDAN, HATCH, SUV, VAN, BUS, KOMBI, KLEIN, COUPE, PICKUP, KLASSIK, LKW, FLOH };
 
 const cr = (a, b, c, d, t) => .5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
 // Halber Querschnitt (Stützpunkte) -> n+1 Punkte, gespiegelt zum geschlossenen Ring
@@ -164,7 +173,7 @@ function extras(S, kind) { // Anbauteile: Teil 2 = schwarz matt, 3 = Lack ohne M
     const g = new THREE.CylinderGeometry(r + .06, r + .06, .26, 28, 1, true, 0, Math.PI); g.rotateZ(Math.PI / 2); a(g, M(x * (W(z) - .22), r, z), 2);
     const u = Math.asin((r - s(z)) / (r + .07)); a(new THREE.CircleGeometry(r + .07, 28, -u, Math.PI + 2 * u), M(x * (W(z) - .345), r, z, 0, x * Math.PI / 2, 0), 2);
   }
-  const ell = new THREE.SphereGeometry(1, 18, 12), mz = S.sideR[1] - .02, my = sh(mz) + (kind === 'SPORT' ? .13 : .15), mx = W(mz);
+  const ell = new THREE.SphereGeometry(1, 18, 12), mz = S.sideR[1] - .02, my = sh(mz) + (kind === 'SPORT' ? .13 : kind === 'FLOH' ? .105 : .15), mx = W(mz);
   { const P = ell.attributes.position, N = ell.attributes.normal; for (let i = 0; i < P.count; i++) if (P.getZ(i) < -.3) { P.setZ(i, -.3); N.setXYZ(i, 0, 0, -1); } } // Gehäuse hinten flach, dort sitzt das Spiegelglas
   const glas = new THREE.CircleGeometry(1, 28).rotateY(Math.PI).translate(0, 0, -.33);
   for (const x of [-1, 1]) { const O = M(x * (mx + .05), my, mz, 0, x * .12, 0, .115, .062, .075); a(ell, O, 3); a(glas, O.clone().multiply(new THREE.Matrix4().makeScale(.86, .82, 1)), 7); { const A = new THREE.Vector3(x * (mx - .07), sh(mz) - .05, mz + .05), E = new THREE.Vector3(x * (mx - .02), my - .02, mz + .025), D = E.clone().sub(A), L = D.length(); a(new THREE.CylinderGeometry(.020, .034, L, 12), new THREE.Matrix4().compose(A.add(E).multiplyScalar(.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), D.normalize()), new THREE.Vector3(1, 1, 1.7)), 2); } /* Arm reicht von der Schulter bis in den Spiegel */ }
@@ -174,6 +183,20 @@ function extras(S, kind) { // Anbauteile: Teil 2 = schwarz matt, 3 = Lack ohne M
     for (const x of [-1, 1]) { a(box(.10, .035, 1.72), M(x * .90, .165, 0), 2); a(new THREE.TorusGeometry(.062, .012, 8, 24), M(x * .17, .43, -2.37), 4); a(new THREE.CylinderGeometry(.06, .06, .12, 20, 1, true), M(x * .17, .43, -2.32, Math.PI / 2), 4); a(new THREE.CircleGeometry(.06, 20), M(x * .17, .43, -2.33, 0, Math.PI), 2); }
     // Heckflügel: Profil über die Breite leicht gewölbt
     const wing = box(1.78, .028, .30, 1, 1, 1); a(wing, M(0, 1.095, -2.08, .13), 2); for (const x of [-1, 1]) { a(box(.022, .17, .36), M(x * .895, 1.07, -2.08, .05), 3); a(box(.03, .27, .16), M(x * .48, .96, -2.02, .25), 2); }
+  }
+  if (kind === 'FLOH') {
+    const rohr = (r, l) => new THREE.CylinderGeometry(r, r, l, 28, 1, true).rotateX(Math.PI / 2);
+    const flach = (w, h, d, fn) => { const g = new THREE.BoxGeometry(w, h, d, 24, 1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const [y, z] = fn(p.getX(i), p.getZ(i)); p.setY(i, p.getY(i) + y); p.setZ(i, p.getZ(i) + z); } g.computeVertexNormals(); return g; }; // Platte, über die Breite gebogen
+    a(flach(1.16, .020, .16, x => [0, -.30 * Math.pow(Math.abs(x) / .69, 2.4)]), M(0, .195, 1.715), 2); a(new THREE.TorusGeometry(.034, .009, 8, 24), M(-.46, .30, 1.70, .3, .5), 6); // Frontlippe, Abschlepphaken
+    for (const x of [-1, 1]) {
+      a(rohr(.078, .09), M(x * .215, .625, 1.845), 2); a(new THREE.SphereGeometry(.078, 24, 8, 0, 6.2832, 0, Math.PI / 2).rotateX(-Math.PI / 2), M(x * .215, .625, 1.80, 0, 0, 0, 1, 1, .5), 2); a(new THREE.TorusGeometry(.078, .009, 8, 32), M(x * .215, .625, 1.89), 4); a(new THREE.CircleGeometry(.075, 28), M(x * .215, .625, 1.886), 9); // Zusatzscheinwerfer
+      a(new THREE.TorusGeometry(.052, .010, 8, 24), M(x * .078, .315, -1.815), 4); a(rohr(.05, .14), M(x * .078, .315, -1.75), 4); a(new THREE.CircleGeometry(.05, 20), M(x * .078, .315, -1.76, 0, Math.PI), 2); // Doppelrohr in der Mitte
+      a(new THREE.CapsuleGeometry(.011, .13, 4, 10).rotateX(Math.PI / 2), M(x * (W(-.28) + .008), .815, -.28, 0, 0, 0, .8, 1, 1), 4); // Türgriff
+      a(box(.20, .17, .010), M(x * .735, .205, -1.505, .08), 2); // Schmutzfänger
+      a(box(.46, .010, .016), M(x * .25 + .03, 1.020 - .02, .985, .5, 0, -.075 * x), 2); a(box(.014, .014, .10), M(x * .25 + .20, .975, 1.03, .45, .25), 2); // Scheibenwischer
+    }
+    a(flach(1.06, .030, .34, (x, z) => [-.085 * x * x / .28 - (z < 0 ? 0 : .012), z < 0 ? .07 * x * x / .28 : 0]), M(0, 1.392, -1.525, -.06), 3); a(box(.34, .014, .012), M(0, 1.380, -1.694), 9); // Dachspoiler mit drittem Bremslicht
+    a(new THREE.CylinderGeometry(.003, .005, .34, 8), M(0, 1.58, -1.27, -.45), 2); a(new THREE.SphereGeometry(.016, 12, 8), M(0, 1.432, -1.20), 2); // Antenne
   }
   if (kind === 'POLICE') { a(box(1.12, .035, .26), M(0, 1.475, -.3), 2); a(box(.46, .095, .2), M(.29, 1.53, -.3), 5); a(box(.46, .095, .2), M(-.29, 1.53, -.3), 6); for (const x of [-.27, .27]) a(box(.05, .36, .12), M(x, .47, 2.40), 2); for (const y of [.36, .50, .63]) a(box(.78, .035, .035), M(0, y, 2.45), 2); }
   if (kind === 'KOMBI') for (const x of [-.50, .50]) { a(box(.035, .03, 1.5), M(x, 1.468, -.55), 4); for (const z of [-1.24, -.55, .14]) a(box(.03, .07, .08), M(x, 1.44, z), 2); } // Dachreling
@@ -207,13 +230,13 @@ export function paintMaterial(kind, color, opt = {}) {
   const u = m.userData.u = { uBrake: { value: 0 }, uHead: { value: 1 }, uAx: { value: new THREE.Vector4(S.axF, S.rF + .062, S.axR, S.rR + .062) }, uSide: { value: new THREE.Vector4(S.sideR[0], S.sideR[1], S.pB[0], S.pB[1]) }, uRoof: { value: new THREE.Vector4(S.roofZ[0], S.roofZ[1], S.z0, S.z1) }, uCol2: { value: new THREE.Color(opt.color2 ?? color) }, uDamage: { value: 0 }, uSiren: { value: 0 }, uMask: { value: opt.own ? 0 : 1 }, uCock: { value: 0 }, tKenn: { value: kennzeichen() }, uKenn: { value: opt.own ? 0 : 1 + Math.floor(Math.random() * 7) } };
   const f = { ly: .665, ty: .80, lo: .30, ky: .56, kv: .50, lx: .66, gy: .40, hy: .86, gs: .47, matt: 0, rund: 0, bus: 0, t: [(S.pB[0] + S.pB[1]) / 2, S.axR + S.rR + .182, S.sideR[1] - .72, S.pB[0] - .62], lade: [9, 9], ...S.f }; // Höhen von Lichtern, Schürze, Schildern, Griffen und Fuge, dazu Türfugen und Griffe längs
   Object.assign(u, { uF1: { value: new THREE.Vector4(f.ly, f.ty, f.lo, f.gs) }, uF2: { value: new THREE.Vector4(f.ky, f.kv, f.lx, f.gy) }, uF3: { value: new THREE.Vector4(f.hy, f.matt, f.rund, f.bus) }, uTuer: { value: new THREE.Vector4(...f.t) }, uLade: { value: new THREE.Vector2(...f.lade) } });
-  m.defines = { KIND: { SPORT: 0, VAN: 4, BUS: 4, POLICE: 5, TAXI: 6 }[kind] ?? 1 }; // die übrigen Modelle teilen sich einen Shader
+  m.defines = { KIND: { SPORT: 0, VAN: 4, BUS: 4, POLICE: 5, TAXI: 6, FLOH: 7 }[kind] ?? 1 }; // die übrigen Modelle teilen sich einen Shader
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float part; varying vec3 vL; varying vec2 vU; varying float vPart; varying vec3 vNL; uniform float uDamage;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ float k = uDamage * uDamage * (.012 + .055 * smoothstep(.9, 2.2, abs(position.z))); vec3 q = position * vec3(4.1, 5.3, 3.7); transformed += k * vec3(sin(q.z + q.y * 1.3), sin(q.x * 1.2 + q.z * 1.7) - .5, sin(q.x + q.y * 1.9) - .6 * sign(position.z)); }\nvL = position; vU = uv; vPart = part; vNL = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL; varying vec2 vU; varying float vPart; varying vec3 vNL; uniform sampler2D tNoise; uniform float uBrake,uHead,uDamage,uSiren,uMask,uCock; uniform vec4 uAx,uSide,uRoof,uF1,uF2,uF3,uTuer; uniform vec2 uLade; uniform vec3 uCol2; uniform sampler2D tKenn; uniform float uKenn;\nfloat gTief; vec3 gEmit; float gRough, gMetal, gClear;\n' + BODY_GLSL + KENN)
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
-      if (uCock > .5 && vL.z < 1.0 && (vL.z < .86 && abs(vL.x) < .80 - .12 * smoothstep(.55, .80, vL.z) || (vPart > .5 && vPart < 1.5))) discard; // Cockpit: nur Haube, Flanken und Spiegel bleiben
+      if (uCock > .5 && vL.z < (KIND == 7 ? 1.1 : 1.0) && (vL.z < .86 && abs(vL.x) < .80 - .12 * smoothstep(.55, .80, vL.z) || (vPart > .5 && vPart < 1.5))) discard; // Cockpit: nur Haube, Flanken und Spiegel bleiben
       gEmit = vec3(0.); gTief = 0.; gRough = roughness; gMetal = metalness; gClear = 1.;
       { vec3 p = vL; float ax = abs(p.x); vec3 col = diffuseColor.rgb; float black = 0., gloss = 0., lamp = 0., gitter = 0.; int part = int(vPart + .5);
       float zr = uRoof.z, zf = uRoof.w;
@@ -256,6 +279,33 @@ export function paintMaterial(kind, color, opt = {}) {
           float sl = step(.5, fract(p.z * 13.)); if (p.z < -1.2 && p.z > -1.75 && vNL.y > .5 && ax < .42) { black = 1.; } if (km > 0.) { col = mix(col, kz.rgb * .85, km); black *= 1. - km; gitter *= 1. - km; gEmit += kz.rgb * km * .05 * uHead; }
           // Zierstreifen
           float st = min(abs(ax - .16) - .075, 1.); if (vNL.y > .25 || rr + fr > .5) col = mix(col, uCol2, cov(st) * step(.38, p.y) * step(-1.2, p.z));
+        #elif KIND == 7
+          float fr = smoothstep(zf - .50, zf - .28, p.z), rr = smoothstep(zr + .34, zr + .16, p.z), oben = smoothstep(.45, .7, vNL.y), ende = smoothstep(.55, .25, min(p.z - zr, zf - p.z));
+          black = max(black, max(cov(p.y - .285 - .10 * ende), cov(arch - .050) * side));                                     // Schürze und Radläufe
+          // Streifen über Haube und Heck, Startnummer auf der Tür
+          float st = abs(ax - .175) - .075; if (vNL.y > .25 || rr + fr > .5) col = mix(col, uCol2, cov(st) * step(.42, p.y));
+          { vec2 q = vec2(-sign(p.x) * (p.z - .22), p.y - .625); float kr = length(q); col = mix(col, uCol2, cov(kr - .150) * side); col = mix(col, vec3(.015), side * max(cov(abs(kr - .135) - .004), cov(min(sdSeg(q, vec2(-.052, .078), vec2(.052, .078)), sdSeg(q, vec2(.052, .078), vec2(-.018, -.085))) - .016))); }
+          { float zl = cov(abs(p.y - .375) - .012) * step(-.74, p.z) * step(p.z, .76) * side; col = mix(col, uCol2, zl); }
+          // Fugen: Tür, Stoßfänger, Tankdeckel, Haube, Heckklappe
+          float dl = min(min(sdSeg(p.zy, vec2(.79, .34), vec2(.80, .93)), sdSeg(p.zy, vec2(-.57, .34), vec2(.79, .34))), min(sdSeg(p.zy, vec2(-.57, .34), vec2(-.60, .55)), sdSeg(p.zy, vec2(-.60, .55), vec2(-.47, .93))));
+          dl = min(dl, min(sdSeg(p.zy, vec2(1.45, .545), vec2(1.95, .545)), sdSeg(p.zy, vec2(-1.95, .545), vec2(-1.43, .545)))); if (p.x < 0.) dl = min(dl, abs(length(p.zy - vec2(-1.02, .815)) - .055));
+          float gf = sdBox2(p.zy, vec2(-.28, .812), vec2(.095, .024), .022); black = max(black, cov(gf) * side);
+          float hb = min(max(abs(ax - .565), max(.92 - p.z, p.z - 1.50)), max(abs(p.z - 1.50 - .05 * smoothstep(.55, .0, ax)), ax - .565)), hk = min(max(abs(ax - .535), .545 - p.y), max(abs(p.y - .545), ax - .535)), hv = sdBox2(vec2(ax - (p.z - 1.2) * -.12, p.z), vec2(.385, 1.20), vec2(.040, .12), .03);
+          if (vNL.y > .4) black = max(black, cov(hv)); gitter = max(gitter, step(.4, vNL.y) * cov(hv + .008) * step(.45, fract(p.z * 26.)));
+          gTief = max(max(smoothstep(.013, .0, dl), smoothstep(.018, -.004, gf)) * side, max(smoothstep(.013, .0, hb) * oben, smoothstep(.013, .0, hk) * rr)); col *= 1. - .82 * max(cov(dl - .0035) * side, max(cov(hb - .0035) * oben, cov(hk - .0035) * rr)); { float sf = max(abs(p.y - .545), ax - .47); col *= 1. - .8 * fr * cov(sf - .0035); gTief = max(gTief, fr * smoothstep(.013, .0, sf)); }
+          // Front: runde Augen im Chromring, breiter Grill, Lufteinlass
+          float hr = length(vec2(ax - .520, p.y - .685)), wi = atan(p.y - .685, ax - .520), lin = fr * cov(hr - .112), ch = fr * cov(abs(hr - .117) - .010);
+          float gr = sdBox2(vec2(ax, p.y), vec2(0., .640), vec2(.345, .062), .045), g2 = sdBox2(vec2(ax, p.y), vec2(0., .315), vec2(.47, .060), .04), ne = length(vec2(ax - .575, p.y - .345)) - .045;
+          black = max(black, fr * cov(min(gr, min(g2, ne)))); gitter = max(gitter, fr * cov(min(gr, g2) + .008) * wabe(p.xy, .030)); float cg = fr * cov(abs(gr - .004) - .0065) * (1. - lin);
+          black = max(black, lin); gloss = max(gloss, max(lin, fr * cov(ne))); { float fa = .5 + .5 * sin(wi * 22.) * sin(hr * 260.); col = mix(col, vec3(.10 + .22 * fa), lin); black *= 1. - .55 * lin * smoothstep(.040, .060, hr); }
+          gEmit += vec3(1., .97, .92) * uHead * fr * (cov(abs(hr - .094) - .0070) * 6. + cov(hr - .040) * 7. + cov(ne + .022) * 2.5); gEmit += vec3(1., .42, .04) * uHead * .5 * cov(sdBox2(p.zy, vec2(1.00, .795), vec2(.040, .010), .008)) * side;
+          // Heck: aufrechte Leuchten mit Lichtring, Kennzeichen, Diffusor
+          float tb = sdBox2(vec2(ax, p.y), vec2(.635, .745), vec2(.062, .135), .050), tl = rr * cov(tb), mu = .75 + .25 * smoothstep(.1, .3, abs(fract(p.y / .026) - .5)) * clamp(1.5 - fwidth(p.y) / .008, 0., 1.), rf = cov(abs(p.y - .665) - .022) * cov(tb + .024);
+          black = max(black, rr * cov(tb - .006)) * (1. - tl); ch = max(ch, rr * cov(abs(tb - .010) - .0055)); gloss = max(gloss, tl); col = mix(col, mix(vec3(.22, .008, .008), vec3(.5), rf), tl);
+          gEmit += vec3(1., .03, .015) * tl * (1. - rf) * (.14 * mu + 1.7 * cov(abs(tb + .018) - .0065) + 5. * uBrake * mu);
+          float rs = rr * cov(sdBox2(vec2(ax, p.y), vec2(.56, .435), vec2(.075, .013), .006)), di = rr * step(p.y, .375) * step(ax, .50); gitter = max(gitter, di * step(.72, fract(ax * 11. + .5)) * .9); col = mix(col, vec3(.42, .015, .01), rs); black *= 1. - rs;
+          float ky = p.z > 0. ? .475 : .640, plr = fr + rr, pl = sdBox2(vec2(ax, p.y), vec2(0., ky), vec2(.225, .050), .008), plm = plr * cov(pl); vec4 kz = kenn(vec2(p.x, p.y - ky), vec2(.225, .050)); black = max(black, plr * cov(pl - .010)) * (1. - plm); gitter *= 1. - plr * cov(pl - .010); gTief *= 1. - plm; col = mix(col, kz.rgb * .85, plm); gEmit += kz.rgb * plm * .05 * uHead;
+          ch = max(ch, cg) * (1. - plm); col = mix(col, vec3(.66), ch); black *= 1. - ch; gitter *= 1. - ch; gRough = mix(gRough, .12, ch); gMetal = mix(gMetal, 1., ch); // Chrom
         #else
           if (p.z > uLade.x && p.z < uLade.y && ax < .75 && vNL.y > .3 && p.y > .8) discard; // offene Ladefläche
           float lo = uF1.z;
@@ -299,7 +349,10 @@ export function paintMaterial(kind, color, opt = {}) {
         #endif
         if (uLade.x < 8. && z < uRoof.x && vNL.z < -.5) { rw = sdBox2(vec2(ax, p.y), vec2(0., 1.43), vec2(.56, .16), .05); glassSide = 9.; } // Heckscheibe des Pickups
         float gl = max(cov(glassSide), max(cov(ws), cov(rw))); black = max(black, gl); gloss = max(gloss, gl);
-        #if KIND == 1
+        #if KIND == 7
+          { float sf = cov(max(u - railLo - .02, max(uSide.x - .06 + u * .55 - z, z - uSide.y + u * .62 - .03))); black = max(black, sf); gloss = max(gloss, sf * .35); } // Säule und Fensterrahmen dunkel
+        #endif
+        #if KIND == 1 || KIND == 7
           if (uF1.w > 0.) col = mix(col, uCol2, step(railLo, u)); // Dach in Zweitfarbe, beim Lastwagen gehört sie dem Koffer
         #endif
         #if KIND == 5
@@ -312,6 +365,7 @@ export function paintMaterial(kind, color, opt = {}) {
       else if (part == 6) { col = vec3(.35, .02, .02); gEmit += vec3(1., .04, .02) * 12. * max(-uSiren, 0.); }
       else if (part == 7) { vec2 q = vec2(p.x * sign(vNL.z) + .15, p.y - 1.535); float tx = min(min(sdSeg(q, vec2(-.035, .035), vec2(.035, .035)), sdSeg(q, vec2(0., .035), vec2(0., -.035))), sdSeg(q, vec2(.300, .035), vec2(.300, -.035))); q.x -= .1; tx = min(tx, min(min(sdSeg(q, vec2(-.032, -.035), vec2(0., .035)), sdSeg(q, vec2(.032, -.035), vec2(0., .035))), sdSeg(q, vec2(-.018, -.012), vec2(.018, -.012)))); q.x -= .1; tx = min(tx, min(sdSeg(q, vec2(-.03, -.035), vec2(.03, .035)), sdSeg(q, vec2(.03, -.035), vec2(-.03, .035)))); // Schriftzug TAXI
         float sm = cov(tx - .008) * step(.7, abs(vNL.z)); col = mix(vec3(.9, .72, .25), vec3(.01), sm); gEmit += vec3(1., .66, .20) * .7 * (1. - sm); }
+      else if (part == 9) { vec2 q = p.xy - vec2(sign(p.x) * .215, .625); float r = length(q); if (p.z > 0.) { col = vec3(.55 + .2 * sin(q.x * 420.)); gRough = .08; gMetal = .6; gEmit += vec3(1., .95, .82) * uHead * (1.1 + 7. * exp(-r * r * 2600.)); } else { col = vec3(.25, .01, .01); gMetal = 0.; gEmit += vec3(1., .03, .015) * (.15 + 7. * uBrake); } } // Zusatzscheinwerfer, drittes Bremslicht
       else if (part == 8) { // Koffer des Lastwagens
         vec2 k = vec2(abs(vNL.x) > .5 ? abs(p.z + 1.145) - 2.175 : ax - 1.03, abs(p.y - 1.97) - 1.05); float rand = max(k.x, k.y), hin = step(vNL.z, -.5), st = abs(vNL.x) > .5 ? cov(abs(p.y - 1.55 - (p.z + 1.1) * .22) - .16) : 0.;
         float fu = min(mix(9., ax, hin), abs(vNL.x) > .5 ? abs(fract((p.z + 3.32) / 1.0875 + .5) - .5) * 1.0875 : 9.), stg = hin * cov(min(abs(ax - .30), abs(ax - .72)) - .014);
@@ -376,7 +430,7 @@ export function bodyGeo(kind, q) {
   return geoCache[k] = merge([{ g: shell(S, q) }, { g: canopy(S, q) }, ...extras(S, kind)], ['position', 'normal', 'uv', 'part']);
 }
 export function makeCar(kind, color, opt = {}) {
-  const base = kind === 'POLICE' || kind === 'TAXI' ? 'SEDAN' : kind, S = SPECS[base], q = opt.q ?? .6, sport = base === 'SPORT';
+  const base = kind === 'POLICE' || kind === 'TAXI' ? 'SEDAN' : kind, S = SPECS[base], q = opt.q ?? .6, sport = base === 'SPORT' || base === 'FLOH';
   const car = new THREE.Group(), body = new THREE.Group(), mat = paintMaterial(kind, color, opt), mesh = new THREE.Mesh(bodyGeo(kind, q), mat);
   mesh.castShadow = mesh.receiveShadow = true; body.add(nurNah(mesh)); car.add(body); const wheels = [];
   for (const [z, r, f] of [[S.axF, S.rF, 1], [S.axR, S.rR, 0]]) for (const x of [1, -1]) { const w = makeWheel(r, S.tw * (f || !sport ? 1 : 1.15), sport, opt.own, opt.simple); w.position.set(x * S.track, r, z); if (x < 0) w.scale.x = -1; w.userData.front = f; w.userData.r = r; car.add(w); wheels.push(w); }

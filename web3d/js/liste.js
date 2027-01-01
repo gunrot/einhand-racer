@@ -3,7 +3,7 @@ import { L, tr, km, fang, punkteVon } from './i18n.js'; import { THEMES, ORDER, 
 const DIENST = 'https://einhand-racer-bestenliste.gunrot.workers.dev', LOKAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const ORT = (LOKAL && new URLSearchParams(location.search).get('liste')) || DIENST; // ?liste=http://127.0.0.1:8787 nur beim Entwickeln
 export const GIBTS = !!ORT;
-const ARTEN = { race: 'Rennen', fang: 'Jagd', weit: 'Endlos' }, STUFEN = { leicht: 'Leicht', normal: 'Normal', schwer: 'Schwer' }, AUTOS = { sport: 'Sportwagen', suv: 'SUV' };
+const ARTEN = { race: 'Rennen', fang: 'Jagd', weit: 'Endlos' }, STUFEN = { leicht: 'Leicht', normal: 'Normal', schwer: 'Schwer' }, AUTOS = { sport: 'Sportwagen', suv: 'SUV', klein: 'Kleinwagen' };
 // Endlos zählt seit Version 216 Meter, Jagd seit 217 Abschüsse (jagdWert() in i18n.js). Die alten Punkte liegen beim Dienst unter „endlos“ und „jagd“
 const brettArt = a => ({ endlos: 'weit', jagd: 'fang' })[a] || a, inKm = b => b.includes('.weit.'), inFang = b => b.includes('.fang.');
 const GRUND = { name: 'Bitte 2 bis 14 Buchstaben oder Ziffern.', wort: 'Dieser Name geht leider nicht.', langsam: 'Zu viele Anfragen. Bitte kurz warten.' };
