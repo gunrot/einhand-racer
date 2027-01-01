@@ -1,6 +1,6 @@
 // Prüft das Spiel in einem unsichtbaren Chrome: node tools/test.mjs [Strecke …]. Braucht Node 22 und Chrome, sonst nichts.
 // Ohne Angabe kommen alle Strecken dran. Die echte Bestenliste wird nie gefragt, der kleine Server hier spielt sie nach.
-import assert from 'node:assert/strict'; import http from 'node:http'; import { spawn } from 'node:child_process'; import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { extname, join, normalize } from 'node:path'; import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict'; import http from 'node:http'; import { spawn } from 'node:child_process'; import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { extname, join, normalize } from 'node:path'; import { fileURLToPath } from 'node:url'; import { putzer } from './putzer.mjs';
 const WEB = fileURLToPath(new URL('../web3d/', import.meta.url)), TYP = { '.html': 'text/html', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.webmanifest': 'application/json' };
 const CHROME = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', process.env.LOCALAPPDATA + '/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome'].find(p => p && existsSync(p)); if (!CHROME) throw Error('Chrome nicht gefunden, Pfad in CHROME angeben');
 
@@ -17,7 +17,7 @@ const ORT = `http://127.0.0.1:${server.address().port}/`, warte = ms => new Prom
 const FRIST = 180000, offen = []; process.on('exit', () => offen.forEach(([c]) => c.kill())); process.on('SIGINT', () => process.exit(130)); // auch nach Strg+C bleibt kein Chrome zurück
 for (const d of readdirSync(tmpdir())) if (/^racer-\w{6}$/.test(d)) try { const p = join(tmpdir(), d); if (Date.now() - statSync(p).birthtimeMs > 36e5) rmSync(p, { recursive: true, force: true }); } catch {} // Profile abgebrochener Läufe, je 50 MB
 async function seite(t = 'costa') {
-  const prof = mkdtempSync(join(tmpdir(), 'racer-')), c = spawn(CHROME, ['--headless=new', '--no-first-run', '--window-size=1280,720', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--user-data-dir=' + prof, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' }), auf = [c, prof]; offen.push(auf);
+  const prof = mkdtempSync(join(tmpdir(), 'racer-')), c = spawn(CHROME, ['--headless=new', '--no-first-run', '--window-size=1280,720', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--user-data-dir=' + prof, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' }), auf = [c, prof]; offen.push(auf); putzer(prof, c);
   const f = join(prof, 'DevToolsActivePort'); for (let k = 0; k < 120 && !existsSync(f); k++) await warte(100); await warte(100); const port = readFileSync(f, 'utf8').split('\n')[0];
   const ziel = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x => x.type === 'page'), ws = new WebSocket(ziel.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
   let n = 0; const W = {}, fehler = []; ws.onmessage = m => { const d = JSON.parse(m.data); if (d.method === 'Runtime.exceptionThrown') fehler.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); W[d.id]?.(d.result); };
@@ -228,5 +228,5 @@ async function detroit() {
   });
 }
 { const L = ids.length ? ids : alle, gruppen = [0, 1, 2].map(k => L.filter((_, i) => i % 3 === k)).filter(g => g.length), lauf = p => p.catch(e => { process.exitCode = 1; console.log('ABBRUCH ' + e.message); }); /* die übrigen laufen weiter */ await Promise.all([lauf(menue().then(() => L.includes('ebbe') && watt()).then(() => L.includes('hicken2') && dorf()).then(() => L.includes('urwald2') && dschungel()).then(() => L.includes('savanne2') && savanne()).then(() => L.includes('detroit2') && detroit())), ...gruppen.map(g => lauf(strecken(g)))]); }
-await Promise.all(offen.map(async ([c, prof, zu]) => { const weg = new Promise(r => c.on('exit', r)); zu ? zu() : c.kill(); /* hart beendet hält Chrome sein Profil noch minutenlang fest */ await Promise.race([weg, warte(15000)]); await warte(300); try { rmSync(prof, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); } catch { console.log('Profil bleibt bis zum nächsten Lauf liegen: ' + prof); } }));
+await Promise.all(offen.map(async ([c, , zu]) => { const weg = new Promise(r => c.on('exit', r)); zu ? zu() : c.kill(); /* hart beendet hält Chrome sein Profil noch minutenlang fest */ await Promise.race([weg, warte(15000)]); })); // das Profil löscht putzer.mjs
 server.close(); console.log(gut + ' Prüfungen bestanden'); process.exit();
