@@ -108,8 +108,8 @@ export class Cockpit {
   }
   // Sitz [höher, weiter vorn, Maßstab], Farben und Außenspiegel an das Auto anpassen
   fit(id, [dy, dz, mass]) {
-    const suv = id === 'suv', klein = this.klein = id === 'klein'; this.ablage.visible = id !== 'sport'; Object.assign(this, { dy, dz }); this.g.scale.setScalar(mass); this.red.color.set({ suv: 0x7e1220, klein: 0x0f8a86 }[id] ?? 0xa30d0d); this.trim.color.set(klein ? 0xa8977c : 0x5a4032);
-    for (const o of this.side) { const { s, d } = o.userData; o.geometry = d[+suv]; o.rotation.y = s * (suv ? .385 : .12); if (suv) { o.position.set(s * .947, .794, .449); o.scale.set(1, 1, 1); } else if (klein) { o.position.set(s * 1.029, .735, .727); o.scale.set(.115, .0593, 1); } else { o.position.set(s * .986, .884, .573); o.scale.set(.099, .051, 1); } }
+    const suv = id === 'suv', klein = id === 'klein'; this.auto = id; this.ablage.visible = id !== 'sport'; Object.assign(this, { dy, dz }); this.g.scale.setScalar(mass); this.red.color.set({ suv: 0x7e1220, klein: 0x0f8a86, acht: 0xd9730a }[id] ?? 0xa30d0d); this.trim.color.set({ klein: 0xa8977c, acht: 0x2a2826 }[id] ?? 0x5a4032);
+    for (const o of this.side) { const { s, d } = o.userData; o.geometry = d[+suv]; o.rotation.y = s * (suv ? .385 : .12); if (suv) { o.position.set(s * .947, .794, .449); o.scale.set(1, 1, 1); } else if (klein) { o.position.set(s * 1.029, .735, .727); o.scale.set(.115, .0593, 1); } else if (id === 'acht') { o.position.set(s * .958, .862, .571); o.scale.set(.099, .051, 1); } else { o.position.set(s * .986, .884, .573); o.scale.set(.099, .051, 1); } }
   }
   update(p, game, dt, tall) {
     this.t += dt; this.wheel.rotation.z = (p.stS || 0) * .95 + (p.drift ? -p.psi * .6 : 0); const k = p.v / 77, j = this.t * 47; this.g.position.set(Math.sin(j * 1.3) * .0006 * k, this.dy + (Math.sin(j) + Math.sin(j * 1.7)) * .0008 * k + (p.scrape || 0) * Math.sin(j * 3) * .002, this.dz);
@@ -119,12 +119,15 @@ export class Cockpit {
   }
   gear(p) { const lim = [0, 14, 25, 38, 52, 66, 112], v = p.v; let i = 1; while (i < 6 && v > lim[i]) i++; const lo = i === 1 ? 0 : lim[i - 1] * .62; return [i, clamp(.12 + .82 * (v - lo) / (lim[i] - lo), .1, 1)]; }
   draw(p, game, gear) {
-    const x = this.x, F = (s, t = 700) => `italic ${t} ${s}px "Barlow Condensed","Arial Narrow",sans-serif`, kmh = Math.round(p.v * 3.6), lit = TH.night ? (this.klein ? .55 : 1) : .92;
+    const x = this.x, F = (s, t = 700) => `italic ${t} ${s}px "Barlow Condensed","Arial Narrow",sans-serif`, kmh = Math.round(p.v * 3.6), klein = this.auto === 'klein', lit = TH.night ? (klein ? .55 : 1) : .92;
     x.fillStyle = '#090a0c'; x.fillRect(0, 0, 768, 384); x.textAlign = 'center'; x.textBaseline = 'middle';
-    if (this.klein) { // ein großes Zeigerinstrument mit hellem Blatt
-      const C = 384, Y = 196, at = k => Math.PI * (.75 + 1.5 * k / 360), strich = (a, r, q, w, f) => { x.strokeStyle = f; x.lineWidth = w; x.lineCap = 'round'; x.beginPath(); x.moveTo(C + Math.cos(a) * r, Y + Math.sin(a) * r); x.lineTo(C + Math.cos(a) * q, Y + Math.sin(a) * q); x.stroke(); }; x.fillStyle = '#a9adb0'; x.beginPath(); x.arc(C, Y, 184, 0, 7); x.fill(); x.fillStyle = '#e9e1cc'; x.beginPath(); x.arc(C, Y, 174, 0, 7); x.fill();
-      for (let k = 0; k <= 360; k += 20) { const a = at(k), g = k % 60 === 0; strich(a, 166, g ? 144 : 154, g ? 6 : 4, '#1c1a17'); if (g) { x.fillStyle = '#1c1a17'; x.font = F(38, 600); x.fillText(k, C + Math.cos(a) * 115, Y + Math.sin(a) * 115); } }
-      x.fillStyle = '#1c1a17'; x.font = F(68); x.fillText(kmh, C - 3, Y + 100); x.fillStyle = '#6d675b'; x.font = F(25, 600); x.fillText('km/h', C, Y + 146); x.fillStyle = '#0f8a86'; x.font = F(46); x.fillText(gear, C, Y - 56); strich(at(Math.min(kmh, 372)), -22, 136, 9, '#d8402c'); x.fillStyle = '#1c1a17'; x.beginPath(); x.arc(C, Y, 17, 0, 7); x.fill();
+    // Rundes Zeigerinstrument: Mitte, Maßstab, Ende der Skala, Strich und Zahl alle so viel, Wert, Blatt, Schrift. mitte() beschriftet es
+    const Y = 196, uhr = (C, k, ende, fein, je, wert, blatt, tinte, mitte) => { const at = v => Math.PI * (.75 + 1.5 * v / ende), kreis = (r, f) => { x.fillStyle = f; x.beginPath(); x.arc(C, Y, r * k, 0, 7); x.fill(); }, strich = (a, r, q, w, f) => { x.strokeStyle = f; x.lineWidth = w * k; x.lineCap = 'round'; x.beginPath(); x.moveTo(C + Math.cos(a) * r * k, Y + Math.sin(a) * r * k); x.lineTo(C + Math.cos(a) * q * k, Y + Math.sin(a) * q * k); x.stroke(); }; kreis(184, '#a9adb0'); kreis(174, blatt);
+      for (let v = 0; v <= ende; v += fein) { const a = at(v), g = v % je === 0; strich(a, 166, g ? 144 : 154, g ? 6 : 4, tinte); if (g) { x.fillStyle = tinte; x.font = F(38, 600); x.fillText(v, C + Math.cos(a) * 115 * k, Y + Math.sin(a) * 115 * k); } } mitte(C); strich(at(Math.min(wert, ende * 1.033)), -22, 136, 9, klein ? '#d8402c' : '#ff6a1f'); kreis(17, klein ? tinte : '#a9adb0'); };
+    if (klein) uhr(384, 1, 360, 20, 60, kmh, '#e9e1cc', '#1c1a17', C => { x.fillStyle = '#1c1a17'; x.font = F(68); x.fillText(kmh, C - 3, Y + 100); x.fillStyle = '#6d675b'; x.font = F(25, 600); x.fillText('km/h', C, Y + 146); x.fillStyle = '#0f8a86'; x.font = F(46); x.fillText(gear, C, Y - 56); });
+    else if (this.auto === 'acht') { // links Drehzahl, rechts Tempo
+      uhr(262, .64, 8, .5, 1, this.rpm * 8, '#15161a', '#f4efe4', C => { x.fillStyle = '#ff8a3c'; x.font = F(50); x.fillText(gear, C, Y + 85); });
+      uhr(506, .64, 360, 20, 120, kmh, '#15161a', '#f4efe4', C => { x.fillStyle = '#fbf6ea'; x.font = F(50); x.fillText(kmh, C - 2, Y + 85); });
     } else {
     // Drehzahl als großer Bogen, Tempo in der Mitte
     const cx = 384, cy = 214, A0 = Math.PI * .80, A1 = Math.PI * 2.20, at = t => lerp(A0, A1, t); x.lineCap = 'butt';

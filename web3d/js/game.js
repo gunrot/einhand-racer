@@ -26,17 +26,19 @@ const PFW = .42, pfeiler = e => { if (PFEILER.length && Math.abs(e.d) < 3.2 && a
 export const RIVALS = [['Krawall-Kalle', 0x1c4fa0, 0xd9d9d9], ['Turbo-Trude', 0xd29a10, 0x17181a], ['Bleifuß-Bernd', 0x1f6b3a, 0xe6dfc6], ['Kurven-Kurt', 0xc9c9c6, 0x1d3c78], ['Schrott-Susi', 0x55307a, 0xd8b23a]];
 // Fahrgefühl je Auto: Tempo, Turbo, Anzug, Bremse, Einlenken (yaw) und Folgen (th), Fliehkraft, Allrad (0..1, gleicht glatte Straße aus),
 // Wucht bei Remplern, Blechschaden, Aufprall bis zum Totalschaden (Heck, Mauer), Neigung und Nicken, Sprungkraft, Motorton,
-// nah: knappes Überholen lädt den Turbo so viel stärker
+// nah: knappes Überholen lädt den Turbo so viel stärker, quer: Driften ebenso, rau: Anteil der tiefen Töne im Motor
 const FEEL = {
   sport: { top: 1, turbo: 1, acc: 1, low: 1, stop: 1, yaw: 1, th: 1, cf: 1, awd: 0, mass: 1, hurt: 1, rear: 62, wall: 21, roll: 1, pit: 1, soft: 1, jump: 1, tone: 1, zeit: 1 },
   suv: { top: .935, turbo: .92, acc: .78, low: 1.35, stop: .84, yaw: .72, th: .82, cf: 1.14, awd: .55, mass: 1.45, hurt: .72, rear: 68, wall: 25, roll: 1.9, pit: 2.1, soft: .62, jump: .88, tone: .80, zeit: 1.1, race: 1.08 },
   klein: { top: .945, turbo: .93, acc: .93, low: 1.2, stop: 1.1, yaw: 1.35, th: 1.25, cf: .84, awd: .15, mass: .72, hurt: 1.3, rear: 56, wall: 18, roll: 1.35, pit: 1.3, soft: .9, jump: 1.06, tone: 1.3, zeit: 1.06, race: 1.03, nah: 1.8 },
+  acht: { top: .97, turbo: .97, acc: 1.22, low: 1.5, stop: .9, yaw: .84, th: .92, cf: 1.2, awd: -.12, mass: 1.2, hurt: .9, rear: 64, wall: 23, roll: 1.35, pit: 1.9, soft: .8, jump: .94, tone: .7, rau: 1.5, zeit: 1.03, race: 1.01, quer: 2 },
 };
 // Auspuffflammen [x, y, z], Höhe des Schutzschilds, Sitz fürs Cockpit [höher, weiter vorn, Maßstab]. bau liefert Karosserie und Räder
 const WAGEN = {
   sport: { rohr: [.17, .43, -2.39], ring: 1, sitz: [0, 0, 1] },
   suv: { rohr: [.56, .34, -2.2], ring: 1.3, sitz: [.38, .17, 1], bau: () => makeSuv(0x7e1220, 0x2c0610) },
   klein: { rohr: [.078, .315, -1.84], ring: 1.15, sitz: [.388, .126, .86], bau: () => makeCar('FLOH', 0x0f8a86, { q: 1, own: true, color2: 0xe8e2d2 }).userData },
+  acht: { rohr: [.50, .310, -2.41], ring: 1.1, sitz: [.15, -.12, 1], bau: () => makeCar('BULLE', 0xd9730a, { q: 1, own: true }).userData },
 };
 export class Game {
   constructor(scene, cam, sound, ui, ren) {
@@ -204,8 +206,8 @@ export class Game {
     p.idle = I.st || I.boost || I.brake || p.air || this.count > 0 || this.focus ? 0 : (p.idle || 0) + dt; if (p.idle > 10 && this.t - (p.idleT ?? -99) > 4) { p.idleT = this.t; this.say('Hand ans Steuer!', 1, 'red'); } /* wer gar nichts tut, rollt aus */
     const top = p.idle > 10 ? 20 : (p.boosting ? VB * f.turbo : VMAX * f.top * (1 - .12 * p.dmg)) * (TH.tempo || 1); if (p.v < top) p.v += (p.boosting ? 34 : 19) * f.acc * (1 - Math.pow(Math.max(0, p.v) / top, 2.2)) * dt + (p.v < 25 ? 9 * f.low * dt : 0); else p.v = damp(p.v, top, .7, dt); p.v = Math.max(0, p.v - a.gr * 7 * dt); if (TH.furt && !p.air && p.v > 30 && tiere.nass(p.s)) p.v -= (p.v - 30) * .42 * dt; /* Furt: das Wasser bremst */
     // Drift: Bremse antippen und lenken
-    if (!p.drift && I.brake && Math.abs(st) > .3 && p.v > 24 && !p.air) { p.drift = Math.sign(st); p.dt = 0; } if (p.drift) { p.dt += dt; if ((!I.brake && st * p.drift < .12 && p.dt > .25) || p.v < 18 || p.air) { if (p.dt > .8) { this.gain(Math.min(.3, p.dt * .09), Math.round(p.dt * 120), tr('Drift') + ' ' + p.dt.toFixed(1).replace('.', L.sep) + ' s'); p.v += 5; } p.drift = 0; } }
-    if (I.brake && !p.drift && !p.air) p.v = Math.max(9, p.v - 42 * f.stop * this.grip / griff(p.s) * dt); if (p.drift) { p.v = Math.max(18, p.v - (I.brake ? 9 : 4) * dt); p.boost = Math.min(1, p.boost + dt * .07); }
+    if (!p.drift && I.brake && Math.abs(st) > .3 && p.v > 24 && !p.air) { p.drift = Math.sign(st); p.dt = 0; } if (p.drift) { p.dt += dt; if ((!I.brake && st * p.drift < .12 && p.dt > .25) || p.v < 18 || p.air) { if (p.dt > .8) { this.gain(Math.min(.3, p.dt * .09) * (f.quer || 1), Math.round(p.dt * 120), tr('Drift') + ' ' + p.dt.toFixed(1).replace('.', L.sep) + ' s'); p.v += 5; } p.drift = 0; } }
+    if (I.brake && !p.drift && !p.air) p.v = Math.max(9, p.v - 42 * f.stop * this.grip / griff(p.s) * dt); if (p.drift) { p.v = Math.max(18, p.v - (I.brake ? 9 : 4) * dt); p.boost = Math.min(1, p.boost + dt * .07 * (f.quer || 1)); }
     const pm = clamp(12.5 / Math.max(p.v, 14), .13, .55), tgt = p.drift ? clamp(st * .5 + p.drift * .36, -.85, .85) : st * pm; if (!p.air) p.psi = damp(p.psi, tgt, (p.drift ? 5 : 7.5) * f.yaw, dt); const tt = p.drift ? clamp(st * pm * 1.35 + p.drift * pm * .25, -.4, .4) : p.psi; p.th = damp(p.th, tt, (p.drift ? 5 : 10) * f.th * gp, p.air ? 0 : dt);
     const cf = a.k * p.v * p.v; p.vd = damp(p.vd, 0, 5, dt); p.d += (p.v * Math.sin(p.th) - this.schub(a.k) * (p.drift ? .5 : 1) + p.vd) * dt; const ds = p.v * Math.cos(p.th) / (1 - a.k * p.d) * dt; p.s = wrap(p.s + ds); p.prog += ds; p.slip = p.drift ? Math.abs(p.psi) : Math.abs(st) * pm * .55 + (I.brake ? .25 : 0);
     // Wand
