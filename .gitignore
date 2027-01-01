@@ -42,3 +42,8 @@ tools/suv/package*.json
 .wrangler/
 bestenliste/node_modules/
 bestenliste/sicherung/
+
+# Skills für Claude Code, nur lokal
+.agents/
+.claude/
+skills-lock.json
