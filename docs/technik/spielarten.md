@@ -1,0 +1,5 @@
+# Lenkhilfe, Endlos, Jagd
+
+- Lenkhilfe: Das Auto folgt der Straße, in Kurven drückt `schub()` in `game.js` nach außen. `kurve` und `kmax` in `DIFF` staffeln das: „Leicht“ lenkt fast allein, auf „Normal“ muss man lenken, auf „Schwer“ lohnt sich Bremsen in engen Ecken. In der Luft gilt immer der einfache Wert. Den Hinweis dazu im Menü (`#hilf`) setzt `setDiff()` in `main.js`.
+- Endlos zählt Meter statt Punkte: Rekord unter `weit_<Route>_<Stufe>` (alte Punkte bleiben unter `best_…_endlos_…`), in der Bestenliste die Spielart `weit` mit eigener Grenze je Sekunde. Alle 2 km eine Etappe (`stufe()` in `game.js`): zwei Autos mehr, schnellerer Gegenverkehr. Keine Polizei. Die Rekordmarke baut `makeMarke()`.
+- Jagd: Es zählen die Abschüsse (nur Streifen), bei Gleichstand die Punkte. `jagdWert()` in `i18n.js` packt beides in eine Zahl (Abschüsse × 1.000.000 + Punkte), Rekord unter `jagd_<Route>_<Stufe>`, in der Bestenliste die Spielart `fang` (`glaubhaft()` im Dienst rechnet genauso). Eine Streife zum Start, je Abschuss eine mehr, höchstens fünf (`cops` in `game.js`).
