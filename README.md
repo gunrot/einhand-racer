@@ -10,7 +10,8 @@ Runs in the browser on PC and phone. The game is available in English and German
 - Fourteen scenes: coast, desert, an African savanna with a crossing wildebeest herd, a lava tube, elephants in the ford and a race against a steam train, forest, vineyards, two mountain passes, a North Sea coast where the road splits in two and the tide decides whether you can take the mudflats, a jungle valley with a river gorge, a waterfall and an overgrown temple, a big city, a rusty Detroit with iron columns in the road and a drawbridge jammed half open, a back garden seen from a toy car seven centimetres long, with a cat, a lawn sprinkler and a snail that has right of way, the real town of Fürth in Bavaria and a 19 km country lap through the real Hickengrund in the Siegerland (plus a village loop at true road width), both built from open map data
 - Three modes: Race, Hunt and Endless
 - Time gates, traffic lights with cross traffic, ramps and flips, drifting, turbo, police, takedowns
-- Five cars to choose from: a fast sports car, a tough SUV, a nimble small car, a powerful V8 that loves to drift and an electric car that charges its turbo while braking
+- Six cars to choose from: a fast sports car, a tough SUV, a nimble small car, a powerful V8 that loves to drift, an electric car that charges its turbo while braking and a pickup that charges it with jumps
+- A garage to make each car your own: paint, second colour, finish, wheels, tyre rings, turbo light and licence plate
 - Three cameras: behind the car, overview, and a cockpit with a working rear-view mirror
 - Three routes in twelve of the scenes, from alpine hairpins to a cloverleaf, each with its own records and leaderboard
 - Any scene at any time of day, in spring, summer, autumn or winter, in sunshine, fog, rain, thunderstorm, sleet or snow
