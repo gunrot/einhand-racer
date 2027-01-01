@@ -15,8 +15,6 @@ _to_delete/
 
 # Addon-Demos nur lokal als Vorlage
 road_demos/
-# Erste Fassung, liegt unter der Marke godot-v1
-legacy/
 _incoming/
 
 # Quelldaten der Fürth-Karte (zu groß)

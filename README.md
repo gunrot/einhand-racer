@@ -53,9 +53,8 @@ and on Hard it pays to brake or drift in tight corners.
 |---|---|
 | `web3d/` | The game, built with three.js |
 | `tools/` | Builds the map and car data, `node tools/test.mjs` tests the game |
-
-The first version, built with Godot 4, is kept under the tag [`godot-v1`](https://github.com/gunrot/einhand-racer/tree/godot-v1). Its README is in German.
-A later port to Godot 4.7, with the sports car and some of the scenes, is kept under the tag [`godot-v2`](https://github.com/gunrot/einhand-racer/tree/godot-v2/godot).
+| `bestenliste/` | The service behind the shared leaderboard |
+| `docs/technik/` | Technical notes per topic (German) |
 
 ## License
 
@@ -64,6 +63,6 @@ A later port to Godot 4.7, with the sports car and some of the scenes, is kept u
 ## Credits
 
 Music by **Umplix**, **Ragnar Random**, **Jason Shaw** and **HoliznaCC0**.
-SUV model by **Nieve5677**. Textures from **Poly Haven** and **ambientCG**. Built with **three.js**, the earlier versions with the **Godot Engine**.
+SUV model by **Nieve5677**. Textures from **Poly Haven** and **ambientCG**. Built with **three.js**.
 
 The full list with authors, links and licenses: **[CREDITS.md](CREDITS.md)**. It also runs as credits in the game menu.

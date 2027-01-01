@@ -1,5 +1,6 @@
 # Fürth
 
+- Auf „Normal“ schafft der automatische Testfahrer die Strecke fast nie, Menschen gewinnen dort. Für die Schwierigkeit taugt er hier nicht als Maß.
 - Hausdatensatz in `fuerth.js`: `haus()` in `tools/fuerth/bau.py` schreibt ihn, `stadtplan.js` liest ihn. Immer beide zusammen ändern.
 - Fachwerk in Fürth: Muster 8 (ganzes Haus) und 9 (nur Giebel) in `stil.json`, gebaut in `fachwand()` und `fachgiebel()` in `stadtplan.js`. Bis 60 m neben der Strecke Balken mit Tiefe, weiter weg flach.
 - Häuser in Fürth bis 60 m neben der Strecke stellt `sockel()` in `stadtplan.js` beim Aufbau auf Gehweghöhe (Dächer bleiben), schmale Spalten zwischen Nachbarn schließt die Schleife über `enden`. Vor Schildern und Bannern wachsen keine Bäume (`verdeckt()` in `world.js`, vor Sprücheschildern in jeder Szene, im Hickengrund auch vor Orts- und Wegweisern).

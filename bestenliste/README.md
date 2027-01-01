@@ -8,8 +8,9 @@ sends no requests.
 
 - One board per route, mode and difficulty. Each player counts once per board and car, with the best run. 100 entries are kept, 10 are shown.
 - At the start of a run the game fetches a signed start mark. Submitting needs that mark, and the claimed driving time
-  must fit the time that has really passed. Points have an upper limit that depends on the driving time and difficulty. Endless counts metres (mode `weit`, points from before version 216 stay under `endlos`).
-  Hunt counts takedowns, then points: mode `fang` stores takedowns × 1,000,000 + points (points from before version 217 stay under `jagd`).
+  must fit the time that has really passed. Points have an upper limit that depends on the driving time and difficulty. Endless counts metres (mode `weit`).
+  Hunt counts takedowns, then points: mode `fang` stores takedowns × 1,000,000 + points.
+  The modes `endlos` and `jagd` only hold old entries that count points, the game no longer sends them.
 - Only the pages in `ERLAUBT` may submit. Requests are limited per connection, names are checked for length and bad words.
 - None of this makes cheating impossible, the game runs in the player's browser. Delete obvious fakes by hand, see below.
 - Runs with changed traffic or a more relaxed gate time do not count.
@@ -43,14 +44,15 @@ The `liste` parameter only works on localhost.
 The free plan allows 100,000 requests a day, and the database 5 million rows read and 100,000 written a day (as of
 December 2026). Beyond that the service returns errors until midnight UTC, the game keeps working without the leaderboard.
 
-## Update an older database
+## Update the service
 
-Databases from before version 158 allowed one entry per player and board. Run this once, right before `npx wrangler deploy`.
-All entries stay. The first two commands save a copy (the folder is not part of the repository):
+Save a copy of the database first (the folder is not part of the repository), deploy, then count the entries again.
+Upload the service before a game version that adds a route, mode or car, otherwise it rejects their entries.
 
-    mkdir sicherung
+    mkdir -p sicherung
     npx wrangler d1 export einhand-racer --remote --output sicherung/before.sql
-    npx wrangler d1 execute einhand-racer --remote --file umbau-1-auto.sql
+    npx wrangler deploy
+    npx wrangler d1 execute einhand-racer --remote --command "SELECT count(*), sum(punkte) FROM eintrag"
 
 ## Look after it
 
