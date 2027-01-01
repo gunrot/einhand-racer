@@ -108,8 +108,8 @@ export class Cockpit {
   }
   // Sitz [höher, weiter vorn, Maßstab], Farben und Außenspiegel an das Auto anpassen
   fit(id, [dy, dz, mass]) {
-    const suv = id === 'suv', klein = id === 'klein'; this.auto = id; this.ablage.visible = id !== 'sport'; Object.assign(this, { dy, dz }); this.g.scale.setScalar(mass); this.red.color.set({ suv: 0x7e1220, klein: 0x0f8a86, acht: 0xd9730a }[id] ?? 0xa30d0d); this.trim.color.set({ klein: 0xa8977c, acht: 0x2a2826 }[id] ?? 0x5a4032);
-    for (const o of this.side) { const { s, d } = o.userData; o.geometry = d[+suv]; o.rotation.y = s * (suv ? .385 : .12); if (suv) { o.position.set(s * .947, .794, .449); o.scale.set(1, 1, 1); } else if (klein) { o.position.set(s * 1.029, .735, .727); o.scale.set(.115, .0593, 1); } else if (id === 'acht') { o.position.set(s * .958, .862, .571); o.scale.set(.099, .051, 1); } else { o.position.set(s * .986, .884, .573); o.scale.set(.099, .051, 1); } }
+    const suv = id === 'suv', klein = id === 'klein'; this.auto = id; this.ablage.visible = id !== 'sport'; Object.assign(this, { dy, dz }); this.g.scale.setScalar(mass); this.red.color.set({ suv: 0x7e1220, klein: 0x0f8a86, acht: 0xd9730a, strom: 0xd6dce2 }[id] ?? 0xa30d0d); this.trim.color.set({ klein: 0xa8977c, acht: 0x2a2826, strom: 0x444b52 }[id] ?? 0x5a4032);
+    for (const o of this.side) { const { s, d } = o.userData; o.geometry = d[+suv]; o.rotation.y = s * (suv ? .385 : .12); if (suv) { o.position.set(s * .947, .794, .449); o.scale.set(1, 1, 1); } else if (klein) { o.position.set(s * 1.029, .735, .727); o.scale.set(.115, .0593, 1); } else if (id === 'acht' || id === 'strom') { o.position.set(s * .958, .862, .571); o.scale.set(.099, .051, 1); } else { o.position.set(s * .986, .884, .573); o.scale.set(.099, .051, 1); } }
   }
   update(p, game, dt, tall) {
     this.t += dt; this.wheel.rotation.z = (p.stS || 0) * .95 + (p.drift ? -p.psi * .6 : 0); const k = p.v / 77, j = this.t * 47; this.g.position.set(Math.sin(j * 1.3) * .0006 * k, this.dy + (Math.sin(j) + Math.sin(j * 1.7)) * .0008 * k + (p.scrape || 0) * Math.sin(j * 3) * .002, this.dz);
@@ -119,7 +119,7 @@ export class Cockpit {
   }
   gear(p) { const lim = [0, 14, 25, 38, 52, 66, 112], v = p.v; let i = 1; while (i < 6 && v > lim[i]) i++; const lo = i === 1 ? 0 : lim[i - 1] * .62; return [i, clamp(.12 + .82 * (v - lo) / (lim[i] - lo), .1, 1)]; }
   draw(p, game, gear) {
-    const x = this.x, F = (s, t = 700) => `italic ${t} ${s}px "Barlow Condensed","Arial Narrow",sans-serif`, kmh = Math.round(p.v * 3.6), klein = this.auto === 'klein', lit = TH.night ? (klein ? .55 : 1) : .92;
+    const x = this.x, F = (s, t = 700) => `italic ${t} ${s}px "Barlow Condensed","Arial Narrow",sans-serif`, k = p.v / 77, kmh = Math.round(p.v * 3.6), klein = this.auto === 'klein', lit = TH.night ? (klein ? .55 : 1) : .92;
     x.fillStyle = '#090a0c'; x.fillRect(0, 0, 768, 384); x.textAlign = 'center'; x.textBaseline = 'middle';
     // Rundes Zeigerinstrument: Mitte, Maßstab, Ende der Skala, Strich und Zahl alle so viel, Wert, Blatt, Schrift. mitte() beschriftet es
     const Y = 196, uhr = (C, k, ende, fein, je, wert, blatt, tinte, mitte) => { const at = v => Math.PI * (.75 + 1.5 * v / ende), kreis = (r, f) => { x.fillStyle = f; x.beginPath(); x.arc(C, Y, r * k, 0, 7); x.fill(); }, strich = (a, r, q, w, f) => { x.strokeStyle = f; x.lineWidth = w * k; x.lineCap = 'round'; x.beginPath(); x.moveTo(C + Math.cos(a) * r * k, Y + Math.sin(a) * r * k); x.lineTo(C + Math.cos(a) * q * k, Y + Math.sin(a) * q * k); x.stroke(); }; kreis(184, '#a9adb0'); kreis(174, blatt);
@@ -128,6 +128,11 @@ export class Cockpit {
     else if (this.auto === 'acht') { // links Drehzahl, rechts Tempo
       uhr(262, .64, 8, .5, 1, this.rpm * 8, '#15161a', '#f4efe4', C => { x.fillStyle = '#ff8a3c'; x.font = F(50); x.fillText(gear, C, Y + 85); });
       uhr(506, .64, 360, 20, 120, kmh, '#15161a', '#f4efe4', C => { x.fillStyle = '#fbf6ea'; x.font = F(50); x.fillText(kmh, C - 2, Y + 85); });
+    } else if (this.auto === 'strom') { // Tempo groß, darunter die Leistung: links lädt das Bremsen, rechts zieht der Motor
+      x.fillStyle = '#eef6fa'; x.font = F(128); x.fillText(kmh, 380, 172); x.fillStyle = '#8fa3ad'; x.font = F(26, 500); x.fillText('km/h', 384, 243);
+      const ziel = p.lade ? -1 : p.boosting ? 1 : p.brake || p.air ? 0 : .2 + .4 * k; this.kw = damp(this.kw || 0, ziel, 12, .05); const X = 300, w = this.kw < 0 ? 130 * this.kw : 300 * this.kw;
+      x.fillStyle = '#24262a'; x.fillRect(170, 276, 430, 20); x.fillStyle = this.kw < 0 ? '#2fe6a8' : p.boosting ? '#eefaff' : '#19c8e0'; x.fillRect(Math.min(X, X + w), 276, Math.abs(w), 20); x.fillStyle = '#eef6fa'; x.fillRect(X - 2, 268, 4, 36);
+      x.font = F(28, 600); x.fillStyle = p.lade ? '#2fe6a8' : '#8fa3ad'; x.fillText(tr('LADEN'), 235, 332); x.fillStyle = '#8fa3ad'; x.fillText('kW', 450, 332);
     } else {
     // Drehzahl als großer Bogen, Tempo in der Mitte
     const cx = 384, cy = 214, A0 = Math.PI * .80, A1 = Math.PI * 2.20, at = t => lerp(A0, A1, t); x.lineCap = 'butt';

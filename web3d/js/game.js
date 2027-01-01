@@ -4,7 +4,7 @@ import { track as T, LEN, RAMPS, PFEILER, GATES, CROSS, MAP, crossY, at, griff, 
 import { TH } from './themes.js'; import { textTex } from './world.js';
 import { hAt, U, W } from './light.js';
 import { makeCar } from './car.js'; import { solid, sep, reach, sink } from './solid.js';
-import { Particles, Skids, blob, blobFit, flame, ring } from './fx.js'; import * as tiere from './tiere.js'; import * as savanne from './savanne.js'; import { lineal, sand } from './garten.js'; import * as gartenspiel from './gartenspiel.js'; import * as urwaldspiel from './urwaldspiel.js'; import * as savannenspiel from './savannenspiel.js'; import * as detroitspiel from './detroitspiel.js'; import * as watt from './watt.js';
+import { Particles, Skids, blob, blobFit, flame, ring, schein } from './fx.js'; import * as tiere from './tiere.js'; import * as savanne from './savanne.js'; import { lineal, sand } from './garten.js'; import * as gartenspiel from './gartenspiel.js'; import * as urwaldspiel from './urwaldspiel.js'; import * as savannenspiel from './savannenspiel.js'; import * as detroitspiel from './detroitspiel.js'; import * as watt from './watt.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), LANES = [1.9, 5.6], EDGE = [9.42, 8.96], /* Innenkante der Wand, im Tunnel der Bordstein */ VMAX = 77, VB = 102;
 const rel = (a, b) => { let d = (a - b) % LEN; if (d > LEN / 2) d -= LEN; if (d < -LEN / 2) d += LEN; return d; };
 // Bremslicht der anderen Autos: folgt der geglätteten Verzögerung und bleibt mindestens kurz an, damit es nicht flackert. Sprünge (Stoß, neu gesetzt) zählen nicht
@@ -26,26 +26,28 @@ const PFW = .42, pfeiler = e => { if (PFEILER.length && Math.abs(e.d) < 3.2 && a
 export const RIVALS = [['Krawall-Kalle', 0x1c4fa0, 0xd9d9d9], ['Turbo-Trude', 0xd29a10, 0x17181a], ['Bleifuß-Bernd', 0x1f6b3a, 0xe6dfc6], ['Kurven-Kurt', 0xc9c9c6, 0x1d3c78], ['Schrott-Susi', 0x55307a, 0xd8b23a]];
 // Fahrgefühl je Auto: Tempo, Turbo, Anzug, Bremse, Einlenken (yaw) und Folgen (th), Fliehkraft, Allrad (0..1, gleicht glatte Straße aus),
 // Wucht bei Remplern, Blechschaden, Aufprall bis zum Totalschaden (Heck, Mauer), Neigung und Nicken, Sprungkraft, Motorton,
-// nah: knappes Überholen lädt den Turbo so viel stärker, quer: Driften ebenso, rau: Anteil der tiefen Töne im Motor
+// nah: knappes Überholen lädt den Turbo so viel stärker, quer: Driften ebenso, lade: Turbo je m/s, die das Bremsen kostet, rau: Anteil der tiefen Töne im Motor, strom: Elektromotor (Klang, bei Turbo Licht statt Flammen)
 const FEEL = {
   sport: { top: 1, turbo: 1, acc: 1, low: 1, stop: 1, yaw: 1, th: 1, cf: 1, awd: 0, mass: 1, hurt: 1, rear: 62, wall: 21, roll: 1, pit: 1, soft: 1, jump: 1, tone: 1, zeit: 1 },
   suv: { top: .935, turbo: .92, acc: .78, low: 1.35, stop: .84, yaw: .72, th: .82, cf: 1.14, awd: .55, mass: 1.45, hurt: .72, rear: 68, wall: 25, roll: 1.9, pit: 2.1, soft: .62, jump: .88, tone: .80, zeit: 1.1, race: 1.08 },
   klein: { top: .945, turbo: .93, acc: .93, low: 1.2, stop: 1.1, yaw: 1.35, th: 1.25, cf: .84, awd: .15, mass: .72, hurt: 1.3, rear: 56, wall: 18, roll: 1.35, pit: 1.3, soft: .9, jump: 1.06, tone: 1.3, zeit: 1.06, race: 1.03, nah: 1.8 },
   acht: { top: .97, turbo: .97, acc: 1.22, low: 1.5, stop: .9, yaw: .84, th: .92, cf: 1.2, awd: -.12, mass: 1.2, hurt: .9, rear: 64, wall: 23, roll: 1.35, pit: 1.9, soft: .8, jump: .94, tone: .7, rau: 1.5, zeit: 1.03, race: 1.01, quer: 2 },
+  strom: { top: .955, turbo: .94, acc: 1.06, low: 2, stop: 1.2, yaw: .92, th: .96, cf: 1.02, awd: .3, mass: 1.3, hurt: 1, rear: 63, wall: 22, roll: .55, pit: .7, soft: .9, jump: .9, tone: 1, rau: .25, zeit: 1.05, race: 1.03, lade: .01, strom: 1 },
 };
-// Auspuffflammen [x, y, z], Höhe des Schutzschilds, Sitz fürs Cockpit [höher, weiter vorn, Maßstab]. bau liefert Karosserie und Räder
+// Auspuffflammen [x, y, z] (fehlen beim Stromer), Höhe des Schutzschilds, Sitz fürs Cockpit [höher, weiter vorn, Maßstab]. bau liefert Karosserie und Räder
 const WAGEN = {
   sport: { rohr: [.17, .43, -2.39], ring: 1, sitz: [0, 0, 1] },
   suv: { rohr: [.56, .34, -2.2], ring: 1.3, sitz: [.38, .17, 1], bau: () => makeSuv(0x7e1220, 0x2c0610) },
   klein: { rohr: [.078, .315, -1.84], ring: 1.15, sitz: [.388, .126, .86], bau: () => makeCar('FLOH', 0x0f8a86, { q: 1, own: true, color2: 0xe8e2d2 }).userData },
   acht: { rohr: [.50, .310, -2.41], ring: 1.1, sitz: [.15, -.12, 1], bau: () => makeCar('BULLE', 0xd9730a, { q: 1, own: true }).userData },
+  strom: { ring: 1.1, sitz: [.16, .30, 1], bau: () => makeCar('BLITZ', 0xd6dce2, { q: 1, own: true, metal: .35, color2: 0x19c8e0 }).userData },
 };
 export class Game {
   constructor(scene, cam, sound, ui, ren) {
     Object.assign(this, { scene, cam, snd: sound, ui }); this.view = 'nah'; this.opt = { cars: 1, time: 1, steer: 1, shake: 1 }; this.R = rng(Date.now() & 0xffff); this.t = 0; this.slow = 1; this.slowT = 0; this.mode = 'menu'; this.inp = { st: 0, boost: false, brake: false };
     this.fx = new Particles(scene); this.skid = new Skids(scene); this.traffic = []; this.rivals = []; this.cops = []; this.items = [];
     const p = this.p = this.car('SPORT', 0xa30d0d, { q: 1, own: true, color2: 0xd8d0bc }); Object.assign(p, { f: FEEL.sport, player: true, s: wrap(-40), d: 1.9, v: 0, boost: .35, dmg: 0, psi: 0, th: 0, prog: 0 }); this.fl = [-.17, .17].map(x => { const f = flame(); f.position.set(x, .43, -2.39); p.g.userData.body.add(f); return f; });
-    this.ring = ring(); p.g.add(this.ring);
+    this.ring = ring(); p.g.add(this.ring); this.schein = schein(); p.g.add(this.schein);
     const kinds = ['SEDAN', 'KLEIN', 'SUV', 'VAN', 'KOMBI', 'LKW', 'TAXI', 'HATCH', 'PICKUP', 'KLASSIK', 'COUPE', 'BUS', 'SEDAN', 'SUV']; for (let i = 0; i < 28; i++) { const k = kinds[i % 14], c = k === 'TAXI' ? 0xc08a10 : k === 'VAN' ? [0xc9c6bd, 0x35506b, 0x9d9a92][i % 3] : COL[(i * 7 + (i > 13 ? 3 : 0)) % 10], e = this.car(k, c, { q: .55, simple: true, metal: .35, color2: k === 'LKW' ? 0xc4c2ba : k === 'KLEIN' && i < 14 ? 0xe4e0d4 : c }); e.traffic = true; this.traffic.push(e); }
     RIVALS.forEach(([n, c, c2], i) => { const e = this.car('SPORT', c, { q: .7, simple: true, color2: c2 }); e.name = n; e.rival = true; e.skill = .955 + i * .013; this.rivals.push(e); });
     for (let i = 0; i < 5; i++) { const e = this.car('POLICE', 0x0e1012, { q: .6, simple: true, metal: .1 }); e.name = 'Polizei'; e.cop = true; e.rival = true; e.skill = 1.05; this.cops.push(e); }
@@ -56,7 +58,7 @@ export class Game {
   // Fahrerauto wechseln: Karosserie, Räder, Umriss, Cockpit und Auspuffflammen
   async setCar(id) {
     const p = this.p, g = p.g; this.garage ||= { sport: g.userData }; this.want = id; if (!this.garage[id]) { const c = await WAGEN[id].bau(); for (const w of c.wheels) g.add(w); g.add(c.body); c.body.visible = false; for (const w of c.wheels) w.visible = false; this.garage[id] = c; }
-    if (this.want !== id || g.userData === this.garage[id]) return; const old = g.userData, c = this.garage[id], { rohr: [x, y, z], ring, sitz } = WAGEN[id]; for (const o of [old.body, ...old.wheels]) o.visible = false; for (const o of [c.body, ...c.wheels]) o.visible = true;
+    if (this.want !== id || g.userData === this.garage[id]) return; const old = g.userData, c = this.garage[id], { rohr: [x, y, z] = [0, 0, 0], ring, sitz } = WAGEN[id]; for (const o of [old.body, ...old.wheels]) o.visible = false; for (const o of [c.body, ...c.wheels]) o.visible = true;
     for (const k of ['uBrake', 'uHead', 'uDamage', 'uSiren', 'uCock']) c.u[k].value = old.u[k].value; g.userData = c; p.u = c.u; p.box = solid(c.S); blobFit(p.blob, c.S); c.body.rotation.copy(old.body.rotation);
     this.fl.forEach((f, i) => { c.body.add(f); f.position.set(i ? x : -x, y, z); }); c.body.add(this.cockpit.g); this.cockpit.fit(id, sitz); this.ring.scale.y = ring; this.eye = sitz; p.f = FEEL[id]; this.first = true;
   }
@@ -200,14 +202,14 @@ export class Game {
   // ---------------- Spieler ----------------
   schub(k) { const p = this.p, f = p.f, b = k * p.v * p.v * .06 * f.cf * (1 - .75 * smooth(.09, .34, Math.abs(T.bank[Math.floor(p.s / T.ds) % T.N]))) /* die Steilkurve trägt */ / (this.grip + (1 - this.grip) * f.awd), n = Math.abs(b); return p.air || this.over ? b : Math.sign(b) * Math.max(n, Math.min(n * this.D.kurve, this.D.kmax)); } // Fliehkraft in m/s nach außen. In der Luft kann niemand gegenlenken
   drive(dt) {
-    const p = this.p, f = p.f, gp = this.grip + (1 - this.grip) * f.awd, I = this.auto ? this.bot() : this.inp; if (I.boost || I.brake) this.aktiv = true; if (this.mode === 'menu') { p.v = 0; this.place(p); return; } if (this.count > 0 || this.over) { p.idle = 0; p.v = this.over ? damp(p.v, 25, .8, dt) : 0; if (!this.over) { this.place(p); return; } }
+    const p = this.p, f = p.f, gp = this.grip + (1 - this.grip) * f.awd, I = this.auto ? this.bot() : this.inp; if (I.boost || I.brake) this.aktiv = true; p.lade = false; if (this.mode === 'menu') { p.v = 0; this.place(p); return; } if (this.count > 0 || this.over) { p.idle = 0; p.v = this.over ? damp(p.v, 25, .8, dt) : 0; if (!this.over) { this.place(p); return; } }
     const a = at(p.s, _t), st = p.stS = damp(p.stS || 0, this.over ? clamp(-p.d * .1 + 0.2, -1, 1) : I.st, 11 * this.opt.steer, dt); p.brake = I.brake; p.inv = Math.max(0, p.inv - dt); const wantB = I.boost && p.boost > .01 && !p.air && !this.over; p.boosting = wantB; if (wantB) { p.boost = Math.max(0, p.boost - dt * .2); }
     // Längs
     p.idle = I.st || I.boost || I.brake || p.air || this.count > 0 || this.focus ? 0 : (p.idle || 0) + dt; if (p.idle > 10 && this.t - (p.idleT ?? -99) > 4) { p.idleT = this.t; this.say('Hand ans Steuer!', 1, 'red'); } /* wer gar nichts tut, rollt aus */
     const top = p.idle > 10 ? 20 : (p.boosting ? VB * f.turbo : VMAX * f.top * (1 - .12 * p.dmg)) * (TH.tempo || 1); if (p.v < top) p.v += (p.boosting ? 34 : 19) * f.acc * (1 - Math.pow(Math.max(0, p.v) / top, 2.2)) * dt + (p.v < 25 ? 9 * f.low * dt : 0); else p.v = damp(p.v, top, .7, dt); p.v = Math.max(0, p.v - a.gr * 7 * dt); if (TH.furt && !p.air && p.v > 30 && tiere.nass(p.s)) p.v -= (p.v - 30) * .42 * dt; /* Furt: das Wasser bremst */
     // Drift: Bremse antippen und lenken
     if (!p.drift && I.brake && Math.abs(st) > .3 && p.v > 24 && !p.air) { p.drift = Math.sign(st); p.dt = 0; } if (p.drift) { p.dt += dt; if ((!I.brake && st * p.drift < .12 && p.dt > .25) || p.v < 18 || p.air) { if (p.dt > .8) { this.gain(Math.min(.3, p.dt * .09) * (f.quer || 1), Math.round(p.dt * 120), tr('Drift') + ' ' + p.dt.toFixed(1).replace('.', L.sep) + ' s'); p.v += 5; } p.drift = 0; } }
-    if (I.brake && !p.drift && !p.air) p.v = Math.max(9, p.v - 42 * f.stop * this.grip / griff(p.s) * dt); if (p.drift) { p.v = Math.max(18, p.v - (I.brake ? 9 : 4) * dt); p.boost = Math.min(1, p.boost + dt * .07 * (f.quer || 1)); }
+    const v0 = p.v; if (I.brake && !p.drift && !p.air) p.v = Math.max(9, p.v - 42 * f.stop * this.grip / griff(p.s) * dt); if (p.drift) { p.v = Math.max(18, p.v - (I.brake ? 9 : 4) * dt); p.boost = Math.min(1, p.boost + dt * .07 * (f.quer || 1)); } p.lade = !!f.lade && I.brake && p.v < v0; if (p.lade) p.boost = Math.min(1, p.boost + (v0 - p.v) * f.lade);
     const pm = clamp(12.5 / Math.max(p.v, 14), .13, .55), tgt = p.drift ? clamp(st * .5 + p.drift * .36, -.85, .85) : st * pm; if (!p.air) p.psi = damp(p.psi, tgt, (p.drift ? 5 : 7.5) * f.yaw, dt); const tt = p.drift ? clamp(st * pm * 1.35 + p.drift * pm * .25, -.4, .4) : p.psi; p.th = damp(p.th, tt, (p.drift ? 5 : 10) * f.th * gp, p.air ? 0 : dt);
     const cf = a.k * p.v * p.v; p.vd = damp(p.vd, 0, 5, dt); p.d += (p.v * Math.sin(p.th) - this.schub(a.k) * (p.drift ? .5 : 1) + p.vd) * dt; const ds = p.v * Math.cos(p.th) / (1 - a.k * p.d) * dt; p.s = wrap(p.s + ds); p.prog += ds; p.slip = p.drift ? Math.abs(p.psi) : Math.abs(st) * pm * .55 + (I.brake ? .25 : 0);
     // Wand
@@ -232,7 +234,7 @@ export class Game {
     if (p.d < (a.watt ? -3.8 : -.8) && p.v > 55 && !p.air && this.count <= 0) { p.boost = Math.min(1, p.boost + dt * .035); this.score += dt * 40 * this.combo; }
     // Karosserie
     p.roll = damp(p.roll, clamp(-st * .045 * Math.min(1, p.v / 40) + (p.drift ? -p.psi * .07 : 0), -.09, .09) * f.roll, 7 * f.soft, dt); p.pit = damp(p.pit, ((I.brake ? .022 : p.boosting ? -.022 : -.006) + (p.air ? -.03 : 0)) * f.pit, 6 * f.soft, dt); p.u.uBrake.value = damp(p.u.uBrake.value, I.brake ? 1 : 0, 20, dt); p.u.uDamage.value = Math.max(p.dmg * .75, p.st === 'wreck' ? 1 : 0);
-    this.place(p); this.wheels(p, dt, -(st * .3) + (p.drift ? p.psi * .75 : 0)); this.fl.forEach(f => { const u = f.material.uniforms.k; u.value = damp(u.value, p.boosting ? 1 : 0, 14, dt); f.visible = u.value > .03; });
+    this.place(p); this.wheels(p, dt, -(st * .3) + (p.drift ? p.psi * .75 : 0)); this.fl.forEach(f => { const u = f.material.uniforms.k; u.value = damp(u.value, p.boosting ? 1 : 0, 14, dt); f.visible = u.value > .03 && !p.f.strom; }); { const k = p.f.strom ? this.fl[0].material.uniforms.k.value : 0, o = this.schein; if (p.u.uTurbo) p.u.uTurbo.value = k; o.material.uniforms.k.value = TH.night ? k * .5 : k; o.visible = k > .03 && !p.air; }
     // Reifenspuren und Rauch
     const sk = p.air ? 0 : p.drift ? clamp(Math.abs(p.psi) * 1.5, 0, .75) : I.brake && p.v > 15 ? .4 : 0; p.g.updateMatrixWorld(); const { track, axR } = p.g.userData.S; for (const [i, x] of [[0, track], [1, -track]]) { const l = _c.set(x + .14, .012, axR).applyMatrix4(p.g.matrixWorld), r = _d.set(x - .14, .012, axR).applyMatrix4(p.g.matrixWorld); this.skid.put(i, l, r, sk); if (sk > .2 && Math.random() < dt * 55) this.fx.smoke(l.x, l.y + .15, l.z, _t.tx * p.v * .35, _t.tz * p.v * .35, sk); } if (p.dmg > .6 && Math.random() < dt * 14) { _c.set(0, .8, 1.4).applyMatrix4(p.g.matrixWorld); this.fx.smoke(_c.x, _c.y, _c.z, _t.tx * p.v * .6, _t.tz * p.v * .6, .5, 1); }
   }
@@ -297,7 +299,7 @@ export class Game {
   // ---------------- Takt ----------------
   update(real) {
     const p = this.p; this.slowT = Math.max(0, this.slowT - real); this.slow = damp(this.slow, this.slowT > 0 ? (p.st === 'wreck' ? .22 : .30) : this.slowG > 0 ? .55 : 1, 9, real); let dt = real * this.slow; this.t += dt; if (this.count > 0) { const c0 = Math.ceil(this.count); this.count -= real; if (Math.ceil(this.count) !== c0 && this.count < 3) { this.ui.count(Math.ceil(Math.max(this.count, 0))); this.snd.blip(this.count > 0 ? 440 : 880, this.count > 0 ? 430 : 870, .22); } }
-    const n = Math.max(1, Math.ceil(dt / .0125)); for (let i = 0; i < n; i++) { const h = dt / n; if (p.st === 'drive') this.drive(h); else { this.body(p, h); p.boosting = false; this.fl.forEach(f => f.visible = false); p.rt = (p.rt || 0) + h; } this.cars(h); }
+    const n = Math.max(1, Math.ceil(dt / .0125)); for (let i = 0; i < n; i++) { const h = dt / n; if (p.st === 'drive') this.drive(h); else { this.body(p, h); p.boosting = p.lade = false; this.fl.forEach(f => f.visible = false); this.schein.visible = false; if (p.u.uTurbo) p.u.uTurbo.value = 0; p.rt = (p.rt || 0) + h; } this.cars(h); }
     if (p.st === 'wreck' && this.dead) { if (!this.over && p.wt > 1.1 && this.slowT <= 0) this.finish(); } else if (p.st === 'wreck' && this.slowT <= 0 && p.wt > 1.5) { const d = PFEILER.length && at(p.s, _l).kind === 4 ? 3.2 : watt.spur(p.s, 1) ?? 1.9; Object.assign(p, { st: 'drive', d, v: 38, vd: 0, psi: 0, th: 0, roll: 0, pit: 0, dmg: 0, inv: 2.5, air: false, drift: 0, scrape: 0, vy: 0, flip: 0, rh: 0 }); p.y = pos(p.s, d, _a).y; for (const e of this.traffic) if (e.active && Math.abs(rel(e.s, p.s) - 25) < 70) this.spawn(e); this.cd = d; this.first = true; this.ui.crash(null); }
     if (this.focus) { this.focus.t += real; if (this.focus.t > 1.5) { this.focus = null; this.first = true; } }
     if (this.mode === 'endlos') this.endlos(); this.pick(dt); tiere.bild(this, dt); gartenspiel.bild(this, dt); urwaldspiel.bild(this, dt); savannenspiel.bild(this, dt); detroitspiel.bild(this); watt.bild(this, dt); this.fx.update(dt); this.shield = Math.max(0, this.shield - dt); this.ghost = Math.max(0, this.ghost - dt); this.dbl = Math.max(0, this.dbl - dt); this.slowG = Math.max(0, this.slowG - real); this.invM = p.inv > 0 ? Math.max(this.invM || 0, p.inv) : 0; this.guard(); if (this.comboT > 0 && (this.comboT -= dt) <= 0) this.combo = 1; if (this.count <= 0 && this.mode !== 'menu' && !this.over) { this.time += dt; this.clock -= dt; if (p.prog >= this.nextGate()) this.passGate(); const c = Math.ceil(this.clock); if (c <= 5 && c < this.warn && c > 0) { this.warn = c; this.snd.blip(300, 290, .22); }

@@ -206,7 +206,7 @@ const ROUTEN = {
   stadt2: { basis: 'stadt', route: 'Häuserblocks', race: 1.025, clock: 1.03, laps: 3, cross: [.13, .28, .54, .65, .79], text: 'Einmal um die Blocks, zwölf echte Ecken. Abbiegen ohne Blinker kostet nichts extra.', n: 56, weich: 320, ax: 1, az: 1,
     F: eck([[640, 420], [640, -520], [120, -520], [120, -760], [-620, -760], [-620, -120], [-860, -120], [-860, 420], [-200, 420], [-200, 640], [330, 640], [330, 420]]), Y: a => 14 + 5 * s(2 * a) + 4 * c(3 * a + 1),
     inner: { ...FLAT, lake: 230, lakeAt: [.34, .45] }, tunnels: [[.62, .645]], bridges: [[.385, .41]], gallery: [[.96, .985]] },
-  stadt3: { basis: 'stadt', race: 0.98, clock: 0.99, route: 'Ringstraße', cross: [.05, .13, .68, .80], text: 'Außen herum über die Schnellstraße, dazwischen dreimal mitten durch die Blocks.', kuppen: [.15, .33],
+  stadt3: { basis: 'stadt', race: 0.97, clock: 0.99, route: 'Ringstraße', cross: [.05, .13, .68, .80], text: 'Außen herum über die Schnellstraße, dazwischen dreimal mitten durch die Blocks.', kuppen: [.15, .33],
     inner: { ...FLAT }, tunnels: [[.385, .42]], bridges: [[.735, .758], [.858, .885]], gallery: [[.295, .325]],
     hoehe: [[0, 10], [.055, 12], [.115, 42], [.14, 42], [.2, 12], [.29, 36], [.33, 34], [.4, 12], [.52, 12], [.61, 40], [.665, 16], [.77, 14], [.8, 16], [.85, 38], [.89, 38], [.94, 14]], weg: [[965, 260], [965, -225, 480], [705, -655, 450], [225, -655, 60], [225, -360, 50], [-50, -360, 50], [-50, -670, 60], [-655, -670, 380], [-980, -325, 420], [-980, 155, 210], [-755, 290, 45], [-755, 50, 45], [-550, 50, 45], [-550, 445, 80], [-775, 550, 45], [-705, 690, 45], [-205, 690, 45], [-205, 170, 60], [360, 170, 60], [360, 690, 60], [775, 690, 350]] },
 };
