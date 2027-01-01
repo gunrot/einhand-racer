@@ -9,3 +9,5 @@ https://sketchfab.com/3d-models/opel-grandland-x-9df13722a944446e80093c5edcc397c
 2. `npm i meshoptimizer`, then `node klein.mjs`: merges and simplifies the parts (930,000 to 51,000 triangles).
 3. `pip install numpy embreex trimesh`, then `python3 pack.py`: removes what cannot be seen from outside, calculates
    ambient occlusion and writes `suv.bin`.
+4. `node glatt.mjs`: fixes normals of paint and gloss black that no longer match their surface after simplification
+   (otherwise reflections zigzag). Works on `suv.bin` directly; running it twice changes nothing.
