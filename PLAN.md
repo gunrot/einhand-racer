@@ -29,6 +29,8 @@ Nach jeder Aufgabe nachführen: Erledigtes nach unten in einen Satz fassen, Übe
 | Spielarten | Rennen, Jagd (zählt Abschüsse), Endlos (zählt Meter). Drei Schwierigkeiten mit gestaffelter Lenkhilfe |
 | Autos | Sportwagen, SUV, Kleinwagen, Achtzylinder, Stromer, Pick-up, jedes mit eigenen Stärken und eigenem Cockpit |
 | Garage | Lack, Zweitfarbe, Oberfläche, Felgen, Reifenring, Turbolicht und Kennzeichen je Auto, kleines Bild des Autos im Menü |
+| Startseite | Drei Gruppen: Strecke (Umgebung, Route, Tageszeit, Wetter, Jahreszeit), Auto (Auswahl, Werte, Garage), Spielart (Schwierigkeit, Start) |
+| Auswahllisten | Autos mit Bild, auch umgestaltet, Routen und Bestenliste mit Streckenform |
 | Zeittore | Auf allen 14 Hauptstrecken mit allen sechs Autos gemessen („Leicht“): Nur lenken gewinnt nirgends, mit Turbo gewinnt der Testfahrer meist 35 bis 65 % der Rennen |
 | Licht und Wetter | Jede Strecke zu jeder Tageszeit, in vier Jahreszeiten und bei jedem Wetter, Qualität bis „Ultra“ |
 | Bestenliste | Dienst bei Cloudflare, je Route, Spielart und Schwierigkeit eine Liste, je Auto ein Eintrag |

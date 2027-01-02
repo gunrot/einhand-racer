@@ -22,7 +22,7 @@ export function garage(store) {
   const wert = (id, k) => { const v = S[id]?.[k]; return Object.hasOwn(REIHEN.find(r => r[0] === k)[2], v) ? v : ''; }, text = id => rein(S[id]?.text);
   const setze = (id, k, v) => { S[id] = { ...S[id], [k]: k === 'text' ? rein(v) : v }; store.set('stil', JSON.stringify(S)); };
   return {
-    setze, leeren(id) { delete S[id]; store.set('stil', JSON.stringify(S)); },
+    setze, eigen: id => Object.values(S[id] || {}).some(Boolean), leeren(id) { delete S[id]; store.set('stil', JSON.stringify(S)); },
     // Auf das Auto anwenden, das gerade im Spiel steht
     malen(game, id) {
       const c = game.p.g.userData, u = c.u, farbe = k => { const v = wert(id, k); return v && new THREE.Color(F[v][1]); }, voll = (ziel, f, a) => f ? ziel.value.set(f.r, f.g, f.b, a) : ziel.value.set(0, 0, 0, 0);
@@ -58,7 +58,7 @@ export async function bild(ren, scene, sun, sonne2, game, cv) {
   try { ren.setRenderTarget(T.rt); ren.render(scene, T.cam); } finally {
     ren.setRenderTarget(null); Object.assign(scene, { background: alt.bg, environment: alt.env, environmentIntensity: alt.ei }); sun.intensity = alt.si; sun.color.copy(alt.sc); sun.shadow.intensity = alt.ss; ren.shadowMap.autoUpdate = alt.au; U.tBake.value = alt.bake; U.uHeadI.value = alt.hi; U.uGlanz.value = alt.gl; U.uSchatt.value = alt.sh; // den Platz der Sonne setzt shade() vor jedem Bild neu
   }
-  const R = new Uint16Array(B * H * 4); await ren.readRenderTargetPixelsAsync(T.rt, 0, 0, B, H, R); if (k !== nr) return;
+  const R = new Uint16Array(B * H * 4); await ren.readRenderTargetPixelsAsync(T.rt, 0, 0, B, H, R); if (k !== nr) return false;
   const D = new ImageData(B, H), f = THREE.DataUtils.fromHalfFloat; for (let y = 0; y < H; y++) for (let x = 0; x < B; x++) { const i = (y * B + x) * 4, j = ((H - 1 - y) * B + x) * 4, a = clamp(1 - f(R[i + 3]), 0, 1); if (a < .01) continue; for (let q = 0; q < 3; q++) { const v = f(R[i + q]) / a; D.data[j + q] = 255 * Math.pow(clamp(v * (2.51 * v + .03) / (v * (2.43 * v + .59) + .14), 0, 1), 1 / 2.2); } D.data[j + 3] = 255 * a; }
-  cv.width = B; cv.height = H; cv.getContext('2d').putImageData(D, 0, 0);
+  cv.width = B; cv.height = H; cv.getContext('2d').putImageData(D, 0, 0); return true; // false: ein neueres Bild ist unterwegs
 }

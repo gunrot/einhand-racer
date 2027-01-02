@@ -15,8 +15,8 @@ async function frage(weg, d) { // Fehler tragen den Grund des Dienstes, ohne Net
 }
 const el = (n, k, t) => { const e = document.createElement(n); if (k) e.className = k; if (t !== undefined) e.textContent = t; return e; };
 
-// store: Speicher im Browser, an(): Bestenliste eingeschaltet, fair(): Verkehr und Zeit unverändert
-export function bestenliste({ store, an, fair }) {
+// store: Speicher im Browser, form(): Umriss einer Strecke als SVG, an(): Bestenliste eingeschaltet, fair(): Verkehr und Zeit unverändert
+export function bestenliste({ store, form, an, fair }) {
   const $ = s => document.querySelector(s); let lauf = null, nr = 0, wahl = null;
   const eigen = (b, auto) => +store.get('ol_' + b + '.' + auto) || 0, frueher = b => +store.get('ol_' + b) || 0; // je Auto; bis Version 157 stand das Auto nicht dabei
   // Eintrag aus der Zeit davor in der Liste wiederfinden und dem Auto zuordnen, sonst wirkt ein schlechterer Lauf wie ein besserer
@@ -51,7 +51,7 @@ export function bestenliste({ store, an, fair }) {
     // Seite im Menü
     async zeige(szene, art, stufe) {
       wahl = { szene: szene || wahl.szene, art: art ? brettArt(art) : wahl.art, stufe: stufe || wahl.stufe }; const w = wahl, b = [w.szene, w.art, w.stufe].join('.'), h = $('#bl p'), ol = $('#bl ol'), s = $('#bszene');
-      s.replaceChildren(...ORDER.flatMap(routen).map(k => { const t = THEMES[k], e = el('option', '', tr(t.name) + (t.route ? ': ' + tr(t.route) : '')); e.value = k; return e; })); s.value = w.szene;
+      s.replaceChildren(...ORDER.flatMap(routen).map(k => { const t = THEMES[k], e = el('option'); e.innerHTML = form(k); e.append(tr(t.name) + (t.route ? ': ' + tr(t.route) : '')); e.value = k; return e; })); s.value = w.szene;
       for (const [q, M, k] of [['#bart', ARTEN, 'art'], ['#bstufe', STUFEN, 'stufe']]) $(q).replaceChildren(...Object.entries(M).map(([v, t]) => { const e = el('button', '', tr(t)); e.dataset[k === 'art' ? 'ba' : 'bs'] = v; e.setAttribute('aria-pressed', v === w[k]); return e; }));
       const x = $('[data-a=bldel]'); x.hidden = !store.get('id'); x.textContent = tr('Meine Einträge löschen'); da('#bl', true); zeichne(ol, null, b); sag(h, 'Wird geladen …');
       try { const j = await frage('/liste?b=' + b); if (w !== wahl) return; ordne(b, j.liste); zeichne(ol, j.liste, b); sag(h, j.liste.length ? inFang(b) ? 'Links die Abschüsse, rechts die Punkte.' : '' : 'Noch kein Eintrag. Freie Bahn.'); } catch { if (w === wahl) { da('#bl', false); sag(h, 'Die Bestenliste ist gerade nicht erreichbar.'); } }

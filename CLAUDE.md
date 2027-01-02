@@ -57,6 +57,7 @@ Reine ES-Module ohne Build-Schritt, three.js liegt in `vendor/`. Starten: `cd we
 | `util.js`, `diag.js`, `credits.js` | kleine Helfer, Anzeige hinter F3, Abspann |
 | `sw.js` | Offline-Speicher |
 | `tex/szene/` | Bilder der Szenenkarten im Menü, aus dem Spiel aufgenommen (328 × 220). Jede Szene in `ORDER` braucht eins |
+| `tex/auto/` | Bilder der Autos ab Werk für die Autoliste im Menü, aus `bild()` in `garage.js` (224 × 96, WebP). Jedes Auto in `CARS` braucht eins |
 
 - `fuerth.js`, `hickengrund.js`, `niederdresselndorf.js`, `tex/fuerth.jpg`, `tex/hickengrund.jpg` und `models/suv.bin` werden erzeugt. Nicht von Hand ändern, sondern über `tools/` (je Ordner ein README).
   Die großen Quelldaten sind nicht im Repository.
